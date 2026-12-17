@@ -1,0 +1,14 @@
+{
+  "name": "muspel",
+  "description": "The muspel plugin: issue notes in, ranked roadmaps out",
+  "owner": {
+    "name": "Ørjan Gjengedal"
+  },
+  "plugins": [
+    {
+      "name": "muspel",
+      "source": "./",
+      "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the muspel CLI"
+    }
+  ]
+}
