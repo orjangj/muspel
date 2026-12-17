@@ -1,13 +1,23 @@
 {
-  "description": "Check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date",
+  "description": "Give each session its muspel project, Now list and findings rule; check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date. Does nothing when muspel is not installed",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook session-start"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "muspel hook post-edit"
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook post-edit"
           }
         ]
       }
@@ -17,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "muspel hook stop"
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook stop"
           }
         ]
       }

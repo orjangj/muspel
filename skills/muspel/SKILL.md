@@ -92,8 +92,22 @@ for work in progress and `--plan next` for what comes next. `gh` can add merged 
 user when ranks moved (compare `muspel list --json --plan now` before and after). The Stop hook sends you back
 when you forget.
 
+## Findings
+
+`[findings] capture` in `muspel.toml` sets what happens to findings: defects, risks and open questions that come
+up during any work, not only planning.
+
+- `always` (default): before the turn ends, write each finding to an issue note and each decision to the note it
+  concerns. Search the tree for an existing note first. Say in the reply where it was written.
+- `ask`: at the end of the turn, list the findings that are not in a note yet and offer to write them.
+- `off`: no rule.
+
 ## Hooks
 
-The plugin runs `muspel hook post-edit` after each edit and `muspel hook stop` before Claude stops. The first
-reports `check` errors in the note just edited; fix them. The second reports roadmaps that are out of date; run
-`muspel generate`. Both do nothing outside a muspel tree.
+The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
+(`uv tool install git+https://github.com/orjangj/muspel`).
+
+- `muspel hook session-start` adds the tree, the current repo's project and its Now list, and the findings rule
+  to the session.
+- `muspel hook post-edit` reports `check` errors in the note just edited; fix them.
+- `muspel hook stop` reports roadmaps that are out of date; run `muspel generate` and say which ranks moved.

@@ -241,9 +241,22 @@ from the outcomes.
 retention_days = 365   # closed issues older than this leave HISTORY.md
 on_expiry = "drop"     # "drop": the note stays; "delete": `muspel generate` also deletes it
 
+[findings]
+capture = "always"     # "always" | "ask" | "off"
+
 [templates]            # optional; paths relative to muspel.toml
 bug = "templates/bug.md"
 ```
+
+`[findings] capture` decides what an AI agent does with findings: the defects, risks and open questions that come
+up while it works on anything, not only while planning. A finding mentioned only in a chat is lost when the chat
+ends, and that is the problem muspel was made for.
+
+| Value | What the agent does |
+|---|---|
+| `always` (default) | Before its turn ends, it writes each finding to an issue note, and each decision to the note it concerns, then says where |
+| `ask` | At the end of the turn, it lists the findings not yet in a note and offers to write them |
+| `off` | Nothing; findings are written down only when you ask |
 
 With `on_expiry = "drop"`, an expired note stays until you run `muspel prune`, and `history` can still report on
 it. `muspel check` lists expired notes as warnings.
@@ -269,13 +282,16 @@ The skill covers writing notes, scoring, triaging review findings, resolving ref
 filing on GitHub and reports. Claude scores the issues itself, and asks you only about scores it marks
 `uncertain`. It files an issue on GitHub only after you agree.
 
-The hooks keep the notes valid without you asking:
+The hooks connect every session to your tree, whichever repo you start Claude in:
 
+- When a session starts, `muspel hook session-start` tells Claude where the tree is and which project the
+  current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
+  that is not linked, Claude gets the tree and the rule only.
 - After each edit, `muspel hook post-edit` checks the note that changed and shows Claude any error.
 - Before Claude stops, `muspel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
   `muspel generate` and tells you which ranks moved.
 
-Both do nothing outside a muspel tree.
+The hooks do nothing outside a muspel tree, and nothing when the `muspel` command is not installed.
 
 ## Development
 
