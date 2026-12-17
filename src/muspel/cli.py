@@ -1,0 +1,174 @@
+"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
+
+import argparse
+import datetime
+import os
+import sys
+from pathlib import Path
+
+from muspel import __version__
+from muspel.check import check_tree
+from muspel.ops import link_repo, list_json, new_issue, prune, which_project
+from muspel.render import generate, history, history_markdown, resolve_ref
+from muspel.tree import MuspelError, Tree, add_project, default_config_home, find_root, init_tree
+
+
+def _date(text):
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="muspel", description="Issue notes in, ranked roadmaps out.")
+    parser.add_argument("--version", action="version", version=f"muspel {__version__}")
+    parser.add_argument(
+        "--root",
+        help="the tree to use (default: MUSPEL_ROOT, a muspel.toml above the "
+        "working directory, then root in ~/.config/muspel/config.toml)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    p = sub.add_parser("init", help="create a tree")
+    p.add_argument("path", nargs="?", default=".")
+
+    p = sub.add_parser("add", help="add a project")
+    p.add_argument("project")
+    p.add_argument("description")
+    p.add_argument("--repo", action="append", default=[], metavar="PATH", help="link a checkout (repeatable)")
+
+    p = sub.add_parser("link", help="link a repo checkout to a project")
+    p.add_argument("project")
+    p.add_argument("path", nargs="?", default=".")
+
+    sub.add_parser("which", help="print the project of the current checkout")
+
+    p = sub.add_parser("new", help="write a new issue note: new [<project>] <type> <title>")
+    p.add_argument("args", nargs="+", metavar="[project] type title")
+    p.add_argument("--template", metavar="FILE")
+
+    p = sub.add_parser("check", help="validate the issue notes")
+
+    sub.add_parser("generate", help="rewrite the roadmaps and HISTORY.md files")
+
+    p = sub.add_parser("show", help="print the issue a reference points to")
+    p.add_argument("refs", nargs="+", metavar="ref", help="<project>:<now|next|backlog>:<n> or <now|next>:<n>")
+    p.add_argument("--path", action="store_true", help="print only the path")
+
+    p = sub.add_parser("list", help="list issues")
+    p.add_argument("--project")
+    p.add_argument("--plan", choices=["now", "next", "backlog"])
+    p.add_argument("--status", choices=["open", "done", "wontfix"])
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("history", help="closed issues, as markdown or JSON")
+    p.add_argument("project", nargs="?")
+    p.add_argument("--since", type=str)
+    p.add_argument("--until", type=str)
+    p.add_argument("--all", action="store_true", help="include wontfix")
+    p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("prune", help="delete closed notes older than retention_days")
+    p.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def _run(args, env, cwd, today):
+    config_home = default_config_home(env)
+    if args.command == "init":
+        root = init_tree(Path(cwd) / args.path, config_home=config_home)
+        print(f"Created {root}")
+        return 0
+
+    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=config_home))
+
+    if args.command == "add":
+        add_project(tree, args.project, args.description)
+        for repo in args.repo:
+            link_repo(tree, args.project, Path(cwd) / repo)
+        print(tree.project_dir(args.project))
+    elif args.command == "link":
+        print(link_repo(tree, args.project, Path(cwd) / args.path))
+    elif args.command == "which":
+        project = which_project(tree, cwd)
+        if project is None:
+            raise MuspelError("this checkout is not linked to a project; run `muspel link <project>`")
+        print(project)
+    elif args.command == "new":
+        if len(args.args) == 3:
+            project, kind, title = args.args
+        elif len(args.args) == 2:
+            kind, title = args.args
+            project = which_project(tree, cwd)
+            if project is None:
+                raise MuspelError("no project given, and this is not a linked checkout")
+        else:
+            raise MuspelError('usage: muspel new [<project>] <type> "<title>"')
+        print(new_issue(tree, project, kind, title, today=today, template=args.template, cwd=cwd))
+    elif args.command == "check":
+        findings = check_tree(tree, today=today)
+        for finding in findings:
+            print(finding.format(tree.root))
+        errors = sum(1 for f in findings if f.level == "error")
+        print(f"{len(tree.issues())} issues, {errors} errors, {len(findings) - errors} warnings")
+        return 1 if errors else 0
+    elif args.command == "generate":
+        deleted = generate(tree, today=today)
+        for path in deleted:
+            print(f"deleted expired {path.relative_to(tree.root)}")
+        print(f"Generated {len(tree.projects())} project roadmaps and the global roadmap")
+    elif args.command == "show":
+        for ref in args.refs:
+            path = resolve_ref(tree, ref)
+            print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.command == "list":
+        text = list_json(tree, project=args.project, plan=args.plan, status=args.status)
+        if args.json:
+            print(text)
+        else:
+            import json
+
+            for item in json.loads(text)["issues"]:
+                priority = "?" if item["priority"] is None else item["priority"]
+                print(
+                    f"{item['project']:<12} {item.get('status', ''):<8} {item.get('plan', ''):<8} "
+                    f"P{priority:<3} {item['title']}  ({item['path']})"
+                )
+    elif args.command == "history":
+        if args.project:
+            tree.require_project(args.project)
+        since = _date(args.since) if args.since else None
+        until = _date(args.until) if args.until else None
+        result = history(tree, project=args.project, since=since, until=until, include_wontfix=args.all)
+        print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
+        if args.json:
+            print()
+    elif args.command == "prune":
+        pruned = prune(tree, today=today, dry_run=args.dry_run)
+        verb = "would delete" if args.dry_run else "deleted"
+        for item in pruned:
+            print(f"{verb} {item.path.relative_to(tree.root)}")
+            for linker in item.linked_from:
+                print(f"  linked from {linker.relative_to(tree.root)}")
+        if pruned and not args.dry_run:
+            generate(tree, today=today)
+        if not pruned:
+            print("nothing expired")
+    return 0
+
+
+def main(argv=None, env=None, cwd=None, today=None):
+    env = os.environ if env is None else env
+    cwd = Path(cwd or os.getcwd())
+    today = today or datetime.date.today()
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 2
+    try:
+        return _run(args, env, cwd, today)
+    except MuspelError as err:
+        print(f"muspel: {err}", file=sys.stderr)
+        return 2
