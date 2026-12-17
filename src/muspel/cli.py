@@ -2,6 +2,7 @@
 
 import argparse
 import datetime
+import json
 import os
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ from muspel import __version__
 from muspel.check import check_tree
 from muspel.ops import link_repo, list_json, new_issue, prune, which_project
 from muspel.render import generate, history, history_markdown, resolve_ref
-from muspel.tree import MuspelError, Tree, add_project, default_config_home, find_root, init_tree
+from muspel.tree import MuspelError, Tree, add_project, default_config_home, find_root, init_tree, tree_above
 
 
 def _date(text):
@@ -69,6 +70,9 @@ def build_parser():
     p.add_argument("--until", type=str)
     p.add_argument("--all", action="store_true", help="include wontfix")
     p.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("hook", help="Claude Code hook entry point; reads the hook's JSON on stdin")
+    p.add_argument("event", choices=["post-edit", "stop"])
 
     p = sub.add_parser("prune", help="delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
@@ -134,8 +138,6 @@ def _run(args, env, cwd, today):
         if args.json:
             print(text)
         else:
-            import json
-
             for item in json.loads(text)["issues"]:
                 priority = "?" if item["priority"] is None else item["priority"]
                 print(
@@ -165,7 +167,41 @@ def _run(args, env, cwd, today):
     return 0
 
 
-def main(argv=None, env=None, cwd=None, today=None):
+def _hook(event, stdin, env, today):
+    """Exit 2 with a message on stderr to send Claude back to work; 0 otherwise, also on any doubt."""
+    try:
+        payload = json.load(stdin)
+    except (json.JSONDecodeError, OSError):
+        return 0
+    if event == "post-edit":
+        path = Path((payload.get("tool_input") or {}).get("file_path") or "")
+        root = tree_above(path.parent) if path.suffix == ".md" else None
+        if root is None:
+            return 0
+        tree = Tree(root)
+        errors = [f for f in check_tree(tree, today=today) if f.level == "error" and f.path.resolve() == path.resolve()]
+        for finding in errors:
+            print(f"muspel check: {finding.format(tree.root)}", file=sys.stderr)
+        return 2 if errors else 0
+    if payload.get("stop_hook_active"):
+        return 0
+    try:
+        tree = Tree(find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)))
+        result = generate(tree, today=today, check=True)
+    except MuspelError:
+        return 0
+    if result.changed or result.deleted:
+        files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
+        print(
+            f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel generate`, "
+            "and say which ranks moved.",
+            file=sys.stderr,
+        )
+        return 2
+    return 0
+
+
+def main(argv=None, env=None, cwd=None, today=None, stdin=None):
     env = os.environ if env is None else env
     cwd = Path(cwd or os.getcwd())
     today = today or datetime.date.today()
@@ -174,6 +210,8 @@ def main(argv=None, env=None, cwd=None, today=None):
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return exc.code if isinstance(exc.code, int) else 2
+    if args.command == "hook":
+        return _hook(args.event, stdin or sys.stdin, env, today)
     try:
         return _run(args, env, cwd, today)
     except MuspelError as err:

@@ -165,3 +165,61 @@ class NewCheckGenerateShowTest(CliTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HookTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.run_cli("generate")
+
+    def hook(self, event, payload):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(
+                ["hook", event], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO(json.dumps(payload))
+            )
+        return code, err.getvalue()
+
+    def test_hook_post_edit_invalid_issue_note_exits_two_with_errors(self):
+        note = self.root / "projects" / "api" / "issues" / "bad.md"
+        note.write_text("---\ntype: story\n---\n# Bad\n")
+
+        code, err = self.hook("post-edit", {"tool_input": {"file_path": str(note)}})
+
+        self.assertEqual(code, 2)
+        self.assertIn("type 'story'", err)
+
+    def test_hook_post_edit_valid_note_exits_zero(self):
+        note = Path(self.run_cli("new", "api", "task", "Fine")[1].strip())
+
+        self.assertEqual(self.hook("post-edit", {"tool_input": {"file_path": str(note)}}), (0, ""))
+
+    def test_hook_post_edit_file_outside_tree_exits_zero(self):
+        other = self.tmp / "elsewhere.md"
+        other.write_text("---\ntype: story\n---\n")
+
+        self.assertEqual(self.hook("post-edit", {"tool_input": {"file_path": str(other)}})[0], 0)
+
+    def test_hook_stop_stale_roadmap_exits_two(self):
+        self.run_cli("new", "api", "task", "New")
+
+        code, err = self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": False})
+
+        self.assertEqual(code, 2)
+        self.assertIn("muspel generate", err)
+
+    def test_hook_stop_already_continuing_exits_zero(self):
+        self.run_cli("new", "api", "task", "New")
+
+        self.assertEqual(self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": True})[0], 0)
+
+    def test_hook_stop_current_roadmap_exits_zero(self):
+        self.assertEqual(self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": False}), (0, ""))
+
+    def test_hook_bad_input_exits_zero(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["hook", "stop"], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO("not json"))
+
+        self.assertEqual(code, 0)

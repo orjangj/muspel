@@ -51,6 +51,12 @@ def _is_tree(path):
     return (Path(path) / CONFIG_FILE).is_file()
 
 
+def tree_above(path):
+    """The tree whose muspel.toml is in path or one of its parents, or None."""
+    here = Path(path).resolve()
+    return next((folder for folder in [here, *here.parents] if _is_tree(folder)), None)
+
+
 def find_root(cli_root=None, env=None, cwd=None, config_home=None):
     """First match wins: --root, MUSPEL_ROOT, a muspel.toml above cwd, then root in the user config."""
     env = os.environ if env is None else env
