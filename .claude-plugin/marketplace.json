@@ -1,0 +1,14 @@
+{
+  "name": "kestrel",
+  "description": "The kestrel plugin: issue notes in, ranked roadmaps out",
+  "owner": {
+    "name": "Ørjan Gjengedal"
+  },
+  "plugins": [
+    {
+      "name": "kestrel",
+      "source": "./",
+      "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the kestrel CLI"
+    }
+  ]
+}
