@@ -43,16 +43,23 @@ class InitTreeTest(RegistryTestCase):
         self.assertTrue((root / "projects" / "shared" / "issues").is_dir())
         self.assertTrue((root / "projects" / "shared" / "ROADMAP.md").is_file())
 
-    def test_init_tree_lists_tree_without_default(self):
+    def test_init_tree_first_tree_becomes_default(self):
         root = self.make("notes")
 
-        self.assertEqual(self.config().trees, [root])
-        self.assertIsNone(self.config().default)
+        self.assertEqual((self.config().trees, self.config().default), ([root], root))
 
-    def test_init_tree_second_tree_is_appended(self):
+    def test_init_tree_second_tree_is_appended_and_default_kept(self):
         first, second = self.make("a"), self.make("b")
 
-        self.assertEqual(self.config().trees, [first, second])
+        self.assertEqual((self.config().trees, self.config().default), ([first, second], first))
+
+    def test_init_tree_no_default_set_new_tree_becomes_default(self):
+        self.make("a")
+        set_default(None, config_home=self.config_home)
+
+        second = self.make("b")
+
+        self.assertEqual(self.config().default, second)
 
     def test_init_tree_existing_tree_raises(self):
         self.make("notes")
@@ -90,6 +97,14 @@ class RegistryTest(RegistryTestCase):
 
         self.assertEqual(self.config().trees, [])
         self.assertTrue((root / "muspel.toml").is_file())
+
+    def test_remove_tree_default_does_not_promote_another_tree(self):
+        root = self.make("notes")
+        self.make("other")
+
+        remove_tree(root, config_home=self.config_home)
+
+        self.assertIsNone(self.config().default)
 
     def test_remove_tree_default_also_clears_default(self):
         root = self.make("notes")
@@ -139,6 +154,7 @@ class LocateTest(RegistryTestCase):
     def setUp(self):
         super().setUp()
         self.a, self.b = self.make("a"), self.make("b")
+        set_default(None, config_home=self.config_home)
         self.checkout = self.tmp / "api-checkout"
         subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
         remote = "git@github.com:acme/api.git"

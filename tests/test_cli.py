@@ -30,7 +30,6 @@ class CliTestCase(unittest.TestCase):
 
     def setup_tree(self):
         self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 0)
-        self.assertEqual(self.run_cli("tree", "default", str(self.root))[0], 0)
         self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
 
 
@@ -81,7 +80,6 @@ class TreeCommandTest(CliTestCase):
         other = self.tmp / "other"
         self.run_cli("tree", "init", str(self.root))
         self.run_cli("tree", "init", str(other))
-        self.run_cli("tree", "default", str(self.root))
         (other / "muspel.toml").unlink()
 
         lines = self.run_cli("tree", "list")[1].splitlines()

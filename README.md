@@ -31,15 +31,11 @@ muspel tree init ~/plans
 ```
 
 This writes `~/plans/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/plans` to the list of trees in `~/.config/muspel/config.toml`.
+`~/plans` to the list of trees in `~/.config/muspel/config.toml`. The first tree you add becomes the default, so
+`muspel` finds it from any folder.
 
-From a folder inside the tree, muspel finds it on its own. Everywhere else it needs to know which tree you mean.
-Link your checkouts to projects (below), and muspel picks the tree that links the checkout you are in. For any
-other folder, make it the default:
-
-```sh
-muspel tree default ~/plans
-```
+With more than one tree, link your checkouts to projects (below): in a linked checkout, muspel uses the tree that
+links it, whatever the default. `muspel tree default <path>` changes the default.
 
 With no tree found, every command stops with an error that lists what it tried. `muspel tree which` shows which
 tree muspel uses in the current folder, and why.
@@ -227,8 +223,8 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 
 | Command | Does |
 |---|---|
-| `muspel tree init <path>` | Creates a tree and adds it to the list of trees |
-| `muspel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay |
+| `muspel tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
+| `muspel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
 | `muspel tree list [--json]` | Lists the trees, marking the default and any that are missing |
 | `muspel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
 | `muspel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
