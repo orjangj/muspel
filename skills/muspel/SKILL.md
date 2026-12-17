@@ -23,8 +23,10 @@ projects/<project>/issues/*.md  the issue notes
 projects/shared/                issues with no project, or with several
 ```
 
-muspel finds the tree from `--root`, then `MUSPEL_ROOT`, then a `muspel.toml` above the working directory, then
-`root` in `~/.config/muspel/config.toml`. Inside a checkout linked to a project (`muspel project which`), commands that
+muspel finds the tree from `--root`, then `MUSPEL_ROOT`, then a `muspel.toml` above the working directory, then the
+listed tree that links the current checkout, then the default tree. `muspel tree which` shows the choice. When no tree
+is found, say so and suggest `muspel project link <project>` or `muspel tree default <tree>`; never create a tree
+unless asked. Inside a checkout linked to a project (`muspel project which`), commands that
 take a project default to it.
 
 ## Issue notes

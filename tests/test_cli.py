@@ -29,7 +29,8 @@ class CliTestCase(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def setup_tree(self):
-        self.assertEqual(self.run_cli("init", str(self.root))[0], 0)
+        self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 0)
+        self.assertEqual(self.run_cli("tree", "default", str(self.root))[0], 0)
         self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
 
 
@@ -51,7 +52,94 @@ class InitAddTest(CliTestCase):
         code, _, err = self.run_cli("check")
 
         self.assertEqual(code, 2)
-        self.assertIn("muspel init", err)
+        self.assertIn("muspel tree init", err)
+
+
+class TreeCommandTest(CliTestCase):
+    def test_tree_init_prints_tree_and_lists_it(self):
+        code, out, _ = self.run_cli("tree", "init", str(self.root))
+
+        self.assertEqual(code, 0)
+        self.assertIn(str(self.root), out)
+        self.assertIn(str(self.root), self.run_cli("tree", "list")[1])
+
+    def test_tree_init_existing_tree_exits_two(self):
+        self.run_cli("tree", "init", str(self.root))
+
+        self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 2)
+
+    def test_tree_init_relative_path_is_from_working_directory(self):
+        code, _, _ = self.run_cli("tree", "init", "plans")
+
+        self.assertEqual(code, 0)
+        self.assertTrue((self.root / "muspel.toml").is_file())
+
+    def test_tree_list_empty_prints_nothing(self):
+        self.assertEqual(self.run_cli("tree", "list"), (0, "", ""))
+
+    def test_tree_list_marks_default_and_missing(self):
+        other = self.tmp / "other"
+        self.run_cli("tree", "init", str(self.root))
+        self.run_cli("tree", "init", str(other))
+        self.run_cli("tree", "default", str(self.root))
+        (other / "muspel.toml").unlink()
+
+        lines = self.run_cli("tree", "list")[1].splitlines()
+
+        self.assertEqual(lines, [f"{self.root} (default)", f"{other} (missing)"])
+
+    def test_tree_list_json_has_version_and_flags(self):
+        self.setup_tree()
+
+        data = json.loads(self.run_cli("tree", "list", "--json")[1])
+
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["trees"], [{"path": str(self.root), "default": True, "missing": False}])
+
+    def test_tree_remove_unlists_and_keeps_files(self):
+        self.setup_tree()
+
+        code, _, _ = self.run_cli("tree", "remove", str(self.root))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(self.run_cli("tree", "list")[1], "")
+        self.assertTrue((self.root / "muspel.toml").is_file())
+
+    def test_tree_add_folder_without_toml_exits_two(self):
+        self.assertEqual(self.run_cli("tree", "add", str(self.tmp))[0], 2)
+
+    def test_tree_default_without_argument_prints_default(self):
+        self.setup_tree()
+
+        self.assertEqual(self.run_cli("tree", "default"), (0, f"{self.root}\n", ""))
+
+    def test_tree_default_none_set_exits_one(self):
+        self.assertEqual(self.run_cli("tree", "default")[0], 1)
+
+    def test_tree_default_path_and_unset_together_exits_two(self):
+        code, _, err = self.run_cli("tree", "default", str(self.root), "--unset")
+
+        self.assertEqual(code, 2)
+        self.assertIn("not allowed with", err)
+
+    def test_tree_which_prints_tree_and_rule(self):
+        self.setup_tree()
+
+        code, out, _ = self.run_cli("tree", "which")
+
+        self.assertEqual((code, out), (0, f"{self.root} (default)\n"))
+
+    def test_tree_which_no_tree_exits_one_with_report(self):
+        code, _, err = self.run_cli("tree", "which")
+
+        self.assertEqual(code, 1)
+        self.assertIn("default: not set", err)
+
+    def test_init_command_is_gone(self):
+        code, _, err = self.run_cli("init", str(self.root))
+
+        self.assertEqual(code, 2)
+        self.assertIn("invalid choice", err)
 
 
 class NewCheckGenerateShowTest(CliTestCase):
@@ -253,6 +341,12 @@ class SessionStartHookTest(CliTestCase):
     def test_session_start_without_tree_prints_nothing(self):
         self.assertEqual(self.session_start(self.tmp), (0, ""))
 
+    def test_session_start_unlinked_folder_without_default_prints_nothing(self):
+        self.setup_tree()
+        self.run_cli("tree", "default", "--unset")
+
+        self.assertEqual(self.session_start(self.tmp), (0, ""))
+
     def test_session_start_unlinked_folder_prints_tree_and_capture_rule(self):
         self.setup_tree()
 
@@ -372,7 +466,7 @@ class CommandSurfaceTest(CliTestCase):
 
     def test_root_option_after_command_is_accepted(self):
         other = self.tmp / "other"
-        self.run_cli("init", str(other))
+        self.run_cli("tree", "init", str(other))
         self.run_cli("project", "add", "solo", "x", "--root", str(other))
 
         self.assertTrue((other / "projects" / "solo").is_dir())
