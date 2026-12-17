@@ -112,3 +112,10 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
     return findings
+
+
+def validate_issue(issue, tree, today):
+    """(errors, warnings) for one issue."""
+    projects = tree.projects()
+    repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
+    return _validate(issue, tree, today, projects, repos_of)
