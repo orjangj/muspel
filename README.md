@@ -63,10 +63,11 @@ The tree then looks like this:
 
 ## Issue notes
 
-Create a note with `muspel new`. It prints the path of the new file:
+Create a note with `muspel new`. `-p` names the project; inside a linked checkout you can leave it out. The
+command prints the path of the new file:
 
 ```sh
-$ muspel new shop bug "Password reset link never expires"
+$ muspel new bug "Password reset link never expires" -p shop
 /home/you/plans/projects/shop/issues/password-reset-link-never-expires.md
 ```
 
@@ -117,8 +118,19 @@ project belongs in that project's folder, and `muspel check` says so.
 An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it set
 `parent` to its file name.
 
-When an issue is finished, set `status: done` and `since` to that day, and add a short `## Outcome` section: one or
-two lines on what changed. The outcome is what [history](#history-and-reports) shows.
+Three commands change an issue's state. Each takes a reference such as `shop:now:1` (see
+[References](#references)) or the path of the note:
+
+```sh
+muspel move shop:backlog:3 now                       # plan it for now
+muspel close shop:now:1                              # done
+muspel close projects/shop/issues/old-idea.md --wontfix
+muspel reopen projects/shop/issues/old-idea.md
+```
+
+`close` and `reopen` set `status`, and set `since` to today. `close` also adds an empty `## Outcome` section. Fill
+it with one or two lines on what changed: the outcome is what [history](#history-and-reports) shows. For a
+`wontfix`, write the reason in the note instead. `move` changes only `plan`, and refuses a closed issue.
 
 The default sections come from the first of these that exists: the file given with `--template`, the linked
 repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or muspel's built-in sections.
@@ -188,8 +200,10 @@ Other commands:
 
 | Command | Does |
 |---|---|
-| `muspel list [--project P] [--plan now] [--status open] [--json]` | Lists issues |
-| `muspel which` | Prints the project of the current checkout |
+| `muspel list [-p P] [--plan now] [--status open] [--json]` | Lists issues |
+| `muspel show [--path] <issue>…` | Prints notes, by reference or path |
+| `muspel check --json` | The check results as JSON |
+| `muspel which` | Prints the project of the current checkout; exits with 1 when the checkout is not linked |
 | `muspel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel <command> --help` | Shows every option |
 
@@ -223,7 +237,7 @@ $ muspel history --since 2026-10-01 --until 2026-12-31
 ```
 
 The output is markdown, so it pastes into a document or a chat. Name a project to see only its work, including the
-`shared` issues that name it. `--all` adds issues closed as `wontfix`, and `--json` gives the same data for scripts.
+`shared` issues that name it (`-p shop`). `--wontfix` adds issues closed as `wontfix`, and `--json` gives the same data for scripts.
 
 `history` reads the notes themselves, so it reaches back as far as the notes exist. Each project's `HISTORY.md` is
 the same output for the last `retention_days`.

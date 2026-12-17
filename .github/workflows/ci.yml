@@ -58,6 +58,6 @@ jobs:
           muspel --version
           muspel init "$RUNNER_TEMP/tree"
           muspel --root "$RUNNER_TEMP/tree" add demo "Demo project"
-          muspel --root "$RUNNER_TEMP/tree" new demo bug "Smoke test bug"
+          muspel new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
           muspel --root "$RUNNER_TEMP/tree" generate
           muspel --root "$RUNNER_TEMP/tree" check

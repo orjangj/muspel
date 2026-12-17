@@ -51,13 +51,13 @@ score: confident          # confident | uncertain
 
 - A note in `projects/<p>/` belongs to `<p>`; leave `projects` out. A note in `projects/shared/` lists
   `projects: []` or at least two projects. One project means it belongs in that project's folder.
-- When the status changes, set `since` to today. A done issue gets a `## Outcome` section: one or two lines on
-  what changed, written for someone who did not follow the work.
+- Change status with `muspel close` and `muspel reopen`, not by hand: they also set `since`. A done issue's
+  `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - An epic is an issue note with a short noun-phrase title ("Login rework"). Children set `parent`.
 
 ## Workflows
 
-**Write down work.** Run `muspel new [<project>] <type|subtype> "<title>"`, then fill the sections and the
+**Write down work.** Run `muspel new <type|subtype> "<title>" [-p <project>]`, then fill the sections and the
 frontmatter. For a bug, set `evidence` to what is actually known. Score it (below). Before writing a new note,
 search the tree for one that already covers it (`muspel list --json`, grep).
 
@@ -74,17 +74,18 @@ roadmap as last generated. Never count rows yourself.
 
 **Plan.** Read `muspel list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the complexity of the chosen issues as a rough
-load and compare it with the time available. Move issues between sections by changing `plan`.
+load and compare it with the time available. Move issues between sections with `muspel move <issue> <now|next|backlog>`.
 
-**Close.** Set `status: done` (or `wontfix`, with the reason in the note), set `since` to today, write
-`## Outcome`.
+**Close.** `muspel close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
+`muspel close <issue> --wontfix` closes without one; write the reason in the note. `muspel reopen <issue>`
+reverses either. `<issue>` is a reference or a note path, everywhere.
 
 **File on GitHub.** Only with the user's explicit yes for that issue. Reshape the note to the repo's issue
 template, show the user the title and body, then create it with `gh issue create -R <owner/name>`. Set `github`
 to the new URL. A bug is filed only when it is ready to file (see triage).
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
-`muspel history [<project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by
+`muspel history [-p <project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by
 project and epic, lead with outcomes, not issue counts. For a status report, add `muspel list --json --plan now`
 for work in progress and `--plan next` for what comes next. `gh` can add merged PRs and release tags.
 
