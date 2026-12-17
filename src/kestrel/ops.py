@@ -8,8 +8,8 @@ from pathlib import Path
 
 from kestrel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
 from kestrel.render import JSON_VERSION, resolve_ref
-from kestrel.repo import checkout_repo, parse_github_remote  # noqa: F401  (re-exported)
-from kestrel.tree import KestrelError
+from kestrel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from kestrel.tree import KestrelError, find_path_link, read_user_config, remove_path_link, set_path_link
 
 BUILTIN_TEMPLATES = {
     "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
@@ -25,11 +25,23 @@ def _write_project_meta(tree, project, meta):
     path.write_text(dump_frontmatter(meta) + rest)
 
 
-def link_repo(tree, project, checkout):
+def link_repo(tree, project, target, config_home=None):
+    """Link a checkout or folder to a project. A checkout with a remote is stored in the tree as its repo name; a
+    folder with no remote is linked on this machine only (needs config_home). Returns what was linked."""
     tree.require_project(project)
-    _, repo = checkout_repo(checkout)
+    target = Path(target).expanduser().resolve()
+    if not target.is_dir():
+        raise KestrelError(f"{target} is not a folder")
+    top = checkout_top(target)
+    url = checkout_remote(top) if top else None
+    if url is None:
+        if config_home is None:
+            raise KestrelError(f"{target} has no remote; a link by path needs the user config")
+        folder = set_path_link(top or target, tree.root, project, config_home=config_home)
+        return f"{folder} (path link, this machine only)"
+    repo = remote_id(url)
     if repo is None:
-        raise KestrelError(f"{checkout} is not a git checkout with a GitHub `origin` remote")
+        raise KestrelError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():
         if other != project and repo in tree.project_meta(other)["repos"]:
             raise KestrelError(f"{repo} is already linked to project '{other}'")
@@ -37,17 +49,32 @@ def link_repo(tree, project, checkout):
     if repo not in meta["repos"]:
         meta["repos"] = meta["repos"] + [repo]
         _write_project_meta(tree, project, meta)
+    if config_home is not None:
+        remove_path_link(top, config_home=config_home)
     return repo
 
 
-def which_project(tree, cwd):
+def which_project(tree, cwd, config_home=None):
+    """The project of the checkout or folder at cwd: by repo name in the tree, then by a link on this machine."""
     _, repo = checkout_repo(cwd)
-    if repo is None:
-        return None
-    for project in tree.projects():
-        if repo in tree.project_meta(project)["repos"]:
-            return project
+    if repo is not None:
+        for project in tree.projects():
+            if repo in tree.project_meta(project)["repos"]:
+                return project
+    if config_home is not None:
+        link = find_path_link(cwd, read_user_config(config_home).links)
+        if link and link[1] == tree.root and link[2] in tree.projects():
+            return link[2]
     return None
+
+
+def path_links(tree, config_home):
+    """{project: [folder, ...]} linked to this tree on this machine."""
+    result = {}
+    for folder, (root, project) in sorted(read_user_config(config_home).links.items()):
+        if root == tree.root:
+            result.setdefault(project, []).append(str(folder))
+    return result
 
 
 def slugify(title):
@@ -319,8 +346,9 @@ def issues_json(tree, issues):
     return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
 
 
-def projects_json(tree):
+def projects_json(tree, config_home=None):
     issues = [i for i in tree.issues() if i.is_open]
+    paths = path_links(tree, config_home) if config_home is not None else {}
     rows = []
     for name in tree.projects():
         meta = tree.project_meta(name)
@@ -330,6 +358,7 @@ def projects_json(tree):
                 "name": name,
                 "description": meta["description"],
                 "repos": meta["repos"],
+                "paths": paths.get(name, []),
                 "open": len(own),
                 **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},
             }

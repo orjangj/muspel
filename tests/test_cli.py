@@ -140,6 +140,32 @@ class TreeCommandTest(CliTestCase):
         self.assertIn("invalid choice", err)
 
 
+class PathLinkCliTest(CliTestCase):
+    def test_project_link_plain_folder_then_new_issue_needs_no_project(self):
+        self.setup_tree()
+        self.run_cli("tree", "default", "--unset")
+        folder = self.tmp / "scratch"
+        folder.mkdir()
+
+        code, out, _ = self.run_cli("project", "link", "api", str(folder), "--root", str(self.root))
+        new_code, new_out, _ = self.run_cli("issue", "new", "task", "Try it", cwd=folder)
+
+        self.assertEqual(code, 0)
+        self.assertIn("this machine", out)
+        self.assertEqual(new_code, 0)
+        self.assertIn("/projects/api/issues/try-it.md", new_out)
+
+    def test_project_list_json_shows_paths_linked_on_this_machine(self):
+        self.setup_tree()
+        folder = self.tmp / "scratch"
+        folder.mkdir()
+        self.run_cli("project", "link", "api", str(folder))
+
+        rows = json.loads(self.run_cli("project", "list", "--json")[1])["projects"]
+
+        self.assertEqual(next(r for r in rows if r["name"] == "api")["paths"], [str(folder)])
+
+
 class NewCheckGenerateShowTest(CliTestCase):
     def setUp(self):
         super().setUp()

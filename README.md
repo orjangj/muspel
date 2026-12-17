@@ -47,10 +47,22 @@ kestrel project add shop "Web shop" --repo ~/src/shop
 kestrel project add app "Phone app"
 ```
 
-Project names use lowercase letters, digits, `_` and `-`. `--repo` links a git checkout to the project; you can
-also link one later with `kestrel project link <project> <path>`. kestrel stores the GitHub `owner/name` from the
-checkout's `origin` remote, not the path. Inside a linked checkout, kestrel knows the project, so
+Project names use lowercase letters, digits, `_` and `-`. `--repo` links a folder to the project; you can also link
+one later with `kestrel project link <project> <path>`. Inside a linked folder, kestrel knows the project, so
 `kestrel issue new bug "…"` needs no project name there.
+
+What a link stores depends on the folder:
+
+| Folder | Stored | Where |
+|---|---|---|
+| git checkout with a remote on GitHub | `acme/shop` | the project's `ROADMAP.md`, in the tree |
+| git checkout with a remote elsewhere | `gitlab.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
+| git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
+
+kestrel reads the `origin` remote, or the only remote when there is no `origin`. A remote name, unlike a path, is
+the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
+exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
+`kestrel project link` again: the link moves into the tree.
 
 The tree then looks like this:
 
@@ -233,8 +245,8 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `kestrel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `kestrel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `kestrel project add <name> <description> [--repo PATH]` | Adds a project |
-| `kestrel project link <name> [path]` | Links a checkout to a project |
-| `kestrel project which` | Prints the project of the current checkout; exits with 1 when it is not linked |
+| `kestrel project link <name> [path]` | Links a checkout or folder to a project |
+| `kestrel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `kestrel project list [--json]` | Lists projects with their open-issue counts |
 | `kestrel issue new <type> <title> [-p P]` | Writes a new note |
 | `kestrel issue show [--path] <issue>…` | Prints notes |
@@ -323,6 +335,10 @@ trees = [
     "~/work/plans",
 ]
 default = "~/plans"
+
+# folders with no remote, linked to a project with `kestrel project link`
+[links]
+"~/scratch/prototype" = { tree = "~/plans", project = "app" }
 ```
 
 kestrel finds the tree in this order, and uses the first match:
@@ -330,8 +346,9 @@ kestrel finds the tree in this order, and uses the first match:
 1. `--root <path>`
 2. the `KESTREL_ROOT` environment variable
 3. a `kestrel.toml` in the working directory or a folder above it
-4. the listed tree with a project that links the current checkout's GitHub repo
-5. `default`
+4. the listed tree with a project that links the current checkout's remote
+5. a folder linked in `[links]`, the working directory or the closest one above it
+6. `default`
 
 A repo linked in two listed trees is an error, because kestrel cannot tell which one you mean. A listed tree whose
 folder is gone is skipped.

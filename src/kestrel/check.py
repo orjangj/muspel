@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from kestrel.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
+from kestrel.repo import is_github
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -90,7 +91,7 @@ def _validate(issue, tree, today, projects, repos_of):
         else:
             owners = set()
             for name in listed if issue.project == SHARED else [issue.project]:
-                owners |= set(repos_of.get(name, []))
+                owners |= {repo for repo in repos_of.get(name, []) if is_github(repo)}
             if owners and match.group(1) not in owners:
                 warnings.append(f"github link to {match.group(1)}, not a repo of this project ({sorted(owners)})")
 

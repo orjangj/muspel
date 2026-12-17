@@ -12,8 +12,10 @@ from kestrel.tree import (
     init_tree,
     locate,
     read_user_config,
+    remove_path_link,
     remove_tree,
     set_default,
+    set_path_link,
     tilde,
     user_config_path,
 )
@@ -230,6 +232,51 @@ class LocateTest(RegistryTestCase):
         shutil.rmtree(self.a)
 
         self.assertEqual(self.locate(self.checkout).root, self.b)
+
+    def test_locate_path_link_picks_its_tree(self):
+        folder = self.tmp / "plain"
+        (folder / "deep").mkdir(parents=True)
+        set_path_link(folder, self.b, "api", config_home=self.config_home)
+
+        found = self.locate(folder / "deep")
+
+        self.assertEqual(found.root, self.b)
+        self.assertIn(f"linked: {folder}", found.reason)
+
+    def test_locate_longest_path_link_wins(self):
+        outer, inner = self.tmp / "outer", self.tmp / "outer" / "inner"
+        inner.mkdir(parents=True)
+        set_path_link(outer, self.a, "x", config_home=self.config_home)
+        set_path_link(inner, self.b, "y", config_home=self.config_home)
+
+        self.assertEqual(self.locate(inner).root, self.b)
+
+    def test_locate_path_link_to_missing_tree_is_skipped(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+        set_path_link(folder, self.a, "x", config_home=self.config_home)
+        shutil.rmtree(self.a)
+        set_default(self.b, config_home=self.config_home)
+
+        self.assertEqual(self.locate(folder).root, self.b)
+
+    def test_user_config_links_round_trip(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+
+        set_path_link(folder, self.a, "api", config_home=self.config_home)
+
+        self.assertEqual(self.config().links, {folder: (self.a, "api")})
+        self.assertEqual(self.config().trees, [self.a, self.b])
+
+    def test_remove_path_link_drops_it(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+        set_path_link(folder, self.a, "api", config_home=self.config_home)
+
+        remove_path_link(folder, config_home=self.config_home)
+
+        self.assertEqual(self.config().links, {})
 
     def test_locate_path_without_toml_raises(self):
         with self.assertRaises(KestrelError):
