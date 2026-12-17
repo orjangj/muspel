@@ -13,7 +13,11 @@ REPO_ID = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+/[^/\s]+(?:/[^/\s]+)*$")
 
 
 def _git(path, *args):
-    result = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
+    """git's output, or None when git fails or is not installed; without git every folder is a plain folder."""
+    try:
+        result = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
+    except OSError:
+        return None
     return result.stdout.strip() if result.returncode == 0 else None
 
 
