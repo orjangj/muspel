@@ -13,7 +13,9 @@ the plugin always agree on what a tree looks like.
 
 ## Install
 
-kestrel needs Python 3.11 or later and has no dependencies.
+kestrel needs Python 3.11 or later and installs no Python packages. It runs `git`, when installed, to read a
+checkout's remote for [links](#first-time-setup); without `git`, folders can only be linked by path. The Claude
+Code skill uses the GitHub CLI, `gh`, to file issues.
 
 ```sh
 uv tool install git+https://github.com/orjangj/kestrel   # or: pipx install git+https://github.com/orjangj/kestrel
@@ -384,7 +386,7 @@ The hooks do nothing outside a kestrel tree, and nothing when the `kestrel` comm
 ## Development
 
 ```sh
-python -m unittest                              # tests; no dependencies
+python -m unittest                              # tests; need git, no Python packages
 uvx ruff check . && uvx ruff format --check .   # lint and format, 120 columns
 claude plugin validate --strict .               # plugin manifest, skill and hooks
 ```
