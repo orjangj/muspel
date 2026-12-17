@@ -165,6 +165,10 @@ class Issue:
         p = self.priority
         return (p is None, -(p or 0), -(self.score("risk") or 0), -(self.score("impact") or 0), self.title)
 
+    def expired(self, today, retention_days):
+        """A closed issue whose close date is more than retention_days before today."""
+        return not self.is_open and self.since is not None and (today - self.since).days > retention_days
+
     @property
     def outcome(self):
         return section(self.body, "Outcome")

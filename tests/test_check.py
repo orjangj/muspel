@@ -1,0 +1,167 @@
+import datetime
+import unittest
+
+from muspel.check import check_tree
+from tests.helpers import TreeTestCase
+
+TODAY = datetime.date(2026, 12, 17)
+
+
+class CheckTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+
+    def messages(self, level=None):
+        return [f.message for f in check_tree(self.tree, today=TODAY) if level is None or f.level == level]
+
+    def assertError(self, fragment):
+        errors = self.messages("error")
+        self.assertTrue(any(fragment in m for m in errors), f"no error with {fragment!r} in {errors}")
+
+    def assertWarning(self, fragment):
+        warnings = self.messages("warning")
+        self.assertTrue(any(fragment in m for m in warnings), f"no warning with {fragment!r} in {warnings}")
+
+    def test_check_valid_issue_reports_nothing(self):
+        self.write_issue("api", "ok")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_unknown_key_is_error(self):
+        self.write_issue("api", "x", colour="red")
+
+        self.assertError("unknown key 'colour'")
+
+    def test_check_bad_type_is_error(self):
+        self.write_issue("api", "x", type="story")
+
+        self.assertError("type 'story'")
+
+    def test_check_subtype_not_allowed_for_type_is_error(self):
+        self.write_issue("api", "x", type="feature", subtype="maintenance")
+
+        self.assertError("subtype 'maintenance'")
+
+    def test_check_bug_with_subtype_is_error(self):
+        self.write_issue("api", "x", type="bug", subtype="new", evidence=["static"])
+
+        self.assertError("subtype 'new'")
+
+    def test_check_bad_dates_are_errors(self):
+        self.write_issue("api", "x", since="soon", created="")
+
+        self.assertError("since 'soon'")
+        self.assertError("created ''")
+
+    def test_check_bug_without_evidence_is_error(self):
+        self.write_issue("api", "x", type="bug", subtype=None)
+
+        self.assertError("a bug needs evidence")
+
+    def test_check_task_with_evidence_is_error(self):
+        self.write_issue("api", "x", evidence=["static"])
+
+        self.assertError("evidence is for bugs only")
+
+    def test_check_unknown_evidence_is_error(self):
+        self.write_issue("api", "x", type="bug", subtype=None, evidence=["hunch"])
+
+        self.assertError("evidence")
+
+    def test_check_score_out_of_range_is_error(self):
+        for value in [0, 6, "high"]:
+            with self.subTest(value=value):
+                path = self.write_issue("api", "x", risk=value)
+                self.assertError("risk")
+                path.unlink()
+
+    def test_check_open_unscored_is_warning(self):
+        self.write_issue("api", "x", complexity=None, risk=None, impact=None)
+
+        self.assertWarning("not scored")
+        self.assertEqual(self.messages("error"), [])
+
+    def test_check_uncertain_score_is_warning(self):
+        self.write_issue("api", "x", score="uncertain")
+
+        self.assertWarning("score is uncertain")
+
+    def test_check_open_without_plan_is_error(self):
+        self.write_issue("api", "x", plan=None)
+
+        self.assertError("plan")
+
+    def test_check_project_issue_listing_other_project_is_error(self):
+        self.write_issue("api", "x", projects=["web"])
+
+        self.assertError("lists only its own project")
+
+    def test_check_project_issue_listing_own_project_passes(self):
+        self.write_issue("api", "x", projects=["api"])
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_shared_issue_with_one_project_is_error(self):
+        self.write_issue("shared", "x", projects=["api"])
+
+        self.assertError("belongs in projects/api")
+
+    def test_check_shared_issue_with_none_or_two_projects_passes(self):
+        self.write_issue("shared", "none", projects=[])
+        self.write_issue("shared", "two", projects=["api", "web"])
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_shared_issue_naming_unknown_project_is_error(self):
+        self.write_issue("shared", "x", projects=["api", "ghost"])
+
+        self.assertError("unknown project 'ghost'")
+
+    def test_check_missing_parent_is_error(self):
+        self.write_issue("api", "x", parent="epic.md")
+
+        self.assertError("parent 'epic.md'")
+
+    def test_check_existing_parent_passes(self):
+        self.write_issue("api", "epic")
+        self.write_issue("api", "x", parent="epic.md")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_done_without_outcome_is_warning(self):
+        self.write_issue("api", "x", status="done")
+
+        self.assertWarning("no ## Outcome")
+
+    def test_check_done_with_outcome_passes(self):
+        self.write_issue("api", "x", status="done", body="## Outcome\n\nShipped.\n")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_closed_past_retention_is_warning(self):
+        self.write_issue("api", "x", status="wontfix", since="2025-12-01")
+
+        self.assertWarning("expired")
+
+    def test_check_closed_on_retention_boundary_is_not_expired(self):
+        self.write_issue("api", "x", status="wontfix", since="2025-12-17")  # exactly 365 days
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_github_link_to_unowned_repo_is_warning(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+        self.write_issue("api", "x", github="https://github.com/acme/web/issues/3")
+
+        self.assertWarning("acme/web")
+
+    def test_check_note_without_frontmatter_is_warning(self):
+        (self.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")
+
+        self.assertWarning("no frontmatter")
+
+
+if __name__ == "__main__":
+    unittest.main()

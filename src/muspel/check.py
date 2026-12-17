@@ -1,0 +1,115 @@
+"""Validate the issue notes of a tree."""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from muspel.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
+
+GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
+
+
+@dataclass
+class Finding:
+    path: Path
+    level: str  # "error" or "warning"
+    message: str
+
+    def format(self, root):
+        return f"{self.path.relative_to(root)}: {self.level}: {self.message}"
+
+
+def _validate(issue, tree, today, projects, repos_of):
+    m = issue.meta
+    errors, warnings = [], []
+    if "__error__" in m:
+        errors.append(m["__error__"])
+    errors += [f"unknown key '{k}'" for k in m if k not in KEYS and k != "__error__"]
+
+    kind = m.get("type")
+    if kind not in TYPES:
+        errors.append(f"type '{kind}' not in {list(TYPES)}")
+    elif str(m.get("subtype") or "") not in TYPES[kind]:
+        allowed = [s for s in TYPES[kind] if s] or ["(empty)"]
+        errors.append(f"subtype '{m.get('subtype')}' not allowed for {kind}; use {allowed}")
+
+    if issue.status not in STATUSES:
+        errors.append(f"status '{m.get('status')}' not in {STATUSES}")
+    for key in ("since", "created"):
+        if parse_date(m.get(key)) is None:
+            errors.append(f"{key} '{m.get(key, '')}' must be a date, YYYY-MM-DD")
+
+    evidence = m.get("evidence") or []
+    if not isinstance(evidence, list) or any(v not in EVIDENCE for v in evidence):
+        errors.append(f"evidence {evidence} must be a list of {EVIDENCE}")
+    elif kind == "bug" and not evidence:
+        errors.append("a bug needs evidence")
+    elif kind in TYPES and kind != "bug" and evidence:
+        errors.append("evidence is for bugs only")
+
+    for key in SCORE_KEYS:
+        value = m.get(key)
+        if value not in (None, "") and not (isinstance(value, int) and 1 <= value <= 5):
+            errors.append(f"{key} '{value}' must be a whole number from 1 to 5")
+    if issue.is_open and not any(m.get(k) not in (None, "") for k in SCORE_KEYS):
+        warnings.append("not scored")
+    elif issue.is_open and not issue.scored:
+        errors.append("complexity, risk and impact are set together")
+    if m.get("score") not in (None, "") and m.get("score") not in SCORES:
+        errors.append(f"score '{m.get('score')}' not in {SCORES}")
+    elif issue.uncertain and issue.is_open:
+        warnings.append("score is uncertain; the note says why")
+
+    if issue.is_open and issue.plan not in PLANS:
+        errors.append(f"plan '{issue.plan}' not in {PLANS}")
+    elif issue.plan and issue.plan not in PLANS:
+        errors.append(f"plan '{issue.plan}' not in {PLANS}")
+
+    listed = m.get("projects")
+    if listed is not None and not isinstance(listed, list):
+        errors.append("projects must be a list, like [api, web]")
+        listed = []
+    listed = listed or []
+    if issue.project == SHARED:
+        for name in listed:
+            if name not in projects or name == SHARED:
+                errors.append(f"unknown project '{name}'")
+        if len(listed) == 1:
+            errors.append(f"lists one project; it belongs in projects/{listed[0]}/issues/")
+    elif listed and listed != [issue.project]:
+        errors.append(f"a note in projects/{issue.project}/ lists only its own project, not {listed}; "
+                      f"one for several projects goes in projects/{SHARED}/issues/")
+
+    if issue.parent and not (issue.path.parent / issue.parent).is_file():
+        errors.append(f"parent '{issue.parent}' is not a file next to this note")
+
+    if issue.github:
+        match = GITHUB_ISSUE.match(issue.github)
+        if not match:
+            errors.append(f"github '{issue.github}' is not a GitHub issue or pull request URL")
+        else:
+            owners = set()
+            for name in (listed if issue.project == SHARED else [issue.project]):
+                owners |= set(repos_of.get(name, []))
+            if owners and match.group(1) not in owners:
+                warnings.append(f"github link to {match.group(1)}, not a repo of this project ({sorted(owners)})")
+
+    if issue.status == "done" and not issue.outcome:
+        warnings.append("done but no ## Outcome section")
+    if issue.expired(today, tree.config.retention_days):
+        warnings.append(f"closed more than {tree.config.retention_days} days ago (expired); `muspel prune` "
+                        "deletes it")
+    return errors, warnings
+
+
+def check_tree(tree, today):
+    projects = tree.projects()
+    repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
+    findings = []
+    for issue in tree.issues():
+        errors, warnings = _validate(issue, tree, today, projects, repos_of)
+        issue.errors, issue.warnings = errors, warnings
+        findings += [Finding(issue.path, "error", e) for e in errors]
+        findings += [Finding(issue.path, "warning", w) for w in warnings]
+    findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
+    return findings
