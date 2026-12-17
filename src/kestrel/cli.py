@@ -140,8 +140,9 @@ def _run(args, env, cwd, today):
         else:
             for item in json.loads(text)["issues"]:
                 priority = "?" if item["priority"] is None else item["priority"]
+                plan = item.get("plan", "") if item.get("status") == "open" else "-"
                 print(
-                    f"{item['project']:<12} {item.get('status', ''):<8} {item.get('plan', ''):<8} "
+                    f"{item['project']:<12} {item.get('status', ''):<8} {plan:<8} "
                     f"P{priority:<3} {item['title']}  ({item['path']})"
                 )
     elif args.command == "history":

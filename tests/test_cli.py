@@ -134,6 +134,14 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         self.assertEqual(json.loads(out)["issues"][0]["title"], "One")
 
+    def test_list_text_shows_no_plan_for_closed_issue(self):
+        path = Path(self.run_cli("new", "api", "task", "Done thing")[1].strip())
+        path.write_text(path.read_text().replace("status: open", "status: done"))
+
+        _, out, _ = self.run_cli("list")
+
+        self.assertNotIn("backlog", out)
+
     def test_history_dates_parse_and_filter(self):
         path = Path(self.run_cli("new", "api", "task", "Done thing")[1].strip())
         path.write_text(path.read_text().replace("status: open", "status: done") + "\n## Outcome\n\nShipped.\n")
