@@ -1,3 +1,292 @@
 # kestrel
 
-Plan work as markdown issue notes and generate ranked roadmaps from them.
+kestrel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
+note has a few lines of frontmatter: its type, status, three scores and a plan. The `kestrel` command checks the
+notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents.
+
+The notes are plain markdown in a folder you own, so they work with any editor and with git. kestrel also ships as
+a Claude Code plugin. With the plugin, Claude writes and scores issue notes, triages findings, plans a quarter and
+writes reports of the work you finished.
+
+kestrel is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
+the plugin always agree on what a tree looks like.
+
+## Install
+
+kestrel needs Python 3.11 or later and has no dependencies.
+
+```sh
+uv tool install git+https://github.com/orjangj/kestrel   # or: pipx install git+https://github.com/orjangj/kestrel
+kestrel --version
+```
+
+For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
+
+## First-time setup
+
+Create a tree, the folder that holds your projects and their issues:
+
+```sh
+kestrel init ~/plans
+```
+
+This writes `~/plans/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project. It also writes
+the tree's path as `root` in `~/.config/kestrel/config.toml`, so `kestrel` finds the tree from any folder. A later
+`kestrel init` elsewhere leaves that setting alone.
+
+Add a project for each product, service or area you plan work for:
+
+```sh
+kestrel add shop "Web shop" --repo ~/src/shop
+kestrel add app "Phone app"
+```
+
+Project names use lowercase letters, digits, `_` and `-`. `--repo` links a git checkout to the project; you can
+also link one later with `kestrel link <project> <path>`. kestrel stores the GitHub `owner/name` from the
+checkout's `origin` remote, not the path. Inside a linked checkout, kestrel knows the project, so
+`kestrel new bug "…"` needs no project name there.
+
+The tree then looks like this:
+
+```
+~/plans/
+  kestrel.toml
+  ROADMAP.md                    Now and Next across all projects
+  projects/
+    shop/
+      ROADMAP.md                the project's Now, Next and Backlog
+      HISTORY.md                issues closed in the last year
+      issues/*.md               the issue notes
+    app/…
+    shared/…                    issues with no project, or with several
+```
+
+## Issue notes
+
+Create a note with `kestrel new`. It prints the path of the new file:
+
+```sh
+$ kestrel new shop bug "Password reset link never expires"
+/home/you/plans/projects/shop/issues/password-reset-link-never-expires.md
+```
+
+The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `enhancement`, `maintenance`,
+`investigation`), and kestrel sets both. The note starts like this:
+
+```markdown
+---
+type: bug
+subtype:
+status: open
+since: 2026-12-17
+created: 2026-12-17
+evidence: [assumed]
+complexity:
+risk:
+impact:
+plan: backlog
+parent:
+github:
+score:
+---
+
+# Password reset link never expires
+
+## Symptom
+…
+```
+
+| Field | Values | Meaning |
+|---|---|---|
+| `type` | `bug`, `feature`, `task` | What kind of work it is |
+| `subtype` | features: `new`, `enhancement`; tasks: `maintenance`, `investigation` | Optional |
+| `status` | `open`, `done`, `wontfix` | Where the issue is in its life |
+| `since` | `YYYY-MM-DD` | The day the issue entered its status. For a closed issue, the day it closed |
+| `created` | `YYYY-MM-DD` | The day the note was written; never changes |
+| `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
+| `complexity`, `risk`, `impact` | 1 to 5 | The scores; see [Priority](#priority) |
+| `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
+| `parent` | a path, like `epic.md` | The epic this issue belongs to |
+| `github` | an issue URL | Set once the issue is filed on GitHub |
+| `score` | `confident`, `uncertain` | Whether the scores need a second look |
+
+An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
+the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
+project belongs in that project's folder, and `kestrel check` says so.
+
+An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it set
+`parent` to its file name.
+
+When an issue is finished, set `status: done` and `since` to that day, and add a short `## Outcome` section: one or
+two lines on what changed. The outcome is what [history](#history-and-reports) shows.
+
+The default sections come from the first of these that exists: the file given with `--template`, the linked
+repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `kestrel.toml`, or kestrel's built-in sections.
+
+## Priority
+
+Each issue has three scores from 1 to 5:
+
+- **Complexity**: how much work it is, including the chance that the change breaks something.
+- **Risk**: the harm expected while the issue is *not* done.
+- **Impact**: the value the issue adds once it is done.
+
+kestrel computes a priority from 0 to 10 from them, with halves rounded up:
+
+```
+priority = (impact + risk) / complexity
+```
+
+A quick fix for a serious bug comes first. With complexity 2, risk 5 and impact 4, the priority is 9 / 2 = 4.5,
+rounded up to 5. A month-long feature with complexity 5, risk 1 and impact 4 gets 5 / 5 = 1. Among equal
+priorities, the higher risk comes first, then the higher impact.
+
+The priority sorts a roadmap section; it does not move issues between sections. You decide what goes in Now and
+Next. [skills/kestrel/scoring.md](skills/kestrel/scoring.md) gives the anchors for each score.
+
+## Daily use
+
+Check the notes after editing them. Errors make the command exit with 1; warnings, such as an unscored issue, do
+not:
+
+```sh
+$ kestrel check
+projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain; the note says why
+4 issues, 0 errors, 1 warnings
+```
+
+Then regenerate the roadmaps:
+
+```sh
+$ kestrel generate
+update projects/shop/ROADMAP.md
+update ROADMAP.md
+…
+```
+
+`generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
+text you write above or below them stays. `HISTORY.md` is fully generated. `kestrel generate --check` changes
+nothing and exits with 1 when a file is out of date.
+
+A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
+too:
+
+```markdown
+## Now
+
+| # | Issue | Type | Evidence | P | Parent | GitHub |
+|---|---|---|---|---|---|---|
+| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 5 |  |  |
+| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | 2 (3/2/3) |  |  |
+```
+
+An uncertain score shows its three scores next to the priority (complexity/risk/impact). An unscored issue shows
+`?` and ranks last. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
+counts each project's open issues.
+
+Other commands:
+
+| Command | Does |
+|---|---|
+| `kestrel list [--project P] [--plan now] [--status open] [--json]` | Lists issues |
+| `kestrel which` | Prints the project of the current checkout |
+| `kestrel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
+| `kestrel <command> --help` | Shows every option |
+
+## References
+
+Each roadmap row has a reference, so you can point at an issue in a chat or a message. `shop:now:1` is row 1 of Now
+in the shop roadmap; `now:2` is row 2 of Now in the global roadmap.
+
+```sh
+kestrel show shop:now:1           # prints the note
+kestrel show --path now:2        # prints only its path
+```
+
+A reference reads the roadmap as last generated. When scores change, ranks move, so a reference is for the
+conversation at hand, not for links in notes. Link to the note's file instead.
+
+## History and reports
+
+`kestrel history` lists closed issues, newest first, grouped by project and then by epic:
+
+```sh
+$ kestrel history --since 2026-10-01 --until 2026-12-31
+# History
+
+2026-10-01 to 2026-12-31. 1 done: 1 feature.
+
+## shop
+
+- 2026-11-20 [Export orders as CSV](projects/shop/issues/export-orders-as-csv.md)
+  Shop owners can download a month of orders as CSV; shipped in 2.3.0.
+```
+
+The output is markdown, so it pastes into a document or a chat. Name a project to see only its work, including the
+`shared` issues that name it. `--all` adds issues closed as `wontfix`, and `--json` gives the same data for scripts.
+
+`history` reads the notes themselves, so it reaches back as far as the notes exist. Each project's `HISTORY.md` is
+the same output for the last `retention_days`.
+
+With the Claude Code plugin, ask "what did I finish last quarter?" or "write a status report".
+Claude turns the period into dates, reads `kestrel history --json` and `kestrel list --json`, and writes the report
+from the outcomes.
+
+## Configuration
+
+`kestrel.toml` holds the only settings:
+
+```toml
+[history]
+retention_days = 365   # closed issues older than this leave HISTORY.md
+on_expiry = "drop"     # "drop": the note stays; "delete": `kestrel generate` also deletes it
+
+[templates]            # optional; paths relative to kestrel.toml
+bug = "templates/bug.md"
+```
+
+With `on_expiry = "drop"`, an expired note stays until you run `kestrel prune`, and `history` can still report on
+it. `kestrel check` lists expired notes as warnings.
+
+kestrel finds the tree in this order, and uses the first match:
+
+1. `--root <path>`
+2. the `KESTREL_ROOT` environment variable
+3. a `kestrel.toml` in the working directory or a folder above it
+4. `root` in `~/.config/kestrel/config.toml` (or under `$XDG_CONFIG_HOME`)
+
+## Claude Code plugin
+
+The repo is also a Claude Code plugin. It holds the `kestrel` skill, which teaches Claude the note format and the
+workflows, and two hooks. Install the command first; the plugin calls it. Then add the plugin:
+
+```sh
+claude plugin marketplace add orjangj/kestrel
+claude plugin install kestrel@kestrel
+```
+
+The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
+filing on GitHub and reports. Claude scores the issues itself, and asks you only about scores it marks
+`uncertain`. It files an issue on GitHub only after you agree.
+
+The hooks keep the notes valid without you asking:
+
+- After each edit, `kestrel hook post-edit` checks the note that changed and shows Claude any error.
+- Before Claude stops, `kestrel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
+  `kestrel generate` and tells you which ranks moved.
+
+Both do nothing outside a kestrel tree.
+
+## Development
+
+```sh
+python -m unittest                              # tests; no dependencies
+uvx ruff check . && uvx ruff format --check .   # lint and format, 120 columns
+claude plugin validate --strict .               # plugin manifest, skill and hooks
+```
+
+CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux and macOS.
+
+## License
+
+MIT
