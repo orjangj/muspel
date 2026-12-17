@@ -50,7 +50,8 @@ def build_parser():
 
     p = sub.add_parser("check", help="validate the issue notes")
 
-    sub.add_parser("generate", help="rewrite the roadmaps and HISTORY.md files")
+    p = sub.add_parser("generate", help="rewrite the roadmaps and HISTORY.md files")
+    p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
 
     p = sub.add_parser("show", help="print the issue a reference points to")
     p.add_argument("refs", nargs="+", metavar="ref", help="<project>:<now|next|backlog>:<n> or <now|next>:<n>")
@@ -114,10 +115,16 @@ def _run(args, env, cwd, today):
         print(f"{len(tree.issues())} issues, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
     elif args.command == "generate":
-        deleted = generate(tree, today=today)
-        for path in deleted:
-            print(f"deleted expired {path.relative_to(tree.root)}")
-        print(f"Generated {len(tree.projects())} project roadmaps and the global roadmap")
+        result = generate(tree, today=today, check=args.check)
+        prefix = "would " if args.check else ""
+        for path in result.deleted:
+            print(f"{prefix}delete expired {path.relative_to(tree.root)}")
+        for path in result.changed:
+            print(f"{prefix}update {path.relative_to(tree.root)}")
+        if args.check:
+            return 1 if result.changed or result.deleted else 0
+        if not result.changed:
+            print("up to date")
     elif args.command == "show":
         for ref in args.refs:
             path = resolve_ref(tree, ref)

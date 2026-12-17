@@ -140,6 +140,36 @@ class GlobalRoadmapTest(TreeTestCase):
         self.assertIn("| [api](projects/api/ROADMAP.md) | 1 | 0 | 1 | A project |", text)
 
 
+class GenerateCheckTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.write_issue("api", "a")
+
+    def test_generate_check_stale_tree_lists_files_without_writing(self):
+        before = (self.root / "ROADMAP.md").read_text()
+
+        changed = generate(self.tree, today=TODAY, check=True).changed
+
+        self.assertIn(self.root / "ROADMAP.md", changed)
+        self.assertEqual((self.root / "ROADMAP.md").read_text(), before)
+
+    def test_generate_check_after_generate_lists_nothing(self):
+        generate(self.tree, today=TODAY)
+
+        self.assertEqual(generate(self.tree, today=TODAY, check=True).changed, [])
+
+    def test_generate_check_does_not_delete_expired_notes(self):
+        (self.root / "kestrel.toml").write_text('[history]\non_expiry = "delete"\n')
+        self.tree._config = None
+        path = self.write_issue("api", "old", status="done", since="2024-01-01")
+
+        result = generate(self.tree, today=TODAY, check=True)
+
+        self.assertTrue(path.exists())
+        self.assertEqual(result.deleted, [path])
+
+
 class ResolveRefTest(TreeTestCase):
     def setUp(self):
         super().setUp()

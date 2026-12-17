@@ -99,6 +99,15 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertEqual(code, 0)
         self.assertIn("warning: not scored", out)
 
+    def test_generate_check_exit_one_when_stale_zero_when_current(self):
+        self.run_cli("new", "api", "task", "One")
+
+        stale, _, _ = self.run_cli("generate", "--check")
+        self.run_cli("generate")
+        current, _, _ = self.run_cli("generate", "--check")
+
+        self.assertEqual((stale, current), (1, 0))
+
     def test_generate_then_show_prints_note(self):
         self.run_cli("new", "api", "task", "Only one")
         note = self.root / "projects" / "api" / "issues" / "only-one.md"
