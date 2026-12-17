@@ -29,6 +29,8 @@ def _validate(issue, tree, today, projects, repos_of):
     kind = m.get("type")
     if kind not in TYPES:
         errors.append(f"type '{kind}' not in {list(TYPES)}")
+    elif not m.get("subtype") and "" not in TYPES[kind]:
+        warnings.append(f"subtype not set; use one of {TYPES[kind]}")
     elif str(m.get("subtype") or "") not in TYPES[kind]:
         allowed = [s for s in TYPES[kind] if s] or ["(empty)"]
         errors.append(f"subtype '{m.get('subtype')}' not allowed for {kind}; use {allowed}")
