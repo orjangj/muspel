@@ -10,8 +10,18 @@ from pathlib import Path
 from kestrel import __version__
 from kestrel.check import check_tree
 from kestrel.model import parse_note
-from kestrel.ops import link_repo, list_json, new_issue, prune, which_project
-from kestrel.render import generate, history, history_markdown, resolve_ref, roadmap_rows
+from kestrel.ops import (
+    close_issue,
+    link_repo,
+    list_json,
+    move_issue,
+    new_issue,
+    prune,
+    reopen_issue,
+    resolve_issue,
+    which_project,
+)
+from kestrel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows
 from kestrel.tree import KestrelError, Tree, add_project, default_config_home, find_root, init_tree, tree_above
 
 
@@ -22,61 +32,84 @@ def _date(text):
         raise KestrelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+ROOT_HELP = (
+    "the tree to use (default: KESTREL_ROOT, a kestrel.toml above the working directory, then root in "
+    "~/.config/kestrel/config.toml)"
+)
+ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
+PROJECT_HELP = "the project (default: the project of the current checkout)"
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="kestrel", description="Issue notes in, ranked roadmaps out.")
     parser.add_argument("--version", action="version", version=f"kestrel {__version__}")
-    parser.add_argument(
-        "--root",
-        help="the tree to use (default: KESTREL_ROOT, a kestrel.toml above the "
-        "working directory, then root in ~/.config/kestrel/config.toml)",
-    )
+    parser.add_argument("--root", help=ROOT_HELP)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--root", default=argparse.SUPPRESS, help=ROOT_HELP)
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
-    p = sub.add_parser("init", help="create a tree")
+    def command(name, text):
+        return sub.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
+
+    p = command("init", "create a tree")
     p.add_argument("path", nargs="?", default=".")
 
-    p = sub.add_parser("add", help="add a project")
+    p = command("add", "add a project")
     p.add_argument("project")
     p.add_argument("description")
     p.add_argument("--repo", action="append", default=[], metavar="PATH", help="link a checkout (repeatable)")
 
-    p = sub.add_parser("link", help="link a repo checkout to a project")
+    p = command("link", "link a repo checkout to a project")
     p.add_argument("project")
     p.add_argument("path", nargs="?", default=".")
 
-    sub.add_parser("which", help="print the project of the current checkout")
+    command("which", "print the project of the current checkout; exit 1 when it is not linked")
 
-    p = sub.add_parser("new", help="write a new issue note: new [<project>] <type> <title>")
-    p.add_argument("args", nargs="+", metavar="[project] type title")
+    p = command("new", "write a new issue note and print its path")
+    p.add_argument("type", help="bug, feature or task, or a subtype: new, enhancement, maintenance, investigation")
+    p.add_argument("title")
+    p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--template", metavar="FILE")
 
-    p = sub.add_parser("check", help="validate the issue notes")
+    p = command("close", "close an issue: set status and since, add an Outcome section")
+    p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--wontfix", action="store_true", help="close as won't fix, without an Outcome section")
 
-    p = sub.add_parser("generate", help="rewrite the roadmaps and HISTORY.md files")
+    p = command("reopen", "reopen a closed issue")
+    p.add_argument("issue", help=ISSUE_HELP)
+
+    p = command("move", "move an open issue to another roadmap section")
+    p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("plan", choices=["now", "next", "backlog"])
+
+    p = command("check", "validate the issue notes; exit 1 on errors")
+    p.add_argument("--json", action="store_true")
+
+    p = command("generate", "rewrite the roadmaps and HISTORY.md files")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
 
-    p = sub.add_parser("show", help="print the issue a reference points to")
-    p.add_argument("refs", nargs="+", metavar="ref", help="<project>:<now|next|backlog>:<n> or <now|next>:<n>")
+    p = command("show", "print issue notes")
+    p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
 
-    p = sub.add_parser("list", help="list issues")
-    p.add_argument("--project")
+    p = command("list", "list issues")
+    p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=["now", "next", "backlog"])
     p.add_argument("--status", choices=["open", "done", "wontfix"])
     p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser("history", help="closed issues, as markdown or JSON")
-    p.add_argument("project", nargs="?")
-    p.add_argument("--since", type=str)
-    p.add_argument("--until", type=str)
-    p.add_argument("--all", action="store_true", help="include wontfix")
+    p = command("history", "closed issues, as markdown or JSON")
+    p.add_argument("-p", "--project")
+    p.add_argument("--since", metavar="YYYY-MM-DD")
+    p.add_argument("--until", metavar="YYYY-MM-DD")
+    p.add_argument("--wontfix", action="store_true", help="include issues closed as won't fix")
     p.add_argument("--json", action="store_true")
 
-    p = sub.add_parser("hook", help="Claude Code hook entry point; reads the hook's JSON on stdin")
-    p.add_argument("event", choices=["session-start", "post-edit", "stop"])
-
-    p = sub.add_parser("prune", help="delete closed notes older than retention_days")
+    p = command("prune", "delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
+
+    p = sub.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
+    p.add_argument("event", choices=["session-start", "post-edit", "stop"])
     return parser
 
 
@@ -99,25 +132,47 @@ def _run(args, env, cwd, today):
     elif args.command == "which":
         project = which_project(tree, cwd)
         if project is None:
-            raise KestrelError("this checkout is not linked to a project; run `kestrel link <project>`")
+            print("kestrel: this checkout is not linked to a project; run `kestrel link <project>`", file=sys.stderr)
+            return 1
         print(project)
     elif args.command == "new":
-        if len(args.args) == 3:
-            project, kind, title = args.args
-        elif len(args.args) == 2:
-            kind, title = args.args
-            project = which_project(tree, cwd)
-            if project is None:
-                raise KestrelError("no project given, and this is not a linked checkout")
+        project = args.project or which_project(tree, cwd)
+        if project is None:
+            raise KestrelError("no project given (-p), and this is not a linked checkout")
+        print(new_issue(tree, project, args.type, args.title, today=today, template=args.template, cwd=cwd))
+    elif args.command in ("close", "reopen", "move"):
+        issue = resolve_issue(tree, args.issue, cwd)
+        if args.command == "close":
+            close_issue(issue, today, wontfix=args.wontfix)
+        elif args.command == "reopen":
+            reopen_issue(issue, today)
         else:
-            raise KestrelError('usage: kestrel new [<project>] <type> "<title>"')
-        print(new_issue(tree, project, kind, title, today=today, template=args.template, cwd=cwd))
+            move_issue(issue, args.plan)
+        print(issue.path)
     elif args.command == "check":
         findings = check_tree(tree, today=today)
-        for finding in findings:
-            print(finding.format(tree.root))
         errors = sum(1 for f in findings if f.level == "error")
-        print(f"{len(tree.issues())} issues, {errors} errors, {len(findings) - errors} warnings")
+        count = len(tree.issues())
+        if args.json:
+            items = [
+                {"path": str(f.path.relative_to(tree.root)), "level": f.level, "message": f.message} for f in findings
+            ]
+            print(
+                json.dumps(
+                    {
+                        "version": JSON_VERSION,
+                        "issues": count,
+                        "errors": errors,
+                        "warnings": len(findings) - errors,
+                        "findings": items,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            for finding in findings:
+                print(finding.format(tree.root))
+            print(f"{count} issues, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
     elif args.command == "generate":
         result = generate(tree, today=today, check=args.check)
@@ -131,8 +186,8 @@ def _run(args, env, cwd, today):
         if not result.changed:
             print("up to date")
     elif args.command == "show":
-        for ref in args.refs:
-            path = resolve_ref(tree, ref)
+        for arg in args.issues:
+            path = resolve_issue(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.command == "list":
         text = list_json(tree, project=args.project, plan=args.plan, status=args.status)
@@ -151,7 +206,7 @@ def _run(args, env, cwd, today):
             tree.require_project(args.project)
         since = _date(args.since) if args.since else None
         until = _date(args.until) if args.until else None
-        result = history(tree, project=args.project, since=since, until=until, include_wontfix=args.all)
+        result = history(tree, project=args.project, since=since, until=until, include_wontfix=args.wontfix)
         print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
         if args.json:
             print()
