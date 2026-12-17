@@ -116,7 +116,7 @@ def check_tree(tree, today):
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         findings += [
-            Finding(roadmap, "warning", f"repo '{repo}' has no host; links are host/path, e.g. github.com/{repo}")
+            Finding(roadmap, "warning", f"repo '{repo}' does not start with a host name like github.com")
             for repo in repos_of[name]
             if not is_repo_id(repo)
         ]
