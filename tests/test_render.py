@@ -1,0 +1,269 @@
+import datetime
+import json
+import unittest
+
+from muspel.render import (generate, history, history_markdown, resolve_ref, write_block)
+from muspel.tree import BEGIN, END, MuspelError
+from tests.helpers import TreeTestCase
+
+TODAY = datetime.date(2026, 12, 17)
+
+
+def block(text):
+    return text[text.index(BEGIN):text.index(END)]
+
+
+class WriteBlockTest(TreeTestCase):
+    def test_write_block_replaces_only_generated_part(self):
+        path = self.root / "ROADMAP.md"
+        path.write_text(f"# Mine\n\nHand text.\n\n{BEGIN}\nold\n{END}\n\nFooter.\n")
+
+        write_block(path, "new")
+
+        self.assertEqual(path.read_text(), f"# Mine\n\nHand text.\n\n{BEGIN}\nnew\n{END}\n\nFooter.\n")
+
+    def test_write_block_without_markers_appends_block(self):
+        path = self.root / "ROADMAP.md"
+        path.write_text("# Mine\n")
+
+        write_block(path, "new")
+
+        self.assertEqual(path.read_text(), f"# Mine\n\n{BEGIN}\nnew\n{END}\n")
+
+
+class ProjectRoadmapTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+
+    def roadmap(self, project):
+        generate(self.tree, today=TODAY)
+        return block((self.root / "projects" / project / "ROADMAP.md").read_text())
+
+    def test_roadmap_ranks_by_priority_within_section(self):
+        self.write_issue("api", "low", title="Low", complexity=5, risk=1, impact=1)
+        self.write_issue("api", "high", title="High", complexity=1, risk=5, impact=5)
+
+        text = self.roadmap("api")
+
+        self.assertIn("| 1 | [High](issues/high.md) |", text)
+        self.assertIn("| 2 | [Low](issues/low.md) |", text)
+
+    def test_roadmap_puts_issue_in_its_plan_section(self):
+        self.write_issue("api", "later", title="Later", plan="backlog")
+
+        text = self.roadmap("api")
+
+        now, backlog = text.index("## Now"), text.index("## Backlog")
+        self.assertGreater(text.index("[Later]"), backlog)
+        self.assertIn("_None._", text[now:backlog])
+
+    def test_roadmap_leaves_out_closed_issues(self):
+        self.write_issue("api", "gone", title="Gone", status="done")
+
+        self.assertNotIn("Gone", self.roadmap("api"))
+
+    def test_roadmap_uncertain_score_shows_scores_next_to_priority(self):
+        self.write_issue("api", "x", complexity=2, risk=3, impact=4, score="uncertain")
+
+        self.assertIn("| 4 (2/3/4) |", self.roadmap("api"))
+
+    def test_roadmap_unscored_issue_shows_question_mark(self):
+        self.write_issue("api", "x", complexity=None, risk=None, impact=None)
+
+        self.assertIn("| ? |", self.roadmap("api"))
+
+    def test_roadmap_shows_evidence_parent_and_github(self):
+        self.write_issue("api", "epic", title="Security findings")
+        self.write_issue("api", "x", type="bug", subtype=None, evidence=["static", "observed"],
+                         parent="epic.md", github="https://github.com/acme/api/issues/7")
+
+        text = self.roadmap("api")
+
+        self.assertIn("| bug | static, observed |", text)
+        self.assertIn("[Security findings](issues/epic.md)", text)
+        self.assertIn("[#7](https://github.com/acme/api/issues/7)", text)
+
+    def test_roadmap_includes_shared_issues_naming_the_project(self):
+        self.write_issue("shared", "both", title="Both", projects=["api", "web"])
+        self.write_issue("shared", "none", title="Nobody", projects=[])
+
+        text = self.roadmap("api")
+
+        self.assertIn("[Both](../shared/issues/both.md)", text)
+        self.assertNotIn("Nobody", text)
+
+    def test_roadmap_keeps_project_frontmatter_and_header(self):
+        self.roadmap("api")
+
+        text = (self.root / "projects" / "api" / "ROADMAP.md").read_text()
+
+        self.assertTrue(text.startswith("---\ndescription: A project\n"))
+
+
+class GlobalRoadmapTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+
+    def roadmap(self):
+        generate(self.tree, today=TODAY)
+        return block((self.root / "ROADMAP.md").read_text())
+
+    def test_global_ranks_now_across_projects_with_projects_column(self):
+        self.write_issue("api", "a", title="A", complexity=3)
+        self.write_issue("shared", "s", title="S", projects=["api", "web"], complexity=1)
+        self.write_issue("shared", "n", title="N", projects=[], complexity=2)
+
+        text = self.roadmap()
+
+        self.assertIn("| 1 | [S](projects/shared/issues/s.md) | api, web |", text)
+        self.assertIn("| 2 | [N](projects/shared/issues/n.md) | - |", text)
+        self.assertIn("| 3 | [A](projects/api/issues/a.md) | api |", text)
+
+    def test_global_leaves_backlog_out_and_counts_it(self):
+        self.write_issue("api", "a", title="Waiting", plan="backlog")
+        self.write_issue("api", "b", plan="now")
+
+        text = self.roadmap()
+
+        self.assertNotIn("Waiting", text)
+        self.assertIn("| [api](projects/api/ROADMAP.md) | 1 | 0 | 1 | A project |", text)
+
+
+class ResolveRefTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.high = self.write_issue("api", "high", complexity=1)
+        self.low = self.write_issue("api", "low", complexity=4)
+        generate(self.tree, today=TODAY)
+
+    def test_resolve_ref_project_rank_returns_note(self):
+        self.assertEqual(resolve_ref(self.tree, "api:now:2"), self.low)
+
+    def test_resolve_ref_global_rank_returns_note(self):
+        self.assertEqual(resolve_ref(self.tree, "now:1"), self.high)
+
+    def test_resolve_ref_reads_table_as_last_generated(self):
+        self.write_issue("api", "low", complexity=1, risk=5, impact=5)  # now ranks first, not regenerated
+
+        self.assertEqual(resolve_ref(self.tree, "api:now:1"), self.high)
+
+    def test_resolve_ref_rank_past_end_raises(self):
+        with self.assertRaises(MuspelError):
+            resolve_ref(self.tree, "api:now:3")
+
+    def test_resolve_ref_bad_forms_raise(self):
+        for ref in ["api", "api:later:1", "api:now:x", "ghost:now:1", "backlog:1"]:
+            with self.subTest(ref=ref), self.assertRaises(MuspelError):
+                resolve_ref(self.tree, ref)
+
+
+class HistoryTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+
+    def done(self, project, slug, since, **meta):
+        return self.write_issue(project, slug, title=slug, status="done", since=since,
+                                body=f"## Outcome\n\n{slug} shipped.\n", **meta)
+
+    def titles(self, **kwargs):
+        return [e.issue.title for g in history(self.tree, **kwargs).groups for sub in g.epics for e in sub.entries]
+
+    def test_history_lists_done_newest_first(self):
+        self.done("api", "old", "2026-10-01")
+        self.done("api", "new", "2026-12-01")
+
+        self.assertEqual(self.titles(), ["new", "old"])
+
+    def test_history_leaves_out_open_and_wontfix_by_default(self):
+        self.write_issue("api", "open")
+        self.write_issue("api", "nope", status="wontfix")
+
+        self.assertEqual(self.titles(), [])
+
+    def test_history_all_includes_wontfix(self):
+        self.write_issue("api", "nope", status="wontfix")
+
+        self.assertEqual(self.titles(include_wontfix=True), ["nope"])
+
+    def test_history_dates_are_inclusive(self):
+        self.done("api", "before", "2026-09-30")
+        self.done("api", "first", "2026-10-01")
+        self.done("api", "last", "2026-12-31")
+
+        titles = self.titles(since=datetime.date(2026, 10, 1), until=datetime.date(2026, 12, 31))
+
+        self.assertEqual(titles, ["last", "first"])
+
+    def test_history_one_project_includes_shared_issues_naming_it(self):
+        self.done("api", "mine", "2026-12-01")
+        self.done("web", "theirs", "2026-12-01")
+        self.done("shared", "both", "2026-12-01", projects=["api", "web"])
+
+        self.assertEqual(sorted(self.titles(project="api")), ["both", "mine"])
+
+    def test_history_all_projects_lists_shared_issue_once(self):
+        self.done("shared", "both", "2026-12-01", projects=["api", "web"])
+
+        self.assertEqual(self.titles(), ["both"])
+
+    def test_history_groups_by_epic_with_done_count(self):
+        self.write_issue("api", "epic", title="Security")
+        self.done("api", "a", "2026-12-01", parent="epic.md")
+        self.write_issue("api", "b", parent="epic.md")
+        self.done("api", "loose", "2026-12-02")
+
+        text = history_markdown(history(self.tree), self.root)
+
+        self.assertIn("### Security (1 of 2 done)", text)
+        self.assertLess(text.index("### Security"), text.index("### No epic"))
+
+    def test_history_markdown_shows_summary_outcome_and_link(self):
+        self.done("api", "a", "2026-12-01", type="bug", subtype=None, evidence=["reproduced"],
+                  github="https://github.com/acme/api/issues/9")
+        self.done("api", "b", "2026-12-02")
+
+        text = history_markdown(history(self.tree), self.root)
+
+        self.assertIn("2 done: 1 bug, 1 task.", text)
+        self.assertIn("- 2026-12-01 [a](projects/api/issues/a.md) ([#9](https://github.com/acme/api/issues/9))",
+                      text)
+        self.assertIn("  a shipped.", text)
+
+    def test_history_json_is_versioned(self):
+        self.done("api", "a", "2026-12-01")
+
+        data = json.loads(history(self.tree).to_json(self.root))
+
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["issues"][0]["title"], "a")
+
+    def test_generate_writes_history_for_retention_window(self):
+        self.done("api", "recent", "2026-06-01")
+        self.done("api", "ancient", "2025-06-01")
+
+        generate(self.tree, today=TODAY)
+
+        text = (self.root / "projects" / "api" / "HISTORY.md").read_text()
+        self.assertIn("recent", text)
+        self.assertNotIn("ancient", text)
+        self.assertTrue(self.root.joinpath("projects", "api", "issues", "ancient.md").exists())
+
+    def test_generate_on_expiry_delete_removes_expired_notes(self):
+        (self.root / "muspel.toml").write_text('[history]\non_expiry = "delete"\n')
+        self.tree._config = None
+        path = self.done("api", "ancient", "2025-06-01")
+
+        generate(self.tree, today=TODAY)
+
+        self.assertFalse(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

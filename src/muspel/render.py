@@ -1,0 +1,276 @@
+"""Generate roadmaps and history from the issue notes, and resolve references to their rows."""
+
+import datetime
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from muspel.model import PLANS, SHARED, TYPES
+from muspel.tree import BEGIN, END, MuspelError
+
+JSON_VERSION = 1
+SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog"}
+ROW = re.compile(r"^\| (\d+) \| \[[^\]]*\]\(([^)]+)\)")
+
+
+def link(path, base):
+    return Path(os.path.relpath(path, base)).as_posix()
+
+
+def github_label(url):
+    return f"[#{url.rstrip('/').rsplit('/', 1)[-1]}]({url})" if url else ""
+
+
+def write_block(path, content):
+    text = path.read_text() if path.exists() else ""
+    generated = f"{BEGIN}\n{content}\n{END}"
+    if BEGIN in text and END in text:
+        start, end = text.index(BEGIN), text.index(END) + len(END)
+        text = text[:start] + generated + text[end:]
+    else:
+        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + generated + "\n"
+    path.write_text(text)
+
+
+def _priority_cell(issue):
+    if issue.priority is None:
+        return "?"
+    if issue.uncertain:
+        c, r, i = (issue.score(k) for k in ("complexity", "risk", "impact"))
+        return f"{issue.priority} ({c}/{r}/{i})"
+    return str(issue.priority)
+
+
+def _parent_cell(issue, by_path, base):
+    if not issue.parent:
+        return ""
+    target = (issue.path.parent / issue.parent).resolve()
+    parent = by_path.get(target)
+    return f"[{parent.title if parent else target.stem}]({link(target, base)})"
+
+
+def _projects_cell(issue):
+    if issue.project != SHARED:
+        return issue.project
+    return ", ".join(issue.projects) or "-"
+
+
+def _table(issues, base, by_path, with_projects=False):
+    if not issues:
+        return "_None._"
+    head = ["#", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "GitHub"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for rank, issue in enumerate(sorted(issues, key=lambda i: i.sort_key()), 1):
+        cells = [str(rank), f"[{issue.title}]({link(issue.path, base)})"]
+        if with_projects:
+            cells.append(_projects_cell(issue))
+        cells += [issue.type, ", ".join(issue.evidence), _priority_cell(issue), _parent_cell(issue, by_path, base),
+                  github_label(issue.github)]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def _sections(issues, plans, base, by_path, with_projects=False):
+    parts = []
+    for plan in plans:
+        chosen = [i for i in issues if i.is_open and i.plan == plan]
+        parts.append(f"## {SECTION_TITLES[plan]}\n\n{_table(chosen, base, by_path, with_projects)}")
+    return "\n\n".join(parts)
+
+
+def _belongs_to(issue, project):
+    return issue.project == project or (issue.project == SHARED and project in issue.projects)
+
+
+def project_block(tree, project, issues, by_path):
+    base = tree.project_dir(project)
+    return _sections([i for i in issues if _belongs_to(i, project)], PLANS, base, by_path)
+
+
+def global_block(tree, issues, by_path):
+    parts = [_sections(issues, ["now", "next"], tree.root, by_path, with_projects=True)]
+    rows = ["| Project | Now | Next | Backlog | Description |", "|---|---|---|---|---|"]
+    for name in tree.projects():
+        own = [i for i in issues if i.project == name and i.is_open]
+        counts = [str(sum(1 for i in own if i.plan == plan)) for plan in PLANS]
+        description = tree.project_meta(name)["description"]
+        rows.append(f"| [{name}]({link(tree.project_dir(name) / 'ROADMAP.md', tree.root)}) | "
+                    + " | ".join(counts) + f" | {description} |")
+    parts.append("## Projects\n\n" + "\n".join(rows))
+    return "\n\n".join(parts)
+
+
+@dataclass
+class Entry:
+    issue: object
+
+
+@dataclass
+class EpicGroup:
+    epic: object  # Issue, a Path when the epic note is missing, or None for "No epic"
+    done: int = 0
+    total: int = 0
+    entries: list = field(default_factory=list)
+
+    @property
+    def title(self):
+        if self.epic is None:
+            return "No epic"
+        return self.epic.stem if isinstance(self.epic, Path) else self.epic.title
+
+
+@dataclass
+class ProjectGroup:
+    project: str
+    epics: list = field(default_factory=list)
+
+
+@dataclass
+class History:
+    since: datetime.date | None
+    until: datetime.date | None
+    groups: list
+
+    @property
+    def issues(self):
+        return [e.issue for g in self.groups for sub in g.epics for e in sub.entries]
+
+    def to_json(self, root):
+        issues = []
+        for g in self.groups:
+            for sub in g.epics:
+                for e in sub.entries:
+                    issues.append({**e.issue.to_json(root), "epic": None if sub.epic is None else sub.title})
+        return json.dumps({"version": JSON_VERSION,
+                           "since": self.since.isoformat() if self.since else None,
+                           "until": self.until.isoformat() if self.until else None,
+                           "issues": issues}, indent=2)
+
+
+def history(tree, project=None, since=None, until=None, include_wontfix=False, issues=None):
+    issues = tree.issues() if issues is None else issues
+    by_path = {i.path.resolve(): i for i in issues}
+    statuses = {"done", "wontfix"} if include_wontfix else {"done"}
+
+    def wanted(issue):
+        if issue.status not in statuses or issue.since is None:
+            return False
+        if (since and issue.since < since) or (until and issue.since > until):
+            return False
+        return project is None or _belongs_to(issue, project)
+
+    chosen = [i for i in issues if wanted(i)]
+    children = {}
+    for issue in issues:
+        if issue.parent:
+            children.setdefault((issue.path.parent / issue.parent).resolve(), []).append(issue)
+
+    groups = []
+    names = sorted({i.project for i in chosen}, key=lambda n: (n == SHARED, n))
+    for name in names:
+        epics = {}
+        for issue in (i for i in chosen if i.project == name):
+            key = (issue.path.parent / issue.parent).resolve() if issue.parent else None
+            if key not in epics:
+                kids = children.get(key, [])
+                epic = None if key is None else by_path.get(key, key)
+                epics[key] = EpicGroup(epic, done=sum(1 for k in kids if k.status == "done"), total=len(kids))
+            epics[key].entries.append(Entry(issue))
+        ordered = sorted(epics.values(), key=lambda g: (g.epic is None, g.title))
+        for group in ordered:
+            group.entries.sort(key=lambda e: (e.issue.since, e.issue.title), reverse=True)
+        groups.append(ProjectGroup(name, ordered))
+    return History(since, until, groups)
+
+
+def _plural(count, word):
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _period(result):
+    if result.since and result.until:
+        return f"{result.since} to {result.until}."
+    if result.since:
+        return f"Since {result.since}."
+    if result.until:
+        return f"Until {result.until}."
+    return "All time."
+
+
+def history_markdown(result, base, title="History"):
+    issues = result.issues
+    done = [i for i in issues if i.status == "done"]
+    counts = [_plural(sum(1 for i in done if i.type == t), t) for t in TYPES if any(i.type == t for i in done)]
+    summary = f"{len(done)} done: {', '.join(counts)}." if done else "Nothing done."
+    wontfix = len(issues) - len(done)
+    if wontfix:
+        summary += f" {wontfix} won't fix."
+    lines = [f"# {title}", "", f"{_period(result)} {summary}"]
+    for group in result.groups:
+        lines += ["", f"## {group.project}"]
+        for sub in group.epics:
+            heading = sub.title if sub.epic is None else f"{sub.title} ({sub.done} of {sub.total} done)"
+            lines += ["", f"### {heading}", ""]
+            for entry in sub.entries:
+                issue = entry.issue
+                line = f"- {issue.since} [{issue.title}]({link(issue.path, base)})"
+                if issue.github:
+                    line += f" ({github_label(issue.github)})"
+                if issue.status == "wontfix":
+                    line += " (won't fix)"
+                lines.append(line)
+                lines += [f"  {text}" if text else "" for text in issue.outcome.splitlines()]
+    return "\n".join(lines) + "\n"
+
+
+def generate(tree, today):
+    """Rewrite every roadmap block and HISTORY.md. Returns the notes deleted by on_expiry = "delete"."""
+    issues = tree.issues()
+    deleted = []
+    if tree.config.on_expiry == "delete":
+        for issue in issues:
+            if issue.expired(today, tree.config.retention_days):
+                issue.path.unlink()
+                deleted.append(issue.path)
+        issues = [i for i in issues if i.path not in deleted]
+    by_path = {i.path.resolve(): i for i in issues}
+    since = today - datetime.timedelta(days=tree.config.retention_days)
+    for name in tree.projects():
+        folder = tree.project_dir(name)
+        write_block(folder / "ROADMAP.md", project_block(tree, name, issues, by_path))
+        result = history(tree, project=name, since=since, issues=issues)
+        (folder / "HISTORY.md").write_text(
+            "<!-- Generated by muspel; edit the issue notes, not this file -->\n"
+            + history_markdown(result, folder, title=f"{name} history"))
+    write_block(tree.root / "ROADMAP.md", global_block(tree, issues, by_path))
+    return deleted
+
+
+def resolve_ref(tree, ref):
+    """`<project>:<now|next|backlog>:<n>` or `<now|next>:<n>`, read from the roadmap as last generated."""
+    parts = ref.split(":")
+    if len(parts) == 3:
+        project, plan, rank = parts
+        tree.require_project(project)
+        roadmap = tree.project_dir(project) / "ROADMAP.md"
+        plans = PLANS
+    elif len(parts) == 2:
+        plan, rank = parts
+        roadmap = tree.root / "ROADMAP.md"
+        plans = ["now", "next"]
+    else:
+        raise MuspelError(f"reference '{ref}' must be <project>:<now|next|backlog>:<n> or <now|next>:<n>")
+    if plan not in plans or not rank.isdigit():
+        raise MuspelError(f"reference '{ref}': section must be one of {plans} and the rank a number")
+    text = roadmap.read_text()
+    if BEGIN not in text:
+        raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel generate`")
+    text = text[text.index(BEGIN):text.index(END)]
+    match = re.search(rf"^## {SECTION_TITLES[plan]}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    rows = [ROW.match(line) for line in (match.group(1) if match else "").splitlines()]
+    rows = [r for r in rows if r]
+    if not 1 <= int(rank) <= len(rows):
+        raise MuspelError(f"reference '{ref}': {SECTION_TITLES[plan]} has {len(rows)} rows")
+    return (roadmap.parent / rows[int(rank) - 1].group(2)).resolve()
