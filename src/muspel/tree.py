@@ -83,7 +83,7 @@ def read_user_config(config_home):
 
 
 def write_user_config(config_home, config):
-    lines = ["# muspel trees on this machine; written by `muspel tree`.", "", "trees = ["]
+    lines = ["# muspel trees on this machine; written by `muspel tree` and `muspel project link`.", "", "trees = ["]
     lines += [f"    {json.dumps(tilde(t))}," for t in config.trees]
     lines.append("]")
     if config.default:
