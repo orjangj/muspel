@@ -4,7 +4,7 @@ import subprocess
 import unittest
 
 from kestrel.model import parse_note
-from kestrel.ops import (link_repo, list_json, new_issue, parse_github_remote, prune, which_project)
+from kestrel.ops import link_repo, list_json, new_issue, parse_github_remote, prune, which_project
 from kestrel.render import generate
 from kestrel.tree import KestrelError
 from tests.helpers import TreeTestCase
@@ -14,8 +14,12 @@ TODAY = datetime.date(2026, 12, 17)
 
 class ParseGithubRemoteTest(unittest.TestCase):
     def test_parse_github_remote_known_forms_return_owner_name(self):
-        for url in ["git@github.com:acme/api.git", "https://github.com/acme/api",
-                    "https://github.com/acme/api.git", "ssh://git@github.com/acme/api.git"]:
+        for url in [
+            "git@github.com:acme/api.git",
+            "https://github.com/acme/api",
+            "https://github.com/acme/api.git",
+            "ssh://git@github.com/acme/api.git",
+        ]:
             with self.subTest(url=url):
                 self.assertEqual(parse_github_remote(url), "acme/api")
 
@@ -94,8 +98,10 @@ class NewIssueTest(RepoTestCase):
 
         self.assertEqual(path.name, "upgrade-the-driver.md")
         self.assertEqual(title, "Upgrade the driver")
-        self.assertEqual((meta["status"], meta["plan"], meta["since"], meta["created"]),
-                         ("open", "backlog", "2026-12-17", "2026-12-17"))
+        self.assertEqual(
+            (meta["status"], meta["plan"], meta["since"], meta["created"]),
+            ("open", "backlog", "2026-12-17", "2026-12-17"),
+        )
         self.assertEqual(meta["complexity"], "")
 
     def test_new_issue_subtype_word_sets_type_and_subtype(self):
@@ -142,7 +148,8 @@ class NewIssueTest(RepoTestCase):
         link_repo(self.tree, "api", checkout)
         (checkout / ".github" / "ISSUE_TEMPLATE").mkdir(parents=True)
         (checkout / ".github" / "ISSUE_TEMPLATE" / "bug_report.md").write_text(
-            "---\nname: Bug report\n---\n## From repo\n")
+            "---\nname: Bug report\n---\n## From repo\n"
+        )
         (self.root / "kestrel.toml").write_text('[templates]\nbug = "bug.md"\n')
         (self.root / "bug.md").write_text("## From toml\n")
         self.tree._config = None
@@ -163,6 +170,7 @@ class NewIssueTest(RepoTestCase):
 
     def test_new_issue_passes_check(self):
         from kestrel.check import check_tree
+
         self.new("api", "maintenance", "x")
 
         errors = [f for f in check_tree(self.tree, today=TODAY) if f.level == "error"]

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from kestrel.model import dump_frontmatter
-from kestrel.tree import Tree, init_tree, add_project
+from kestrel.tree import Tree, add_project, init_tree
 
 DEFAULT_META = {
     "type": "task",

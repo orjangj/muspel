@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kestrel.tree import (KestrelError, Tree, add_project, find_root, init_tree, read_user_root)
+from kestrel.tree import KestrelError, Tree, add_project, find_root, init_tree, read_user_root
 from tests.helpers import TreeTestCase
 
 
@@ -51,8 +51,9 @@ class FindRootTest(TreeTestCase):
         other = self.tmp / "other"
         init_tree(other, config_home=self.config_home)
 
-        found = find_root(cli_root=other, env={"KESTREL_ROOT": str(self.root)}, cwd=self.root,
-                          config_home=self.config_home)
+        found = find_root(
+            cli_root=other, env={"KESTREL_ROOT": str(self.root)}, cwd=self.root, config_home=self.config_home
+        )
 
         self.assertEqual(found, other.resolve())
 
@@ -103,7 +104,7 @@ class ConfigTest(TreeTestCase):
         (self.root / "kestrel.toml").write_text('[history]\non_expiry = "burn"\n')
 
         with self.assertRaises(KestrelError):
-            Tree(self.root).config
+            _ = Tree(self.root).config
 
 
 class AddProjectTest(TreeTestCase):
