@@ -247,3 +247,137 @@ class SetFieldsTest(TreeTestCase):
         set_fields(path, {"plan": "now"})
 
         self.assertEqual(parse_note(path.read_text())[0]["plan"], "now")
+
+
+class EditIssueTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.path = self.write_issue("api", "x", complexity=None, risk=None, impact=None, score=None)
+
+    def edit(self, **kwargs):
+        from kestrel.ops import edit_issue
+
+        edit_issue(self.tree, self.issue(), today=TODAY, **kwargs)
+        return parse_note(self.path.read_text())[0]
+
+    def issue(self, path=None):
+        from kestrel.ops import resolve_issue
+
+        return resolve_issue(self.tree, str(path or self.path), self.root)
+
+    def test_edit_issue_sets_all_scores(self):
+        meta = self.edit(updates={"complexity": 2, "risk": 4, "impact": 3, "score": "confident"})
+
+        self.assertEqual((meta["complexity"], meta["risk"], meta["impact"]), (2, 4, 3))
+
+    def test_edit_issue_partial_scores_raise_and_write_nothing(self):
+        before = self.path.read_text()
+
+        with self.assertRaises(KestrelError):
+            self.edit(updates={"risk": 4})
+
+        self.assertEqual(self.path.read_text(), before)
+
+    def test_edit_issue_evidence_on_task_raises(self):
+        with self.assertRaises(KestrelError):
+            self.edit(updates={"evidence": ["static"]})
+
+    def test_edit_issue_add_evidence_appends_once(self):
+        bug = self.write_issue("api", "bug", type="bug", subtype=None, evidence=["static"])
+        from kestrel.ops import edit_issue
+
+        edit_issue(self.tree, self.issue(bug), today=TODAY, add_evidence=["observed", "static"])
+
+        self.assertEqual(parse_note(bug.read_text())[0]["evidence"], ["static", "observed"])
+
+    def test_edit_issue_parent_writes_relative_path(self):
+        self.add("web")
+        epic = self.write_issue("web", "epic")
+        shared = self.write_issue("shared", "both", projects=["api", "web"])
+        from kestrel.ops import edit_issue
+
+        edit_issue(self.tree, self.issue(shared), today=TODAY, parent=str(epic))
+
+        self.assertEqual(parse_note(shared.read_text())[0]["parent"], "../../web/issues/epic.md")
+
+    def test_edit_issue_bad_github_url_raises(self):
+        with self.assertRaises(KestrelError):
+            self.edit(updates={"github": "not a url"})
+
+    def test_edit_issue_existing_error_does_not_block_edit(self):
+        self.path.write_text(self.path.read_text().replace("since: 2026-12-01", "since: soon"))
+
+        meta = self.edit(updates={"complexity": 1, "risk": 1, "impact": 1})
+
+        self.assertEqual(meta["complexity"], 1)
+
+
+class TransferIssueTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+        self.note = self.write_issue("api", "x", body="See [other](other.md).\n")
+        self.other = self.write_issue("api", "other", body="Back to [x](x.md).\n")
+        self.child = self.write_issue("api", "child", parent="x.md")
+
+    def transfer(self, project, projects=None):
+        from kestrel.ops import resolve_issue, transfer_issue
+
+        issue = resolve_issue(self.tree, str(self.note), self.root)
+        return transfer_issue(self.tree, issue, project, projects=projects)
+
+    def test_transfer_moves_note_to_project(self):
+        new = self.transfer("web")
+
+        self.assertEqual(new, self.root / "projects" / "web" / "issues" / "x.md")
+        self.assertFalse(self.note.exists())
+
+    def test_transfer_rewrites_inbound_links_and_parents(self):
+        self.transfer("web")
+
+        self.assertIn("[x](../../web/issues/x.md)", self.other.read_text())
+        self.assertEqual(parse_note(self.child.read_text())[0]["parent"], "../../web/issues/x.md")
+
+    def test_transfer_rewrites_links_inside_moved_note(self):
+        new = self.transfer("web")
+
+        self.assertIn("[other](../../api/issues/other.md)", new.read_text())
+
+    def test_transfer_to_shared_sets_projects(self):
+        new = self.transfer("shared", projects=["api", "web"])
+
+        self.assertEqual(parse_note(new.read_text())[0]["projects"], ["api", "web"])
+
+    def test_transfer_out_of_shared_drops_projects(self):
+        new = self.transfer("shared", projects=["api", "web"])
+        from kestrel.ops import resolve_issue, transfer_issue
+
+        back = transfer_issue(self.tree, resolve_issue(self.tree, str(new), self.root), "web")
+
+        self.assertNotIn("projects", parse_note(back.read_text())[0])
+
+    def test_transfer_same_project_raises(self):
+        with self.assertRaises(KestrelError):
+            self.transfer("api")
+
+    def test_transfer_name_taken_raises(self):
+        self.write_issue("web", "x")
+
+        with self.assertRaises(KestrelError):
+            self.transfer("web")
+
+
+class SearchTest(TreeTestCase):
+    def test_search_matches_title_and_body_case_insensitive(self):
+        from kestrel.ops import search_issues
+
+        self.add("api")
+        self.write_issue("api", "a", title="Login times out")
+        self.write_issue("api", "b", title="Other", body="The LOGIN page is slow.\n")
+        self.write_issue("api", "c", title="Unrelated")
+
+        found = search_issues(self.tree, "login")
+
+        self.assertEqual(sorted(i.path.stem for i in found), ["a", "b"])

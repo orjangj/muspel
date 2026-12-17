@@ -1,9 +1,10 @@
 """Commands that change the tree: new issues, repo links, pruning; and the JSON list."""
 
 import json
+import os
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from kestrel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
@@ -178,7 +179,7 @@ def prune(tree, today, dry_run=False):
     return list(targets.values())
 
 
-def list_json(tree, project=None, plan=None, status=None):
+def list_json(tree, project=None, plan=None, status=None, unscored=False, uncertain=False):
     issues = tree.issues()
     if project:
         tree.require_project(project)
@@ -187,8 +188,12 @@ def list_json(tree, project=None, plan=None, status=None):
         issues = [i for i in issues if i.plan == plan and i.is_open]
     if status:
         issues = [i for i in issues if i.status == status]
+    if unscored:
+        issues = [i for i in issues if i.is_open and not i.scored]
+    if uncertain:
+        issues = [i for i in issues if i.is_open and i.uncertain]
     issues.sort(key=lambda i: (i.project, i.sort_key()))
-    return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
+    return issues_json(tree, issues)
 
 
 REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
@@ -239,3 +244,123 @@ def move_issue(issue, plan):
     if not issue.is_open:
         raise KestrelError(f"{issue.path.name} is {issue.status}; reopen it first")
     set_fields(issue.path, {"plan": plan})
+
+
+def _relative(target, base_dir):
+    return Path(os.path.relpath(target, base_dir)).as_posix()
+
+
+def edit_issue(tree, issue, today, updates=None, add_evidence=(), parent=None):
+    """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error."""
+    from kestrel.check import validate_issue
+
+    updates = dict(updates or {})
+    if add_evidence:
+        current = list(updates.get("evidence", issue.evidence))
+        updates["evidence"] = current + [e for e in add_evidence if e not in current]
+    if parent is not None:
+        target = resolve_issue(tree, parent, tree.root)
+        if target.path.resolve() == issue.path.resolve():
+            raise KestrelError("an issue cannot be its own parent")
+        updates["parent"] = _relative(target.path, issue.path.parent)
+    if not updates:
+        raise KestrelError("nothing to change; see `kestrel issue edit --help`")
+    before = set(validate_issue(issue, tree, today)[0])
+    changed = replace(issue, meta={**issue.meta, **updates}, errors=[], warnings=[])
+    added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
+    if added:
+        raise KestrelError("; ".join(added))
+    set_fields(issue.path, updates)
+
+
+def _rewrite_links(text, source_dir, mapping):
+    """Rewrite markdown link targets that resolve, from source_dir, to a key of mapping {old abs: new abs}."""
+
+    def swap(match):
+        target = match.group(1)
+        if "://" in target:
+            return match.group(0)
+        resolved = (source_dir / target).resolve()
+        if resolved in mapping:
+            return f"]({_relative(mapping[resolved], source_dir)}"
+        return match.group(0)
+
+    return LINK.sub(swap, text)
+
+
+def transfer_issue(tree, issue, project, projects=None):
+    """Move a note to another project, keeping every link to it and from it working."""
+    tree.require_project(project)
+    if project == issue.project:
+        raise KestrelError(f"{issue.path.name} is already in {project}")
+    old = issue.path.resolve()
+    new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
+    if new.exists():
+        raise KestrelError(f"{new.relative_to(tree.root)} exists")
+
+    for md in sorted(tree.root.rglob("*.md")):
+        if md.resolve() == old:
+            continue
+        text = md.read_text()
+        rewritten = _rewrite_links(text, md.parent, {old: new})
+        if rewritten != text:
+            md.write_text(rewritten)
+    for other in tree.issues():
+        if other.parent and other.path.resolve() != old and (other.path.parent / other.parent).resolve() == old:
+            set_fields(other.path, {"parent": _relative(new, other.path.parent)})
+
+    # The moved note's own relative links now start from a different folder.
+    text = issue.path.read_text()
+    text = LINK.sub(
+        lambda m: (
+            m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
+        ),
+        text,
+    )
+    new.parent.mkdir(parents=True, exist_ok=True)
+    new.write_text(text)
+    issue.path.unlink()
+
+    updates = {}
+    if issue.parent:
+        updates["parent"] = _relative((old.parent / issue.parent).resolve(), new.parent)
+    if project == SHARED:
+        updates["projects"] = list(projects or [])
+    if updates:
+        set_fields(new, updates)
+    if project != SHARED:
+        remove_fields(new, ["projects"])
+    return new
+
+
+def remove_fields(path, keys):
+    front, rest = split_frontmatter(path.read_text())
+    lines = [line for line in front.splitlines() if line.partition(":")[0].strip() not in keys]
+    path.write_text("---\n" + "\n".join(lines) + "\n---\n" + rest)
+
+
+def search_issues(tree, text):
+    needle = text.lower()
+    return [i for i in tree.issues() if needle in i.title.lower() or needle in i.body.lower()]
+
+
+def issues_json(tree, issues):
+    return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
+
+
+def projects_json(tree):
+    issues = [i for i in tree.issues() if i.is_open]
+    rows = []
+    for name in tree.projects():
+        meta = tree.project_meta(name)
+        own = [i for i in issues if i.project == name]
+        rows.append(
+            {
+                "name": name,
+                "description": meta["description"],
+                "repos": meta["repos"],
+                "open": len(own),
+                **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},
+            }
+        )
+    return json.dumps({"version": JSON_VERSION, "projects": rows}, indent=2)
