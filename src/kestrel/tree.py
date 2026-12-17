@@ -83,7 +83,7 @@ def read_user_config(config_home):
 
 
 def write_user_config(config_home, config):
-    lines = ["# kestrel trees on this machine; written by `kestrel tree`.", "", "trees = ["]
+    lines = ["# kestrel trees on this machine; written by `kestrel tree` and `kestrel project link`.", "", "trees = ["]
     lines += [f"    {json.dumps(tilde(t))}," for t in config.trees]
     lines.append("]")
     if config.default:
