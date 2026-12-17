@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUFF_VERSION: "0.17.7"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Lint
+        run: uvx ruff@${{ env.RUFF_VERSION }} check --output-format=github .
+      - name: Check formatting
+        run: uvx ruff@${{ env.RUFF_VERSION }} format --check --diff .
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install .
+      - name: Unit tests
+        run: python -m unittest -v
+      - name: CLI smoke test
+        run: |
+          kestrel --version
+          kestrel init "$RUNNER_TEMP/tree"
+          kestrel --root "$RUNNER_TEMP/tree" add demo "Demo project"
+          kestrel --root "$RUNNER_TEMP/tree" new demo bug "Smoke test bug"
+          kestrel --root "$RUNNER_TEMP/tree" generate
+          kestrel --root "$RUNNER_TEMP/tree" check
