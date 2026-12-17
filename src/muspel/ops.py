@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
-from muspel.render import JSON_VERSION
+from muspel.render import JSON_VERSION, resolve_ref
 from muspel.tree import MuspelError
 
 GITHUB_REMOTE = re.compile(
@@ -189,3 +189,53 @@ def list_json(tree, project=None, plan=None, status=None):
         issues = [i for i in issues if i.status == status]
     issues.sort(key=lambda i: (i.project, i.sort_key()))
     return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
+
+
+REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
+
+
+def resolve_issue(tree, arg, cwd):
+    """An issue from a reference (`api:now:1`, `now:2`) or a note path, relative to cwd."""
+    path = resolve_ref(tree, arg) if REF.match(arg) else (Path(cwd) / arg).resolve()
+    for issue in tree.issues():
+        if issue.path.resolve() == path:
+            return issue
+    raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
+
+
+def set_fields(path, updates):
+    """Set frontmatter keys in place, keeping order, comments and the body. Missing keys are appended."""
+    front, rest = split_frontmatter(path.read_text())
+    if front is None:
+        raise MuspelError(f"{path} has no frontmatter")
+    lines, seen = front.splitlines(), set()
+    for n, line in enumerate(lines):
+        key = line.partition(":")[0].strip()
+        if key in updates and ":" in line:
+            lines[n] = dump_frontmatter({key: updates[key]}).splitlines()[1]
+            seen.add(key)
+    lines += [dump_frontmatter({k: v}).splitlines()[1] for k, v in updates.items() if k not in seen]
+    path.write_text("---\n" + "\n".join(lines) + "\n---\n" + rest)
+
+
+def close_issue(issue, today, wontfix=False):
+    if not issue.is_open:
+        raise MuspelError(f"{issue.path.name} is already {issue.status}")
+    set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
+    if not wontfix and not re.search(r"^## Outcome\s*$", issue.path.read_text(), re.M):
+        issue.path.write_text(issue.path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
+
+
+def reopen_issue(issue, today):
+    if issue.is_open:
+        raise MuspelError(f"{issue.path.name} is already open")
+    updates = {"status": "open", "since": today.isoformat()}
+    if issue.plan not in ("now", "next", "backlog"):
+        updates["plan"] = "backlog"
+    set_fields(issue.path, updates)
+
+
+def move_issue(issue, plan):
+    if not issue.is_open:
+        raise MuspelError(f"{issue.path.name} is {issue.status}; reopen it first")
+    set_fields(issue.path, {"plan": plan})

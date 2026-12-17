@@ -222,3 +222,28 @@ class ListJsonTest(TreeTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SetFieldsTest(TreeTestCase):
+    def test_set_fields_changes_values_and_keeps_order_and_body(self):
+        from muspel.ops import set_fields
+
+        self.add("api")
+        path = self.write_issue("api", "x", body="Body stays.\n")
+
+        set_fields(path, {"status": "done", "plan": "next"})
+
+        meta, _, body = parse_note(path.read_text())
+        self.assertEqual((meta["status"], meta["plan"]), ("done", "next"))
+        self.assertEqual(list(meta)[:3], ["type", "subtype", "status"])
+        self.assertIn("Body stays.", body)
+
+    def test_set_fields_missing_key_is_added(self):
+        from muspel.ops import set_fields
+
+        self.add("api")
+        path = self.write_issue("api", "x", plan=None)
+
+        set_fields(path, {"plan": "now"})
+
+        self.assertEqual(parse_note(path.read_text())[0]["plan"], "now")
