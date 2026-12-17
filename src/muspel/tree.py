@@ -67,8 +67,9 @@ def find_root(cli_root=None, env=None, cwd=None, config_home=None):
             return folder
     root = read_user_root(config_home)
     if root is None:
-        raise MuspelError(f"no muspel tree here, and no root in {user_config_path(config_home)}; "
-                           "run `muspel init <path>`")
+        raise MuspelError(
+            f"no muspel tree here, and no root in {user_config_path(config_home)}; run `muspel init <path>`"
+        )
     if not _is_tree(root):
         raise MuspelError(f"root {root} in {user_config_path(config_home)} has no {CONFIG_FILE}")
     return root
@@ -89,7 +90,8 @@ def init_tree(root, config_home=None):
     shared = root / "projects" / SHARED
     (shared / "issues").mkdir(parents=True)
     (shared / "ROADMAP.md").write_text(
-        project_roadmap_text(SHARED, "Issues that belong to no project, or to several.", []))
+        project_roadmap_text(SHARED, "Issues that belong to no project, or to several.", [])
+    )
     config_home = default_config_home() if config_home is None else config_home
     if read_user_root(config_home) is None:
         path = user_config_path(config_home)
@@ -118,9 +120,11 @@ class Tree:
             except tomllib.TOMLDecodeError as err:
                 raise MuspelError(f"{CONFIG_FILE}: {err}") from err
             history = data.get("history", {})
-            config = Config(retention_days=history.get("retention_days", 365),
-                            on_expiry=history.get("on_expiry", "drop"),
-                            templates=data.get("templates", {}))
+            config = Config(
+                retention_days=history.get("retention_days", 365),
+                on_expiry=history.get("on_expiry", "drop"),
+                templates=data.get("templates", {}),
+            )
             if not isinstance(config.retention_days, int) or config.retention_days < 1:
                 raise MuspelError(f"{CONFIG_FILE}: retention_days must be a whole number of days, at least 1")
             if config.on_expiry not in ON_EXPIRY:
@@ -170,8 +174,9 @@ class Tree:
 
 def add_project(tree, name, description, repos=()):
     if not PROJECT_NAME.fullmatch(name or ""):
-        raise MuspelError(f"project name '{name}' must be lowercase letters, digits, '_' and '-', "
-                           "starting with a letter or digit")
+        raise MuspelError(
+            f"project name '{name}' must be lowercase letters, digits, '_' and '-', starting with a letter or digit"
+        )
     if name == SHARED:
         raise MuspelError(f"'{SHARED}' is reserved for issues with no project or several")
     if name in tree.projects():

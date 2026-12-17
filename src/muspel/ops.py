@@ -6,12 +6,14 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel.model import SHARED, TYPES, dump_frontmatter, parse_note, split_frontmatter
+from muspel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
 from muspel.render import JSON_VERSION
 from muspel.tree import MuspelError
 
-GITHUB_REMOTE = re.compile(r"^(?:git@github\.com:|https://github\.com/|ssh://git@github\.com/)"
-                           r"([^/]+/[^/]+?)(?:\.git)?/?$")
+GITHUB_REMOTE = re.compile(
+    r"^(?:git@github\.com:|https://github\.com/|ssh://git@github\.com/)"
+    r"([^/]+/[^/]+?)(?:\.git)?/?$"
+)
 
 BUILTIN_TEMPLATES = {
     "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
@@ -138,8 +140,9 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None):
     meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
     if kind == "bug":
         meta["evidence"] = ["assumed"]
-    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": "", "github": "",
-                 "score": ""})
+    meta.update(
+        {"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": "", "github": "", "score": ""}
+    )
     body = template_body(tree, project, kind, template=template, cwd=cwd)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path

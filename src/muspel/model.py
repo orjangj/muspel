@@ -12,8 +12,22 @@ EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
 SCORES = ["confident", "uncertain"]
 SCORE_KEYS = ["complexity", "risk", "impact"]
-KEYS = ["type", "subtype", "projects", "status", "since", "created", "evidence", "complexity", "risk", "impact",
-        "plan", "parent", "github", "score"]
+KEYS = [
+    "type",
+    "subtype",
+    "projects",
+    "status",
+    "since",
+    "created",
+    "evidence",
+    "complexity",
+    "risk",
+    "impact",
+    "plan",
+    "parent",
+    "github",
+    "score",
+]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -36,7 +50,7 @@ def split_frontmatter(text):
     end = text.find("\n---\n", 3)
     if end < 0:
         return text[4:], ""
-    return text[4:end + 1], text[end + 5:]
+    return text[4 : end + 1], text[end + 5 :]
 
 
 def parse_note(text):
@@ -176,8 +190,9 @@ class Issue:
     @property
     def ready_to_file(self):
         evidence = set(self.evidence)
-        return (self.type == "bug" and not self.github
-                and ("reproduced" in evidence or {"static", "observed"} <= evidence))
+        return (
+            self.type == "bug" and not self.github and ("reproduced" in evidence or {"static", "observed"} <= evidence)
+        )
 
     def to_json(self, root):
         return {

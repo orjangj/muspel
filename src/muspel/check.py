@@ -60,9 +60,7 @@ def _validate(issue, tree, today, projects, repos_of):
     elif issue.uncertain and issue.is_open:
         warnings.append("score is uncertain; the note says why")
 
-    if issue.is_open and issue.plan not in PLANS:
-        errors.append(f"plan '{issue.plan}' not in {PLANS}")
-    elif issue.plan and issue.plan not in PLANS:
+    if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")
 
     listed = m.get("projects")
@@ -77,8 +75,10 @@ def _validate(issue, tree, today, projects, repos_of):
         if len(listed) == 1:
             errors.append(f"lists one project; it belongs in projects/{listed[0]}/issues/")
     elif listed and listed != [issue.project]:
-        errors.append(f"a note in projects/{issue.project}/ lists only its own project, not {listed}; "
-                      f"one for several projects goes in projects/{SHARED}/issues/")
+        errors.append(
+            f"a note in projects/{issue.project}/ lists only its own project, not {listed}; "
+            f"one for several projects goes in projects/{SHARED}/issues/"
+        )
 
     if issue.parent and not (issue.path.parent / issue.parent).is_file():
         errors.append(f"parent '{issue.parent}' is not a file next to this note")
@@ -89,7 +89,7 @@ def _validate(issue, tree, today, projects, repos_of):
             errors.append(f"github '{issue.github}' is not a GitHub issue or pull request URL")
         else:
             owners = set()
-            for name in (listed if issue.project == SHARED else [issue.project]):
+            for name in listed if issue.project == SHARED else [issue.project]:
                 owners |= set(repos_of.get(name, []))
             if owners and match.group(1) not in owners:
                 warnings.append(f"github link to {match.group(1)}, not a repo of this project ({sorted(owners)})")
@@ -97,8 +97,7 @@ def _validate(issue, tree, today, projects, repos_of):
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
-        warnings.append(f"closed more than {tree.config.retention_days} days ago (expired); `muspel prune` "
-                        "deletes it")
+        warnings.append(f"closed more than {tree.config.retention_days} days ago (expired); `muspel prune` deletes it")
     return errors, warnings
 
 

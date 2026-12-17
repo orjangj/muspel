@@ -2,7 +2,7 @@ import datetime
 import json
 import unittest
 
-from muspel.render import (generate, history, history_markdown, resolve_ref, write_block)
+from muspel.render import generate, history, history_markdown, resolve_ref, write_block
 from muspel.tree import BEGIN, END, MuspelError
 from tests.helpers import TreeTestCase
 
@@ -10,7 +10,7 @@ TODAY = datetime.date(2026, 12, 17)
 
 
 def block(text):
-    return text[text.index(BEGIN):text.index(END)]
+    return text[text.index(BEGIN) : text.index(END)]
 
 
 class WriteBlockTest(TreeTestCase):
@@ -76,8 +76,15 @@ class ProjectRoadmapTest(TreeTestCase):
 
     def test_roadmap_shows_evidence_parent_and_github(self):
         self.write_issue("api", "epic", title="Security findings")
-        self.write_issue("api", "x", type="bug", subtype=None, evidence=["static", "observed"],
-                         parent="epic.md", github="https://github.com/acme/api/issues/7")
+        self.write_issue(
+            "api",
+            "x",
+            type="bug",
+            subtype=None,
+            evidence=["static", "observed"],
+            parent="epic.md",
+            github="https://github.com/acme/api/issues/7",
+        )
 
         text = self.roadmap("api")
 
@@ -169,8 +176,9 @@ class HistoryTest(TreeTestCase):
         self.add("web")
 
     def done(self, project, slug, since, **meta):
-        return self.write_issue(project, slug, title=slug, status="done", since=since,
-                                body=f"## Outcome\n\n{slug} shipped.\n", **meta)
+        return self.write_issue(
+            project, slug, title=slug, status="done", since=since, body=f"## Outcome\n\n{slug} shipped.\n", **meta
+        )
 
     def titles(self, **kwargs):
         return [e.issue.title for g in history(self.tree, **kwargs).groups for sub in g.epics for e in sub.entries]
@@ -225,15 +233,21 @@ class HistoryTest(TreeTestCase):
         self.assertLess(text.index("### Security"), text.index("### No epic"))
 
     def test_history_markdown_shows_summary_outcome_and_link(self):
-        self.done("api", "a", "2026-12-01", type="bug", subtype=None, evidence=["reproduced"],
-                  github="https://github.com/acme/api/issues/9")
+        self.done(
+            "api",
+            "a",
+            "2026-12-01",
+            type="bug",
+            subtype=None,
+            evidence=["reproduced"],
+            github="https://github.com/acme/api/issues/9",
+        )
         self.done("api", "b", "2026-12-02")
 
         text = history_markdown(history(self.tree), self.root)
 
         self.assertIn("2 done: 1 bug, 1 task.", text)
-        self.assertIn("- 2026-12-01 [a](projects/api/issues/a.md) ([#9](https://github.com/acme/api/issues/9))",
-                      text)
+        self.assertIn("- 2026-12-01 [a](projects/api/issues/a.md) ([#9](https://github.com/acme/api/issues/9))", text)
         self.assertIn("  a shipped.", text)
 
     def test_history_json_is_versioned(self):
