@@ -100,6 +100,20 @@ class ConfigTest(TreeTestCase):
 
         self.assertEqual((config.retention_days, config.on_expiry), (30, "delete"))
 
+    def test_config_capture_defaults_to_always(self):
+        self.assertEqual(Tree(self.root).config.capture, "always")
+
+    def test_config_reads_findings_capture(self):
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "ask"\n')
+
+        self.assertEqual(Tree(self.root).config.capture, "ask")
+
+    def test_config_bad_capture_raises(self):
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "sometimes"\n')
+
+        with self.assertRaises(MuspelError):
+            _ = Tree(self.root).config
+
     def test_config_bad_on_expiry_raises(self):
         (self.root / "muspel.toml").write_text('[history]\non_expiry = "burn"\n')
 

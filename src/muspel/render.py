@@ -283,29 +283,34 @@ def generate(tree, today, check=False):
     return Generated(changed, deleted)
 
 
-def resolve_ref(tree, ref):
-    """`<project>:<now|next|backlog>:<n>` or `<now|next>:<n>`, read from the roadmap as last generated."""
-    parts = ref.split(":")
-    if len(parts) == 3:
-        project, plan, rank = parts
-        tree.require_project(project)
-        roadmap = tree.project_dir(project) / "ROADMAP.md"
-        plans = PLANS
-    elif len(parts) == 2:
-        plan, rank = parts
-        roadmap = tree.root / "ROADMAP.md"
-        plans = ["now", "next"]
-    else:
-        raise MuspelError(f"reference '{ref}' must be <project>:<now|next|backlog>:<n> or <now|next>:<n>")
-    if plan not in plans or not rank.isdigit():
-        raise MuspelError(f"reference '{ref}': section must be one of {plans} and the rank a number")
+def roadmap_rows(tree, project, plan):
+    """Note paths of a roadmap section, in rank order, as last generated. project None is the global roadmap."""
+    roadmap = tree.root / "ROADMAP.md" if project is None else tree.project_dir(project) / "ROADMAP.md"
     text = roadmap.read_text()
     if BEGIN not in text:
         raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel generate`")
     text = text[text.index(BEGIN) : text.index(END)]
     match = re.search(rf"^## {SECTION_TITLES[plan]}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     rows = [ROW.match(line) for line in (match.group(1) if match else "").splitlines()]
-    rows = [r for r in rows if r]
+    return [(roadmap.parent / r.group(2)).resolve() for r in rows if r]
+
+
+def resolve_ref(tree, ref):
+    """`<project>:<now|next|backlog>:<n>` or `<now|next>:<n>`, read from the roadmap as last generated."""
+    parts = ref.split(":")
+    if len(parts) == 3:
+        project, plan, rank = parts
+        tree.require_project(project)
+        plans = PLANS
+    elif len(parts) == 2:
+        project = None
+        plan, rank = parts
+        plans = ["now", "next"]
+    else:
+        raise MuspelError(f"reference '{ref}' must be <project>:<now|next|backlog>:<n> or <now|next>:<n>")
+    if plan not in plans or not rank.isdigit():
+        raise MuspelError(f"reference '{ref}': section must be one of {plans} and the rank a number")
+    rows = roadmap_rows(tree, project, plan)
     if not 1 <= int(rank) <= len(rows):
         raise MuspelError(f"reference '{ref}': {SECTION_TITLES[plan]} has {len(rows)} rows")
-    return (roadmap.parent / rows[int(rank) - 1].group(2)).resolve()
+    return rows[int(rank) - 1]

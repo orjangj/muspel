@@ -231,3 +231,68 @@ class HookTest(CliTestCase):
             code = main(["hook", "stop"], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO("not json"))
 
         self.assertEqual(code, 0)
+
+
+class SessionStartHookTest(CliTestCase):
+    def session_start(self, cwd):
+        out, err = io.StringIO(), io.StringIO()
+        payload = io.StringIO(json.dumps({"cwd": str(cwd), "source": "startup"}))
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["hook", "session-start"], env=self.env, cwd=self.tmp, today=TODAY, stdin=payload)
+        return code, out.getvalue()
+
+    def linked_checkout(self):
+        checkout = self.tmp / "api-checkout"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        remote = "git@github.com:acme/api.git"
+        subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", remote], check=True)
+        self.run_cli("link", "api", str(checkout))
+        return checkout
+
+    def test_session_start_without_tree_prints_nothing(self):
+        self.assertEqual(self.session_start(self.tmp), (0, ""))
+
+    def test_session_start_unlinked_folder_prints_tree_and_capture_rule(self):
+        self.setup_tree()
+
+        code, out = self.session_start(self.tmp)
+
+        self.assertEqual(code, 0)
+        self.assertIn(str(self.root), out)
+        self.assertIn("before the turn ends, write each finding", out)
+        self.assertNotIn("Now:", out)
+
+    def test_session_start_linked_checkout_prints_project_and_now(self):
+        self.setup_tree()
+        checkout = self.linked_checkout()
+        path = Path(self.run_cli("new", "api", "task", "First thing")[1].strip())
+        path.write_text(path.read_text().replace("plan: backlog", "plan: now"))
+        self.run_cli("generate")
+
+        _, out = self.session_start(checkout)
+
+        self.assertIn("project `api`", out)
+        self.assertIn("api:now:1 First thing", out)
+
+    def test_session_start_capture_ask_offers_instead(self):
+        self.setup_tree()
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "ask"\n')
+
+        _, out = self.session_start(self.tmp)
+
+        self.assertIn("offer to write them", out)
+        self.assertNotIn("before the turn ends, write each finding", out)
+
+    def test_session_start_capture_off_has_no_rule(self):
+        self.setup_tree()
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "off"\n')
+
+        _, out = self.session_start(self.tmp)
+
+        self.assertNotIn("finding", out)
+
+    def test_session_start_broken_config_prints_nothing(self):
+        self.setup_tree()
+        (self.root / "muspel.toml").write_text("[findings\n")
+
+        self.assertEqual(self.session_start(self.tmp), (0, ""))

@@ -9,8 +9,9 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
+from muspel.model import parse_note
 from muspel.ops import link_repo, list_json, new_issue, prune, which_project
-from muspel.render import generate, history, history_markdown, resolve_ref
+from muspel.render import generate, history, history_markdown, resolve_ref, roadmap_rows
 from muspel.tree import MuspelError, Tree, add_project, default_config_home, find_root, init_tree, tree_above
 
 
@@ -72,7 +73,7 @@ def build_parser():
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("hook", help="Claude Code hook entry point; reads the hook's JSON on stdin")
-    p.add_argument("event", choices=["post-edit", "stop"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop"])
 
     p = sub.add_parser("prune", help="delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
@@ -168,12 +169,53 @@ def _run(args, env, cwd, today):
     return 0
 
 
+CAPTURE_RULES = {
+    "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a muspel "
+    "issue note, and each decision to the note it concerns; search the tree for an existing note first, and say in "
+    "the reply where it was written. Never leave a finding only in the chat.",
+    "ask": "Findings: at the end of a turn, list the findings (defects, risks, open questions) that are not in a "
+    "muspel issue note yet, and offer to write them.",
+    "off": "",
+}
+NOW_LIMIT = 5
+
+
+def _session_start(payload, env):
+    cwd = payload.get("cwd") or "."
+    try:
+        tree = Tree(find_root(env=env, cwd=cwd, config_home=default_config_home(env)))
+        capture = tree.config.capture
+    except MuspelError:
+        return 0
+    lines = [f"muspel: the issue tree is {tree.root}. Use the muspel skill to plan, record or report work."]
+    project = which_project(tree, cwd)
+    if project:
+        lines.append(f"This repo is project `{project}`.")
+        try:
+            rows = roadmap_rows(tree, project, "now")
+        except MuspelError:
+            rows = None
+        if rows is not None:
+            lines.append("Now:" if rows else "Now: nothing planned.")
+            for rank, path in enumerate(rows[:NOW_LIMIT], 1):
+                title = parse_note(path.read_text())[1] if path.is_file() else path.stem
+                lines.append(f"- {project}:now:{rank} {title}")
+            if len(rows) > NOW_LIMIT:
+                lines.append(f"- … {len(rows) - NOW_LIMIT} more in {project}'s ROADMAP.md")
+    if CAPTURE_RULES[capture]:
+        lines.append(CAPTURE_RULES[capture])
+    print("\n".join(lines))
+    return 0
+
+
 def _hook(event, stdin, env, today):
     """Exit 2 with a message on stderr to send Claude back to work; 0 otherwise, also on any doubt."""
     try:
         payload = json.load(stdin)
     except (json.JSONDecodeError, OSError):
         return 0
+    if event == "session-start":
+        return _session_start(payload, env)
     if event == "post-edit":
         path = Path((payload.get("tool_input") or {}).get("file_path") or "")
         root = tree_above(path.parent) if path.suffix == ".md" else None
