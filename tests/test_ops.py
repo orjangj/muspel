@@ -6,7 +6,7 @@ import unittest
 from muspel.model import parse_note
 from muspel.ops import link_repo, list_json, new_issue, prune, which_project
 from muspel.render import generate
-from muspel.repo import is_github, remote_id
+from muspel.repo import remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.helpers import TreeTestCase
 
@@ -14,7 +14,7 @@ TODAY = datetime.date(2026, 12, 17)
 
 
 class RemoteIdTest(unittest.TestCase):
-    def test_remote_id_github_forms_return_owner_name(self):
+    def test_remote_id_github_forms_return_host_and_path(self):
         for url in [
             "git@github.com:acme/api.git",
             "https://github.com/acme/api",
@@ -22,7 +22,7 @@ class RemoteIdTest(unittest.TestCase):
             "ssh://git@github.com/acme/api.git",
         ]:
             with self.subTest(url=url):
-                self.assertEqual(remote_id(url), "acme/api")
+                self.assertEqual(remote_id(url), "github.com/acme/api")
 
     def test_remote_id_other_hosts_return_host_and_path(self):
         for url, expected in [
@@ -34,15 +34,34 @@ class RemoteIdTest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(remote_id(url), expected)
 
+    def test_remote_id_ssh_alias_is_resolved_to_its_host(self):
+        aliases = {"github-work": "github.com"}
+
+        found = [
+            remote_id(url, resolve_host=lambda host: aliases.get(host, host))
+            for url in [
+                "git@github-work:acme/api.git",
+                "ssh://git@github-work/acme/api",
+                "https://github-work/acme/api",
+            ]
+        ]
+
+        self.assertEqual(found, ["github.com/acme/api", "github.com/acme/api", "github-work/acme/api"])
+
+    def test_remote_id_host_mapped_to_its_own_subdomain_is_kept(self):
+        aliases = {"github.com": "ssh.github.com", "github.com-work": "github.com"}
+
+        found = [
+            remote_id(url, resolve_host=lambda host: aliases.get(host, host))
+            for url in ["git@github.com:acme/api.git", "git@github.com-work:acme/api.git"]
+        ]
+
+        self.assertEqual(found, ["github.com/acme/api", "github.com/acme/api"])
+
     def test_remote_id_local_remote_returns_none(self):
         for url in ["/srv/git/fw.git", "file:///srv/git/fw.git", "../fw.git"]:
             with self.subTest(url=url):
                 self.assertIsNone(remote_id(url))
-
-    def test_is_github_owner_name_only(self):
-        self.assertEqual(
-            [is_github(r) for r in ["acme/api", "gitlab.com/acme/api", "git.example.com/fw"]], [True, False, False]
-        )
 
 
 class RepoTestCase(TreeTestCase):
@@ -64,7 +83,7 @@ class LinkAndWhichTest(RepoTestCase):
     def test_link_repo_stores_owner_name_in_roadmap(self):
         link_repo(self.tree, "api", self.checkout)
 
-        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
     def test_link_repo_keeps_roadmap_body(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
@@ -78,7 +97,7 @@ class LinkAndWhichTest(RepoTestCase):
         link_repo(self.tree, "api", self.checkout)
         link_repo(self.tree, "api", self.checkout)
 
-        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
     def test_link_repo_owned_by_other_project_raises(self):
         self.add("web")
@@ -122,7 +141,7 @@ class LinkOtherHostsAndPathsTest(RepoTestCase):
 
         self.link("api", checkout)
 
-        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
     def test_link_repo_several_remotes_without_origin_raises(self):
         checkout = self.make_checkout("two", "git@github.com:acme/api.git", remote_name="a")
@@ -173,7 +192,7 @@ class LinkOtherHostsAndPathsTest(RepoTestCase):
 
         self.link("api", checkout)
 
-        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
         self.assertEqual(read_user_config(self.config_home).links, {})
 
     def test_which_project_path_link_to_other_tree_returns_none(self):

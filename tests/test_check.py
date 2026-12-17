@@ -158,10 +158,25 @@ class CheckTest(TreeTestCase):
 
     def test_check_github_link_to_unowned_repo_is_warning(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
         self.write_issue("api", "x", github="https://github.com/acme/web/issues/3")
 
-        self.assertWarning("acme/web")
+        self.assertWarning("github.com/acme/web")
+
+    def test_check_github_link_to_owned_repo_passes(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
+        self.write_issue("api", "x", github="https://github.com/acme/api/issues/3")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_repo_without_host_is_warning_on_roadmap(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+
+        findings = check_tree(self.tree, today=TODAY)
+
+        self.assertEqual([(f.path, f.level) for f in findings if "acme/api" in f.message], [(roadmap, "warning")])
 
     def test_check_note_without_frontmatter_is_warning(self):
         (self.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")

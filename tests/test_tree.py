@@ -169,7 +169,7 @@ class LocateTest(RegistryTestCase):
         tree = Tree(root)
         add_project(tree, project, "x")
         roadmap = root / "projects" / project / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
 
     def test_locate_explicit_root_wins(self):
         found = self.locate(self.a, env={"MUSPEL_ROOT": str(self.b)}, cli_root=self.b)
@@ -193,7 +193,7 @@ class LocateTest(RegistryTestCase):
         found = self.locate(self.checkout)
 
         self.assertEqual(found.root, self.b)
-        self.assertIn("acme/api", found.reason)
+        self.assertIn("github.com/acme/api", found.reason)
 
     def test_locate_linked_checkout_beats_default(self):
         self.link(self.b)
@@ -223,7 +223,7 @@ class LocateTest(RegistryTestCase):
             self.locate(self.checkout)
 
         message = str(ctx.exception)
-        self.assertIn("acme/api is not linked", message)
+        self.assertIn("github.com/acme/api is not linked", message)
         self.assertIn("default: not set", message)
         self.assertIn("tree default", message)
 
