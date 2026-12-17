@@ -1,0 +1,188 @@
+"""Commands that change the tree: new issues, repo links, pruning; and the JSON list."""
+
+import json
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from kestrel.model import SHARED, TYPES, dump_frontmatter, parse_note, split_frontmatter
+from kestrel.render import JSON_VERSION
+from kestrel.tree import KestrelError
+
+GITHUB_REMOTE = re.compile(r"^(?:git@github\.com:|https://github\.com/|ssh://git@github\.com/)"
+                           r"([^/]+/[^/]+?)(?:\.git)?/?$")
+
+BUILTIN_TEMPLATES = {
+    "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
+    "feature": ["Problem", "Proposal", "Scope", "Open questions"],
+    "task": ["Goal", "Steps", "Done when"],
+}
+SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if sub}
+
+
+def _git(path, *args):
+    result = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def parse_github_remote(url):
+    match = GITHUB_REMOTE.match(url.strip())
+    if not match:
+        raise KestrelError(f"remote '{url}' is not a GitHub repository")
+    return match.group(1)
+
+
+def checkout_repo(path):
+    """(top-level folder, owner/name) of the git checkout containing path, or (None, None)."""
+    top = _git(path, "rev-parse", "--show-toplevel")
+    url = _git(path, "remote", "get-url", "origin") if top else None
+    if not url:
+        return None, None
+    try:
+        return Path(top), parse_github_remote(url)
+    except KestrelError:
+        return Path(top), None
+
+
+def _write_project_meta(tree, project, meta):
+    path = tree.project_dir(project) / "ROADMAP.md"
+    _, rest = split_frontmatter(path.read_text())
+    path.write_text(dump_frontmatter(meta) + rest)
+
+
+def link_repo(tree, project, checkout):
+    tree.require_project(project)
+    _, repo = checkout_repo(checkout)
+    if repo is None:
+        raise KestrelError(f"{checkout} is not a git checkout with a GitHub `origin` remote")
+    for other in tree.projects():
+        if other != project and repo in tree.project_meta(other)["repos"]:
+            raise KestrelError(f"{repo} is already linked to project '{other}'")
+    meta = tree.project_meta(project)
+    if repo not in meta["repos"]:
+        meta["repos"] = meta["repos"] + [repo]
+        _write_project_meta(tree, project, meta)
+    return repo
+
+
+def which_project(tree, cwd):
+    _, repo = checkout_repo(cwd)
+    if repo is None:
+        return None
+    for project in tree.projects():
+        if repo in tree.project_meta(project)["repos"]:
+            return project
+    return None
+
+
+def slugify(title):
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return slug[:60].rstrip("-") or "issue"
+
+
+def _strip_template(text):
+    front, rest = split_frontmatter(text)
+    return rest.lstrip("\n") if front is not None else text
+
+
+def _repo_template(tree, project, kind, cwd):
+    if cwd is None:
+        return None
+    top, repo = checkout_repo(cwd)
+    if repo is None or repo not in tree.project_meta(project)["repos"]:
+        return None
+    folder = top / ".github" / "ISSUE_TEMPLATE"
+    if not folder.is_dir():
+        return None
+    for path in sorted(folder.glob("*.md")):
+        if kind in path.stem.lower():
+            return path
+    return None
+
+
+def template_body(tree, project, kind, template=None, cwd=None):
+    """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in kestrel.toml, then built-in."""
+    if template is not None:
+        return _strip_template(Path(template).read_text())
+    repo_template = _repo_template(tree, project, kind, cwd)
+    if repo_template is not None:
+        return _strip_template(repo_template.read_text())
+    configured = (tree.config.templates or {}).get(kind)
+    if configured:
+        path = tree.root / configured
+        if not path.is_file():
+            raise KestrelError(f"kestrel.toml: template {configured} does not exist")
+        return _strip_template(path.read_text())
+    return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
+
+
+def new_issue(tree, project, kind, title, today, template=None, cwd=None):
+    tree.require_project(project)
+    if kind in TYPES:
+        kind, subtype = kind, ""
+    elif kind in SUBTYPE_TO_TYPE:
+        kind, subtype = SUBTYPE_TO_TYPE[kind], kind
+    else:
+        raise KestrelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
+    folder = tree.project_dir(project) / "issues"
+    folder.mkdir(parents=True, exist_ok=True)
+    slug = slugify(title)
+    path, n = folder / f"{slug}.md", 1
+    while path.exists():
+        n += 1
+        path = folder / f"{slug}-{n}.md"
+    meta = {"type": kind, "subtype": subtype}
+    if project == SHARED:
+        meta["projects"] = []
+    meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
+    if kind == "bug":
+        meta["evidence"] = ["assumed"]
+    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": "", "github": "",
+                 "score": ""})
+    body = template_body(tree, project, kind, template=template, cwd=cwd)
+    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
+    return path
+
+
+@dataclass
+class Pruned:
+    path: Path
+    linked_from: list = field(default_factory=list)
+
+
+LINK = re.compile(r"\]\(([^)#\s]+)")
+
+
+def prune(tree, today, dry_run=False):
+    """Delete closed notes past retention_days. Lists the notes that link to each one."""
+    expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
+    if not expired:
+        return []
+    targets = {p.resolve(): Pruned(p) for p in expired}
+    for md in sorted(tree.root.rglob("*.md")):
+        if md.resolve() in targets or md.name == "HISTORY.md":
+            continue
+        for target in LINK.findall(md.read_text()):
+            if "://" in target:
+                continue
+            resolved = (md.parent / target).resolve()
+            if resolved in targets and md not in targets[resolved].linked_from:
+                targets[resolved].linked_from.append(md)
+    if not dry_run:
+        for path in expired:
+            path.unlink()
+    return list(targets.values())
+
+
+def list_json(tree, project=None, plan=None, status=None):
+    issues = tree.issues()
+    if project:
+        tree.require_project(project)
+        issues = [i for i in issues if i.project == project or (i.project == SHARED and project in i.projects)]
+    if plan:
+        issues = [i for i in issues if i.plan == plan and i.is_open]
+    if status:
+        issues = [i for i in issues if i.status == status]
+    issues.sort(key=lambda i: (i.project, i.sort_key()))
+    return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
