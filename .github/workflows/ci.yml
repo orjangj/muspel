@@ -57,7 +57,7 @@ jobs:
         run: |
           kestrel --version
           kestrel init "$RUNNER_TEMP/tree"
-          kestrel --root "$RUNNER_TEMP/tree" add demo "Demo project"
-          kestrel new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
+          kestrel --root "$RUNNER_TEMP/tree" project add demo "Demo project"
+          kestrel issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
           kestrel --root "$RUNNER_TEMP/tree" generate
           kestrel --root "$RUNNER_TEMP/tree" check

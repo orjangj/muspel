@@ -37,14 +37,14 @@ the tree's path as `root` in `~/.config/kestrel/config.toml`, so `kestrel` finds
 Add a project for each product, service or area you plan work for:
 
 ```sh
-kestrel add shop "Web shop" --repo ~/src/shop
-kestrel add app "Phone app"
+kestrel project add shop "Web shop" --repo ~/src/shop
+kestrel project add app "Phone app"
 ```
 
 Project names use lowercase letters, digits, `_` and `-`. `--repo` links a git checkout to the project; you can
-also link one later with `kestrel link <project> <path>`. kestrel stores the GitHub `owner/name` from the
+also link one later with `kestrel project link <project> <path>`. kestrel stores the GitHub `owner/name` from the
 checkout's `origin` remote, not the path. Inside a linked checkout, kestrel knows the project, so
-`kestrel new bug "…"` needs no project name there.
+`kestrel issue new bug "…"` needs no project name there.
 
 The tree then looks like this:
 
@@ -63,11 +63,11 @@ The tree then looks like this:
 
 ## Issue notes
 
-Create a note with `kestrel new`. `-p` names the project; inside a linked checkout you can leave it out. The
+Create a note with `kestrel issue new`. `-p` names the project; inside a linked checkout you can leave it out. The
 command prints the path of the new file:
 
 ```sh
-$ kestrel new bug "Password reset link never expires" -p shop
+$ kestrel issue new bug "Password reset link never expires" -p shop
 /home/you/plans/projects/shop/issues/password-reset-link-never-expires.md
 ```
 
@@ -115,17 +115,30 @@ An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
 project belongs in that project's folder, and `kestrel check` says so.
 
-An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it set
-`parent` to its file name.
+An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it name it as
+their `parent`.
 
-Three commands change an issue's state. Each takes a reference such as `shop:now:1` (see
-[References](#references)) or the path of the note:
+Change the frontmatter with commands rather than by hand. Each takes a reference such as `shop:now:1` (see
+[References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
-kestrel move shop:backlog:3 now                       # plan it for now
-kestrel close shop:now:1                              # done
-kestrel close projects/shop/issues/old-idea.md --wontfix
-kestrel reopen projects/shop/issues/old-idea.md
+kestrel issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
+kestrel issue edit shop:now:2 --add-evidence observed --parent shop:next:1
+kestrel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
+kestrel issue transfer shop:now:2 app       # move the note to another project
+```
+
+`--parent` takes an issue and writes the path relative to the note, which is easy to get wrong by hand.
+`transfer` moves the note and rewrites every link to it and from it. Moving an issue into `shared` takes
+`--projects shop,app`.
+
+Three more commands change an issue's state:
+
+```sh
+kestrel issue move shop:backlog:3 now                       # plan it for now
+kestrel issue close shop:now:1                              # done
+kestrel issue close projects/shop/issues/old-idea.md --wontfix
+kestrel issue reopen projects/shop/issues/old-idea.md
 ```
 
 `close` and `reopen` set `status`, and set `since` to today. `close` also adds an empty `## Outcome` section. Fill
@@ -177,7 +190,8 @@ update ROADMAP.md
 ```
 
 `generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
-text you write above or below them stays. `HISTORY.md` is fully generated. `kestrel generate --check` changes
+text you write above or below them stays. `HISTORY.md` is fully generated. A hand edit inside either is lost at
+the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `kestrel generate --check` changes
 nothing and exits with 1 when a file is out of date.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
@@ -196,16 +210,30 @@ An uncertain score shows its three scores next to the priority (complexity/risk/
 `?` and ranks last. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
-Other commands:
+## Commands
+
+Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `kestrel project …`
+and `kestrel issue …`.
 
 | Command | Does |
 |---|---|
-| `kestrel list [-p P] [--plan now] [--status open] [--json]` | Lists issues |
-| `kestrel show [--path] <issue>…` | Prints notes, by reference or path |
-| `kestrel check --json` | The check results as JSON |
-| `kestrel which` | Prints the project of the current checkout; exits with 1 when the checkout is not linked |
+| `kestrel init [path]` | Creates a tree |
+| `kestrel check [--json]` | Validates the notes; exits with 1 on errors |
+| `kestrel generate [--check]` | Writes the roadmaps and `HISTORY.md` files |
+| `kestrel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `kestrel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
-| `kestrel <command> --help` | Shows every option |
+| `kestrel project add <name> <description> [--repo PATH]` | Adds a project |
+| `kestrel project link <name> [path]` | Links a checkout to a project |
+| `kestrel project which` | Prints the project of the current checkout; exits with 1 when it is not linked |
+| `kestrel project list [--json]` | Lists projects with their open-issue counts |
+| `kestrel issue new <type> <title> [-p P]` | Writes a new note |
+| `kestrel issue show [--path] <issue>…` | Prints notes |
+| `kestrel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--json]` | Lists issues |
+| `kestrel issue search <text> [--json]` | Finds issues by title or body |
+| `kestrel issue edit <issue> [options]` | Changes frontmatter fields |
+| `kestrel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
+
+`kestrel <command> --help` shows every option.
 
 ## References
 
@@ -213,8 +241,8 @@ Each roadmap row has a reference, so you can point at an issue in a chat or a me
 in the shop roadmap; `now:2` is row 2 of Now in the global roadmap.
 
 ```sh
-kestrel show shop:now:1           # prints the note
-kestrel show --path now:2        # prints only its path
+kestrel issue show shop:now:1           # prints the note
+kestrel issue show --path now:2        # prints only its path
 ```
 
 A reference reads the roadmap as last generated. When scores change, ranks move, so a reference is for the
@@ -243,7 +271,7 @@ The output is markdown, so it pastes into a document or a chat. Name a project t
 the same output for the last `retention_days`.
 
 With the Claude Code plugin, ask "what did I finish last quarter?" or "write a status report".
-Claude turns the period into dates, reads `kestrel history --json` and `kestrel list --json`, and writes the report
+Claude turns the period into dates, reads `kestrel history --json` and `kestrel issue list --json`, and writes the report
 from the outcomes.
 
 ## Configuration
@@ -301,7 +329,8 @@ The hooks connect every session to your tree, whichever repo you start Claude in
 - When a session starts, `kestrel hook session-start` tells Claude where the tree is and which project the
   current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
   that is not linked, Claude gets the tree and the rule only.
-- After each edit, `kestrel hook post-edit` checks the note that changed and shows Claude any error.
+- After each edit, `kestrel hook post-edit` checks the note that changed and shows Claude any error. An edit
+  inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
 - Before Claude stops, `kestrel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
   `kestrel generate` and tells you which ranks moved.
 

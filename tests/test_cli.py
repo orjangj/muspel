@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from kestrel.cli import main
+from kestrel.model import parse_note
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -29,7 +30,7 @@ class CliTestCase(unittest.TestCase):
 
     def setup_tree(self):
         self.assertEqual(self.run_cli("init", str(self.root))[0], 0)
-        self.assertEqual(self.run_cli("add", "api", "Backend API")[0], 0)
+        self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
 
 
 class InitAddTest(CliTestCase):
@@ -41,7 +42,7 @@ class InitAddTest(CliTestCase):
     def test_add_reserved_name_fails_with_message(self):
         self.setup_tree()
 
-        code, _, err = self.run_cli("add", "shared", "x")
+        code, _, err = self.run_cli("project", "add", "shared", "x")
 
         self.assertEqual(code, 2)
         self.assertIn("reserved", err)
@@ -59,13 +60,13 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.setup_tree()
 
     def test_new_prints_path_of_note(self):
-        code, out, _ = self.run_cli("new", "-p", "api", "bug", "It hangs")
+        code, out, _ = self.run_cli("issue", "new", "-p", "api", "bug", "It hangs")
 
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "it-hangs.md"))
 
     def test_new_without_project_outside_linked_checkout_fails(self):
-        code, _, err = self.run_cli("new", "bug", "It hangs")
+        code, _, err = self.run_cli("issue", "new", "bug", "It hangs")
 
         self.assertEqual(code, 2)
         self.assertIn("project", err)
@@ -76,9 +77,9 @@ class NewCheckGenerateShowTest(CliTestCase):
         subprocess.run(
             ["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/api.git"], check=True
         )
-        self.assertEqual(self.run_cli("link", "api", str(checkout))[0], 0)
+        self.assertEqual(self.run_cli("project", "link", "api", str(checkout))[0], 0)
 
-        code, out, _ = self.run_cli("new", "task", "Upgrade driver", cwd=checkout)
+        code, out, _ = self.run_cli("issue", "new", "task", "Upgrade driver", cwd=checkout)
 
         self.assertEqual(code, 0)
         self.assertIn(os.path.join("projects", "api", "issues"), out)
@@ -92,7 +93,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertIn("projects/api/issues/bad.md: error: type 'story'", out)
 
     def test_check_warnings_only_exit_zero(self):
-        self.run_cli("new", "-p", "api", "task", "Unscored")
+        self.run_cli("issue", "new", "-p", "api", "task", "Unscored")
 
         code, out, _ = self.run_cli("check")
 
@@ -100,7 +101,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertIn("warning: not scored", out)
 
     def test_generate_check_exit_one_when_stale_zero_when_current(self):
-        self.run_cli("new", "-p", "api", "task", "One")
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
 
         stale, _, _ = self.run_cli("generate", "--check")
         self.run_cli("generate")
@@ -109,41 +110,41 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertEqual((stale, current), (1, 0))
 
     def test_generate_then_show_prints_note(self):
-        self.run_cli("new", "-p", "api", "task", "Only one")
+        self.run_cli("issue", "new", "-p", "api", "task", "Only one")
         note = self.root / "projects" / "api" / "issues" / "only-one.md"
         note.write_text(note.read_text().replace("plan: backlog", "plan: now"))
         self.run_cli("generate")
 
-        code, out, _ = self.run_cli("show", "api:now:1")
+        code, out, _ = self.run_cli("issue", "show", "api:now:1")
 
         self.assertEqual(code, 0)
         self.assertIn("# Only one", out)
 
     def test_show_path_prints_only_path(self):
-        self.run_cli("new", "-p", "api", "task", "Only one")
+        self.run_cli("issue", "new", "-p", "api", "task", "Only one")
         self.run_cli("generate")
 
-        _, out, _ = self.run_cli("show", "--path", "api:backlog:1")
+        _, out, _ = self.run_cli("issue", "show", "--path", "api:backlog:1")
 
         self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "only-one.md"))
 
     def test_list_json_prints_versioned_issues(self):
-        self.run_cli("new", "-p", "api", "task", "One")
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
 
-        _, out, _ = self.run_cli("list", "--json")
+        _, out, _ = self.run_cli("issue", "list", "--json")
 
         self.assertEqual(json.loads(out)["issues"][0]["title"], "One")
 
     def test_list_text_shows_no_plan_for_closed_issue(self):
-        path = Path(self.run_cli("new", "-p", "api", "task", "Done thing")[1].strip())
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
         path.write_text(path.read_text().replace("status: open", "status: done"))
 
-        _, out, _ = self.run_cli("list")
+        _, out, _ = self.run_cli("issue", "list")
 
         self.assertNotIn("backlog", out)
 
     def test_history_dates_parse_and_filter(self):
-        path = Path(self.run_cli("new", "-p", "api", "task", "Done thing")[1].strip())
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
         path.write_text(path.read_text().replace("status: open", "status: done") + "\n## Outcome\n\nShipped.\n")
 
         code, out, _ = self.run_cli("history", "--since", "2026-12-01")
@@ -159,7 +160,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertIn("YYYY-MM-DD", err)
 
     def test_prune_dry_run_lists_expired(self):
-        path = Path(self.run_cli("new", "-p", "api", "task", "Ancient")[1].strip())
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Ancient")[1].strip())
         path.write_text(
             path.read_text().replace("status: open", "status: done").replace("since: 2026-12-17", "since: 2024-01-01")
         )
@@ -199,7 +200,7 @@ class HookTest(CliTestCase):
         self.assertIn("type 'story'", err)
 
     def test_hook_post_edit_valid_note_exits_zero(self):
-        note = Path(self.run_cli("new", "-p", "api", "task", "Fine")[1].strip())
+        note = Path(self.run_cli("issue", "new", "-p", "api", "task", "Fine")[1].strip())
 
         self.assertEqual(self.hook("post-edit", {"tool_input": {"file_path": str(note)}}), (0, ""))
 
@@ -210,7 +211,7 @@ class HookTest(CliTestCase):
         self.assertEqual(self.hook("post-edit", {"tool_input": {"file_path": str(other)}})[0], 0)
 
     def test_hook_stop_stale_roadmap_exits_two(self):
-        self.run_cli("new", "-p", "api", "task", "New")
+        self.run_cli("issue", "new", "-p", "api", "task", "New")
 
         code, err = self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": False})
 
@@ -218,7 +219,7 @@ class HookTest(CliTestCase):
         self.assertIn("kestrel generate", err)
 
     def test_hook_stop_already_continuing_exits_zero(self):
-        self.run_cli("new", "-p", "api", "task", "New")
+        self.run_cli("issue", "new", "-p", "api", "task", "New")
 
         self.assertEqual(self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": True})[0], 0)
 
@@ -246,7 +247,7 @@ class SessionStartHookTest(CliTestCase):
         subprocess.run(["git", "init", "-q", str(checkout)], check=True)
         remote = "git@github.com:acme/api.git"
         subprocess.run(["git", "-C", str(checkout), "remote", "add", "origin", remote], check=True)
-        self.run_cli("link", "api", str(checkout))
+        self.run_cli("project", "link", "api", str(checkout))
         return checkout
 
     def test_session_start_without_tree_prints_nothing(self):
@@ -265,7 +266,7 @@ class SessionStartHookTest(CliTestCase):
     def test_session_start_linked_checkout_prints_project_and_now(self):
         self.setup_tree()
         checkout = self.linked_checkout()
-        path = Path(self.run_cli("new", "-p", "api", "task", "First thing")[1].strip())
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "First thing")[1].strip())
         path.write_text(path.read_text().replace("plan: backlog", "plan: now"))
         self.run_cli("generate")
 
@@ -302,13 +303,13 @@ class CommandSurfaceTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("add", "web", "Web front end")
+        self.run_cli("project", "add", "web", "Web front end")
 
     def new(self, title, project="api", kind="task"):
-        return Path(self.run_cli("new", kind, title, "-p", project)[1].strip())
+        return Path(self.run_cli("issue", "new", kind, title, "-p", project)[1].strip())
 
     def close(self, path, *extra):
-        return self.run_cli("close", str(path), *extra)
+        return self.run_cli("issue", "close", str(path), *extra)
 
     def test_new_project_option_after_title_writes_note(self):
         path = self.new("Option last")
@@ -319,7 +320,7 @@ class CommandSurfaceTest(CliTestCase):
         self.new("Mine")
         self.new("Theirs", project="web")
 
-        _, out, _ = self.run_cli("list", "-p", "api", "--json")
+        _, out, _ = self.run_cli("issue", "list", "-p", "api", "--json")
 
         self.assertEqual([i["title"] for i in json.loads(out)["issues"]], ["Mine"])
 
@@ -353,7 +354,7 @@ class CommandSurfaceTest(CliTestCase):
     def test_show_accepts_note_path(self):
         path = self.new("By path")
 
-        _, out, _ = self.run_cli("show", "--path", str(path))
+        _, out, _ = self.run_cli("issue", "show", "--path", str(path))
 
         self.assertEqual(out.strip(), str(path))
 
@@ -361,10 +362,10 @@ class CommandSurfaceTest(CliTestCase):
         other = self.tmp / "stray.md"
         other.write_text("# Stray\n")
 
-        self.assertEqual(self.run_cli("show", str(other))[0], 2)
+        self.assertEqual(self.run_cli("issue", "show", str(other))[0], 2)
 
     def test_which_unlinked_exits_one(self):
-        code, _, err = self.run_cli("which")
+        code, _, err = self.run_cli("project", "which")
 
         self.assertEqual(code, 1)
         self.assertIn("not linked", err)
@@ -372,7 +373,7 @@ class CommandSurfaceTest(CliTestCase):
     def test_root_option_after_command_is_accepted(self):
         other = self.tmp / "other"
         self.run_cli("init", str(other))
-        self.run_cli("add", "solo", "x", "--root", str(other))
+        self.run_cli("project", "add", "solo", "x", "--root", str(other))
 
         self.assertTrue((other / "projects" / "solo").is_dir())
 
@@ -398,7 +399,7 @@ class CommandSurfaceTest(CliTestCase):
         self.new("Ref close")
         self.run_cli("generate")
 
-        self.assertEqual(self.run_cli("close", "api:backlog:1")[0], 0)
+        self.assertEqual(self.run_cli("issue", "close", "api:backlog:1")[0], 0)
 
     def test_close_wontfix_adds_no_outcome(self):
         path = self.new("Not doing")
@@ -420,7 +421,7 @@ class CommandSurfaceTest(CliTestCase):
             path.read_text().replace("status: open", "status: done").replace(f"since: {TODAY}", "since: 2026-01-01")
         )
 
-        code, _, _ = self.run_cli("reopen", str(path))
+        code, _, _ = self.run_cli("issue", "reopen", str(path))
 
         self.assertEqual(code, 0)
         self.assertIn("status: open\n", path.read_text())
@@ -430,7 +431,7 @@ class CommandSurfaceTest(CliTestCase):
         path = self.new("Promote")
         path.write_text(path.read_text().replace(f"since: {TODAY}", "since: 2026-01-01"))
 
-        code, _, _ = self.run_cli("move", str(path), "now")
+        code, _, _ = self.run_cli("issue", "move", str(path), "now")
 
         self.assertEqual(code, 0)
         self.assertIn("plan: now\n", path.read_text())
@@ -440,4 +441,107 @@ class CommandSurfaceTest(CliTestCase):
         path = self.new("Closed")
         self.close(path)
 
-        self.assertEqual(self.run_cli("move", str(path), "now")[0], 2)
+        self.assertEqual(self.run_cli("issue", "move", str(path), "now")[0], 2)
+
+
+class IssueEditTransferSearchTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.run_cli("project", "add", "web", "Web front end")
+        self.path = Path(self.run_cli("issue", "new", "bug", "Slow login", "-p", "api")[1].strip())
+
+    def test_issue_edit_options_set_fields(self):
+        code, _, _ = self.run_cli(
+            "issue",
+            "edit",
+            str(self.path),
+            "--complexity",
+            "2",
+            "--risk",
+            "4",
+            "--impact",
+            "3",
+            "--score",
+            "confident",
+            "--add-evidence",
+            "observed",
+        )
+
+        meta = parse_note(self.path.read_text())[0]
+        self.assertEqual(code, 0)
+        self.assertEqual((meta["risk"], meta["evidence"]), (4, ["assumed", "observed"]))
+
+    def test_issue_edit_rejects_out_of_range_score(self):
+        code, _, _ = self.run_cli("issue", "edit", str(self.path), "--risk", "7")
+
+        self.assertEqual(code, 2)
+
+    def test_issue_edit_has_no_status_option(self):
+        code, _, _ = self.run_cli("issue", "edit", str(self.path), "--status", "done")
+
+        self.assertEqual(code, 2)
+
+    def test_issue_transfer_moves_note(self):
+        code, out, _ = self.run_cli("issue", "transfer", str(self.path), "web")
+
+        self.assertEqual(code, 0)
+        self.assertTrue(Path(out.strip()).is_file())
+        self.assertIn(os.path.join("projects", "web"), out)
+
+    def test_issue_search_json_finds_note(self):
+        _, out, _ = self.run_cli("issue", "search", "login", "--json")
+
+        self.assertEqual([i["title"] for i in json.loads(out)["issues"]], ["Slow login"])
+
+    def test_issue_list_unscored_filters(self):
+        _, out, _ = self.run_cli("issue", "list", "--unscored", "--json")
+
+        self.assertEqual(len(json.loads(out)["issues"]), 1)
+
+    def test_issue_list_uncertain_filters(self):
+        _, out, _ = self.run_cli("issue", "list", "--uncertain", "--json")
+
+        self.assertEqual(json.loads(out)["issues"], [])
+
+    def test_project_list_json_has_counts(self):
+        _, out, _ = self.run_cli("project", "list", "--json")
+
+        names = {p["name"]: p for p in json.loads(out)["projects"]}
+        self.assertEqual(names["api"]["open"], 1)
+        self.assertIn("shared", names)
+
+
+class GeneratedGuardTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.run_cli("generate")
+
+    def post_edit(self, path):
+        out, err = io.StringIO(), io.StringIO()
+        payload = io.StringIO(json.dumps({"tool_input": {"file_path": str(path)}}))
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["hook", "post-edit"], env=self.env, cwd=self.tmp, today=TODAY, stdin=payload)
+        return code, err.getvalue()
+
+    def test_guard_edit_inside_generated_block_exits_two(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("_None._", "| 1 | hand row |", 1))
+
+        code, err = self.post_edit(roadmap)
+
+        self.assertEqual(code, 2)
+        self.assertIn("generated", err)
+
+    def test_guard_edit_outside_generated_block_passes(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("# api\n", "# api\n\nHand-written intro.\n", 1))
+
+        self.assertEqual(self.post_edit(roadmap), (0, ""))
+
+    def test_guard_edit_of_history_exits_two(self):
+        history_file = self.root / "projects" / "api" / "HISTORY.md"
+        history_file.write_text(history_file.read_text() + "\nhand line\n")
+
+        self.assertEqual(self.post_edit(history_file)[0], 2)

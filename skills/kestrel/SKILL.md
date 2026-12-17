@@ -24,7 +24,7 @@ projects/shared/                issues with no project, or with several
 ```
 
 kestrel finds the tree from `--root`, then `KESTREL_ROOT`, then a `kestrel.toml` above the working directory, then
-`root` in `~/.config/kestrel/config.toml`. Inside a checkout linked to a project (`kestrel which`), commands that
+`root` in `~/.config/kestrel/config.toml`. Inside a checkout linked to a project (`kestrel project which`), commands that
 take a project default to it.
 
 ## Issue notes
@@ -51,46 +51,53 @@ score: confident          # confident | uncertain
 
 - A note in `projects/<p>/` belongs to `<p>`; leave `projects` out. A note in `projects/shared/` lists
   `projects: []` or at least two projects. One project means it belongs in that project's folder.
-- Change status with `kestrel close` and `kestrel reopen`, not by hand: they also set `since`. A done issue's
+- Change status with `kestrel issue close` and `kestrel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
-- An epic is an issue note with a short noun-phrase title ("Login rework"). Children set `parent`.
+- An epic is an issue note with a short noun-phrase title ("Login rework"). Children name it as `parent`.
+- Change frontmatter with `kestrel issue edit|close|reopen|move|transfer`, never by hand: each validates before
+  it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
+  Never edit a generated block or `HISTORY.md`.
 
 ## Workflows
 
-**Write down work.** Run `kestrel new <type|subtype> "<title>" [-p <project>]`, then fill the sections and the
-frontmatter. For a bug, set `evidence` to what is actually known. Score it (below). Before writing a new note,
-search the tree for one that already covers it (`kestrel list --json`, grep).
+**Write down work.** First check for a note that already covers it: `kestrel issue search <words> --json`. Then
+run `kestrel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
+evidence that is actually known: `kestrel issue edit <issue> --evidence static`. Score it (below).
 
-**Score.** You score, not the user. Read [scoring.md](scoring.md) and pick each score from its anchors. When you
-cannot place a score confidently, set `score: uncertain`, write in the note what you are unsure about, and ask
-the user in your reply. Never ask about scores you are sure of.
+**Score.** You score, not the user. Read [scoring.md](scoring.md), pick each score from its anchors, and set
+them together: `kestrel issue edit <issue> --complexity 2 --risk 4 --impact 3 --score confident`. When you
+cannot place a score confidently, use `--score uncertain`, write in the note what you are unsure about, and ask
+the user in your reply. Never ask about scores you are sure of. `kestrel issue list --unscored` and
+`--uncertain` list what is left.
 
-**Triage review findings.** One note per finding, as a bug with `evidence` set honestly: `assumed` for a
-hypothesis, `static` for code reading, `observed` for seen once, `reproduced` for on demand. A bug is ready to
-file with `reproduced`, or with `static` and `observed` together.
+**Triage review findings.** Search first; add to an existing note rather than writing a duplicate. One note per
+finding, as a bug with evidence set honestly: `assumed` for a hypothesis, `static` for code reading, `observed`
+for seen once, `reproduced` for on demand. Add evidence as it comes in: `--add-evidence observed`. A bug is ready
+to file with `reproduced`, or with `static` and `observed` together. Group related findings under an epic with
+`--parent`; move a note that belongs elsewhere with `kestrel issue transfer`.
 
-**Resolve a reference.** `kestrel show api:now:1` or `kestrel show now:2`. A rank is valid only for the
+**Resolve a reference.** `kestrel issue show api:now:1` or `kestrel issue show now:2`. A rank is valid only for the
 roadmap as last generated. Never count rows yourself.
 
-**Plan.** Read `kestrel list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
+**Plan.** Read `kestrel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the complexity of the chosen issues as a rough
-load and compare it with the time available. Move issues between sections with `kestrel move <issue> <now|next|backlog>`.
+load and compare it with the time available. Move issues between sections with `kestrel issue move <issue> <now|next|backlog>`.
 
-**Close.** `kestrel close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
-`kestrel close <issue> --wontfix` closes without one; write the reason in the note. `kestrel reopen <issue>`
+**Close.** `kestrel issue close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
+`kestrel issue close <issue> --wontfix` closes without one; write the reason in the note. `kestrel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
 
 **File on GitHub.** Only with the user's explicit yes for that issue. Reshape the note to the repo's issue
-template, show the user the title and body, then create it with `gh issue create -R <owner/name>`. Set `github`
-to the new URL. A bug is filed only when it is ready to file (see triage).
+template, show the user the title and body, then create it with `gh issue create -R <owner/name>`. Then
+`kestrel issue edit <issue> --github <url>`. A bug is filed only when it is ready to file (see triage).
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
 `kestrel history [-p <project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by
-project and epic, lead with outcomes, not issue counts. For a status report, add `kestrel list --json --plan now`
+project and epic, lead with outcomes, not issue counts. For a status report, add `kestrel issue list --json --plan now`
 for work in progress and `--plan next` for what comes next. `gh` can add merged PRs and release tags.
 
 **End of a turn that changed notes.** Run `kestrel check`; fix every error. Then `kestrel generate`, and tell the
-user when ranks moved (compare `kestrel list --json --plan now` before and after). The Stop hook sends you back
+user when ranks moved (compare `kestrel issue list --json --plan now` before and after). The Stop hook sends you back
 when you forget.
 
 ## Findings
@@ -110,5 +117,6 @@ The plugin runs three hooks. Each does nothing when `kestrel` is not on `PATH`; 
 
 - `kestrel hook session-start` adds the tree, the current repo's project and its Now list, and the findings rule
   to the session.
-- `kestrel hook post-edit` reports `check` errors in the note just edited; fix them.
+- `kestrel hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
+  `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
 - `kestrel hook stop` reports roadmaps that are out of date; run `kestrel generate` and say which ranks moved.
