@@ -44,6 +44,12 @@ class CheckTest(TreeTestCase):
 
         self.assertError("subtype 'maintenance'")
 
+    def test_check_task_without_subtype_is_warning(self):
+        self.write_issue("api", "x", subtype="")
+
+        self.assertWarning("subtype not set")
+        self.assertEqual(self.messages("error"), [])
+
     def test_check_bug_with_subtype_is_error(self):
         self.write_issue("api", "x", type="bug", subtype="new", evidence=["static"])
 
