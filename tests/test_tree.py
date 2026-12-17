@@ -1,87 +1,223 @@
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from kestrel.tree import KestrelError, Tree, add_project, find_root, init_tree, read_user_root
+from kestrel.tree import (
+    KestrelError,
+    Tree,
+    add_project,
+    add_tree,
+    init_tree,
+    locate,
+    read_user_config,
+    remove_tree,
+    set_default,
+    tilde,
+    user_config_path,
+)
 from tests.helpers import TreeTestCase
 
 
-class InitTreeTest(unittest.TestCase):
+class RegistryTestCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        self.tmp = Path(tmp.name).resolve()
         self.config_home = self.tmp / "config"
 
-    def test_init_tree_empty_folder_creates_layout(self):
-        root = self.tmp / "plans"
+    def make(self, name):
+        return init_tree(self.tmp / name, config_home=self.config_home)
 
-        init_tree(root, config_home=self.config_home)
+    def config(self):
+        return read_user_config(self.config_home)
+
+
+class InitTreeTest(RegistryTestCase):
+    def test_init_tree_empty_folder_creates_layout(self):
+        root = self.make("notes")
 
         self.assertTrue((root / "kestrel.toml").is_file())
         self.assertTrue((root / "ROADMAP.md").is_file())
         self.assertTrue((root / "projects" / "shared" / "issues").is_dir())
         self.assertTrue((root / "projects" / "shared" / "ROADMAP.md").is_file())
 
-    def test_init_tree_no_user_root_writes_user_config(self):
-        root = self.tmp / "plans"
+    def test_init_tree_lists_tree_without_default(self):
+        root = self.make("notes")
 
-        init_tree(root, config_home=self.config_home)
+        self.assertEqual(self.config().trees, [root])
+        self.assertIsNone(self.config().default)
 
-        self.assertEqual(read_user_root(self.config_home), root.resolve())
+    def test_init_tree_second_tree_is_appended(self):
+        first, second = self.make("a"), self.make("b")
 
-    def test_init_tree_user_root_set_keeps_it(self):
-        first, second = self.tmp / "a", self.tmp / "b"
-        init_tree(first, config_home=self.config_home)
-
-        init_tree(second, config_home=self.config_home)
-
-        self.assertEqual(read_user_root(self.config_home), first.resolve())
+        self.assertEqual(self.config().trees, [first, second])
 
     def test_init_tree_existing_tree_raises(self):
-        root = self.tmp / "plans"
-        init_tree(root, config_home=self.config_home)
+        self.make("notes")
 
         with self.assertRaises(KestrelError):
-            init_tree(root, config_home=self.config_home)
+            self.make("notes")
 
 
-class FindRootTest(TreeTestCase):
-    def test_find_root_explicit_root_wins(self):
-        other = self.tmp / "other"
-        init_tree(other, config_home=self.config_home)
+class RegistryTest(RegistryTestCase):
+    def test_add_tree_existing_unlisted_tree_is_listed(self):
+        root = self.make("notes")
+        remove_tree(root, config_home=self.config_home)
 
-        found = find_root(
-            cli_root=other, env={"KESTREL_ROOT": str(self.root)}, cwd=self.root, config_home=self.config_home
-        )
+        add_tree(root, config_home=self.config_home)
 
-        self.assertEqual(found, other.resolve())
+        self.assertEqual(self.config().trees, [root])
 
-    def test_find_root_env_beats_working_directory(self):
-        other = self.tmp / "other"
-        init_tree(other, config_home=self.config_home)
+    def test_add_tree_twice_lists_once(self):
+        root = self.make("notes")
 
-        found = find_root(env={"KESTREL_ROOT": str(other)}, cwd=self.root, config_home=self.config_home)
+        add_tree(root, config_home=self.config_home)
 
-        self.assertEqual(found, other.resolve())
+        self.assertEqual(self.config().trees, [root])
 
-    def test_find_root_inside_tree_walks_up(self):
-        found = find_root(env={}, cwd=self.root / "projects" / "shared" / "issues", config_home=self.config_home)
+    def test_add_tree_folder_without_toml_raises(self):
+        (self.tmp / "plain").mkdir()
 
-        self.assertEqual(found, self.root.resolve())
-
-    def test_find_root_outside_tree_uses_user_config(self):
-        found = find_root(env={}, cwd=self.tmp, config_home=self.config_home)
-
-        self.assertEqual(found, self.root.resolve())
-
-    def test_find_root_nothing_matches_raises(self):
         with self.assertRaises(KestrelError):
-            find_root(env={}, cwd=self.tmp, config_home=self.tmp / "empty")
+            add_tree(self.tmp / "plain", config_home=self.config_home)
 
-    def test_find_root_path_without_toml_raises(self):
+    def test_remove_tree_unlists_and_keeps_files(self):
+        root = self.make("notes")
+
+        remove_tree(root, config_home=self.config_home)
+
+        self.assertEqual(self.config().trees, [])
+        self.assertTrue((root / "kestrel.toml").is_file())
+
+    def test_remove_tree_default_also_clears_default(self):
+        root = self.make("notes")
+        set_default(root, config_home=self.config_home)
+
+        remove_tree(root, config_home=self.config_home)
+
+        self.assertIsNone(self.config().default)
+
+    def test_remove_tree_unlisted_raises(self):
         with self.assertRaises(KestrelError):
-            find_root(cli_root=self.tmp, env={}, cwd=self.tmp, config_home=self.config_home)
+            remove_tree(self.tmp / "ghost", config_home=self.config_home)
+
+    def test_set_default_unlisted_tree_lists_it(self):
+        root = self.make("notes")
+        remove_tree(root, config_home=self.config_home)
+
+        set_default(root, config_home=self.config_home)
+
+        self.assertEqual((self.config().trees, self.config().default), ([root], root))
+
+    def test_set_default_none_unsets(self):
+        root = self.make("notes")
+        set_default(root, config_home=self.config_home)
+
+        set_default(None, config_home=self.config_home)
+
+        self.assertIsNone(self.config().default)
+
+    def test_tilde_path_under_home_starts_with_tilde(self):
+        self.assertEqual(tilde(Path("/home/u/notes"), home=Path("/home/u")), "~/notes")
+
+    def test_tilde_path_outside_home_stays_absolute(self):
+        self.assertEqual(tilde(Path("/srv/notes"), home=Path("/home/u")), "/srv/notes")
+
+    def test_read_user_config_tilde_path_is_expanded(self):
+        path = user_config_path(self.config_home)
+        path.parent.mkdir(parents=True)
+        path.write_text('trees = ["~/notes"]\ndefault = "~/notes"\n')
+
+        config = self.config()
+
+        self.assertEqual((config.trees, config.default), ([Path.home() / "notes"], Path.home() / "notes"))
+
+
+class LocateTest(RegistryTestCase):
+    def setUp(self):
+        super().setUp()
+        self.a, self.b = self.make("a"), self.make("b")
+        self.checkout = self.tmp / "api-checkout"
+        subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
+        remote = "git@github.com:acme/api.git"
+        subprocess.run(["git", "-C", str(self.checkout), "remote", "add", "origin", remote], check=True)
+
+    def locate(self, cwd, env=None, cli_root=None):
+        return locate(cli_root=cli_root, env=env or {}, cwd=cwd, config_home=self.config_home)
+
+    def link(self, root, project="api"):
+        tree = Tree(root)
+        add_project(tree, project, "x")
+        roadmap = root / "projects" / project / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+
+    def test_locate_explicit_root_wins(self):
+        found = self.locate(self.a, env={"KESTREL_ROOT": str(self.b)}, cli_root=self.b)
+
+        self.assertEqual((found.root, found.reason), (self.b, "--root"))
+
+    def test_locate_env_beats_working_directory(self):
+        found = self.locate(self.a, env={"KESTREL_ROOT": str(self.b)})
+
+        self.assertEqual((found.root, found.reason), (self.b, "KESTREL_ROOT"))
+
+    def test_locate_inside_tree_walks_up(self):
+        found = self.locate(self.a / "projects" / "shared")
+
+        self.assertEqual(found.root, self.a)
+        self.assertIn("kestrel.toml", found.reason)
+
+    def test_locate_linked_checkout_picks_its_tree(self):
+        self.link(self.b)
+
+        found = self.locate(self.checkout)
+
+        self.assertEqual(found.root, self.b)
+        self.assertIn("acme/api", found.reason)
+
+    def test_locate_linked_checkout_beats_default(self):
+        self.link(self.b)
+        set_default(self.a, config_home=self.config_home)
+
+        self.assertEqual(self.locate(self.checkout).root, self.b)
+
+    def test_locate_repo_linked_in_two_trees_raises_naming_both(self):
+        self.link(self.a)
+        self.link(self.b)
+
+        with self.assertRaises(KestrelError) as ctx:
+            self.locate(self.checkout)
+
+        self.assertIn(str(self.a), str(ctx.exception))
+        self.assertIn(str(self.b), str(ctx.exception))
+
+    def test_locate_unlinked_folder_uses_default(self):
+        set_default(self.a, config_home=self.config_home)
+
+        found = self.locate(self.tmp)
+
+        self.assertEqual((found.root, found.reason), (self.a, "default"))
+
+    def test_locate_nothing_matches_raises_with_report(self):
+        with self.assertRaises(KestrelError) as ctx:
+            self.locate(self.checkout)
+
+        message = str(ctx.exception)
+        self.assertIn("acme/api is not linked", message)
+        self.assertIn("default: not set", message)
+        self.assertIn("tree default", message)
+
+    def test_locate_missing_listed_tree_is_skipped(self):
+        self.link(self.b)
+        shutil.rmtree(self.a)
+
+        self.assertEqual(self.locate(self.checkout).root, self.b)
+
+    def test_locate_path_without_toml_raises(self):
+        with self.assertRaises(KestrelError):
+            self.locate(self.tmp, cli_root=self.tmp)
 
 
 class ConfigTest(TreeTestCase):

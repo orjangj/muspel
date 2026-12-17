@@ -27,7 +27,21 @@ from kestrel.ops import (
     which_project,
 )
 from kestrel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows
-from kestrel.tree import KestrelError, Tree, add_project, default_config_home, find_root, init_tree, tree_above
+from kestrel.tree import (
+    CONFIG_FILE,
+    KestrelError,
+    Tree,
+    add_project,
+    add_tree,
+    default_config_home,
+    find_root,
+    init_tree,
+    locate,
+    read_user_config,
+    remove_tree,
+    set_default,
+    tree_above,
+)
 
 
 def _date(text):
@@ -38,8 +52,8 @@ def _date(text):
 
 
 ROOT_HELP = (
-    "the tree to use (default: KESTREL_ROOT, a kestrel.toml above the working directory, then root in "
-    "~/.config/kestrel/config.toml)"
+    "the tree to use (default: KESTREL_ROOT, a kestrel.toml above the working directory, the listed tree that "
+    "links this checkout, then the default tree; see `kestrel tree which`)"
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
@@ -56,9 +70,24 @@ def build_parser():
     def command(group, name, text):
         return group.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
 
-    # Tree-level commands.
-    p = command(top, "init", "create a tree")
-    p.add_argument("path", nargs="?", default=".")
+    # Trees.
+    p = command(top, "tree", "create, list and choose kestrel trees")
+    trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
+    p = command(trees, "init", "create a tree and add it to the list of trees")
+    p.add_argument("path")
+    p = command(trees, "add", "add an existing tree to the list of trees")
+    p.add_argument("path")
+    p = command(trees, "remove", "take a tree off the list; its files stay")
+    p.add_argument("path")
+    p = command(trees, "list", "the listed trees, with the default and missing ones marked")
+    p.add_argument("--json", action="store_true")
+    command(trees, "which", "the tree kestrel uses here, and why; exit 1 when there is none")
+    p = command(trees, "default", "show or set the tree used when no other rule matches")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("path", nargs="?")
+    group.add_argument("--unset", action="store_true", help="clear the default")
+
+    # Tree-wide commands.
     p = command(top, "check", "validate the issue notes; exit 1 on errors")
     p.add_argument("--json", action="store_true")
     p = command(top, "generate", "rewrite the roadmaps and HISTORY.md files")
@@ -238,14 +267,51 @@ def _run_issue(args, tree, cwd, today):
     return 0
 
 
-def _run(args, env, cwd, today):
+def _run_tree(args, env, cwd):
     config_home = default_config_home(env)
-    if args.command == "init":
-        root = init_tree(Path(cwd) / args.path, config_home=config_home)
-        print(f"Created {root}")
-        return 0
+    path = Path(cwd) / Path(args.path).expanduser() if getattr(args, "path", None) else None
+    if args.action == "init":
+        print(f"Created {init_tree(path, config_home=config_home)}")
+    elif args.action == "add":
+        print(f"Added {add_tree(path, config_home=config_home)}")
+    elif args.action == "remove":
+        print(f"Removed {remove_tree(path, config_home=config_home)} from the list; its files stay")
+    elif args.action == "list":
+        config = read_user_config(config_home)
+        rows = [
+            {"path": str(root), "default": root == config.default, "missing": not (root / CONFIG_FILE).is_file()}
+            for root in config.trees
+        ]
+        if args.json:
+            print(json.dumps({"version": JSON_VERSION, "trees": rows}, indent=2))
+        for row in [] if args.json else rows:
+            marks = [name for name in ("default", "missing") if row[name]]
+            print(row["path"] + (f" ({', '.join(marks)})" if marks else ""))
+    elif args.action == "which":
+        try:
+            found = locate(cli_root=getattr(args, "root", None), env=env, cwd=cwd, config_home=config_home)
+        except KestrelError as err:
+            print(f"kestrel: {err}", file=sys.stderr)
+            return 1
+        print(f"{found.root} ({found.reason})")
+    elif args.unset:
+        set_default(None, config_home=config_home)
+    elif path:
+        print(f"Default tree: {set_default(path, config_home=config_home)}")
+    else:
+        default = read_user_config(config_home).default
+        if default is None:
+            print("kestrel: no default tree; set one with `kestrel tree default <path>`", file=sys.stderr)
+            return 1
+        print(default)
+    return 0
 
-    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=config_home))
+
+def _run(args, env, cwd, today):
+    if args.command == "tree":
+        return _run_tree(args, env, cwd)
+
+    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=default_config_home(env)))
 
     if args.command == "project":
         return _run_project(args, tree, cwd)

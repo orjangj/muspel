@@ -27,12 +27,22 @@ For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
 Create a tree, the folder that holds your projects and their issues:
 
 ```sh
-kestrel init ~/plans
+kestrel tree init ~/plans
 ```
 
-This writes `~/plans/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project. It also writes
-the tree's path as `root` in `~/.config/kestrel/config.toml`, so `kestrel` finds the tree from any folder. A later
-`kestrel init` elsewhere leaves that setting alone.
+This writes `~/plans/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
+`~/plans` to the list of trees in `~/.config/kestrel/config.toml`.
+
+From a folder inside the tree, kestrel finds it on its own. Everywhere else it needs to know which tree you mean.
+Link your checkouts to projects (below), and kestrel picks the tree that links the checkout you are in. For any
+other folder, make it the default:
+
+```sh
+kestrel tree default ~/plans
+```
+
+With no tree found, every command stops with an error that lists what it tried. `kestrel tree which` shows which
+tree kestrel uses in the current folder, and why.
 
 Add a project for each product, service or area you plan work for:
 
@@ -212,12 +222,16 @@ counts each project's open issues.
 
 ## Commands
 
-Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `kestrel project …`
-and `kestrel issue …`.
+Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `kestrel tree …`,
+`kestrel project …` and `kestrel issue …`.
 
 | Command | Does |
 |---|---|
-| `kestrel init [path]` | Creates a tree |
+| `kestrel tree init <path>` | Creates a tree and adds it to the list of trees |
+| `kestrel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay |
+| `kestrel tree list [--json]` | Lists the trees, marking the default and any that are missing |
+| `kestrel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
+| `kestrel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
 | `kestrel check [--json]` | Validates the notes; exits with 1 on errors |
 | `kestrel generate [--check]` | Writes the roadmaps and `HISTORY.md` files |
 | `kestrel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
@@ -303,12 +317,28 @@ ends, and that is the problem kestrel was made for.
 With `on_expiry = "drop"`, an expired note stays until you run `kestrel prune`, and `history` can still report on
 it. `kestrel check` lists expired notes as warnings.
 
+Each tree has its own `kestrel.toml`, committed with the tree. The list of trees is per machine, in
+`~/.config/kestrel/config.toml` (or under `$XDG_CONFIG_HOME`). The `kestrel tree` commands write it; you can also
+edit it by hand:
+
+```toml
+trees = [
+    "~/plans",
+    "~/work/plans",
+]
+default = "~/plans"
+```
+
 kestrel finds the tree in this order, and uses the first match:
 
 1. `--root <path>`
 2. the `KESTREL_ROOT` environment variable
 3. a `kestrel.toml` in the working directory or a folder above it
-4. `root` in `~/.config/kestrel/config.toml` (or under `$XDG_CONFIG_HOME`)
+4. the listed tree with a project that links the current checkout's GitHub repo
+5. `default`
+
+A repo linked in two listed trees is an error, because kestrel cannot tell which one you mean. A listed tree whose
+folder is gone is skipped.
 
 ## Claude Code plugin
 

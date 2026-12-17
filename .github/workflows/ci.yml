@@ -56,7 +56,7 @@ jobs:
       - name: CLI smoke test
         run: |
           kestrel --version
-          kestrel init "$RUNNER_TEMP/tree"
+          kestrel tree init "$RUNNER_TEMP/tree"
           kestrel --root "$RUNNER_TEMP/tree" project add demo "Demo project"
           kestrel issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
           kestrel --root "$RUNNER_TEMP/tree" generate

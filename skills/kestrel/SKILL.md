@@ -23,8 +23,10 @@ projects/<project>/issues/*.md  the issue notes
 projects/shared/                issues with no project, or with several
 ```
 
-kestrel finds the tree from `--root`, then `KESTREL_ROOT`, then a `kestrel.toml` above the working directory, then
-`root` in `~/.config/kestrel/config.toml`. Inside a checkout linked to a project (`kestrel project which`), commands that
+kestrel finds the tree from `--root`, then `KESTREL_ROOT`, then a `kestrel.toml` above the working directory, then the
+listed tree that links the current checkout, then the default tree. `kestrel tree which` shows the choice. When no tree
+is found, say so and suggest `kestrel project link <project>` or `kestrel tree default <tree>`; never create a tree
+unless asked. Inside a checkout linked to a project (`kestrel project which`), commands that
 take a project default to it.
 
 ## Issue notes
