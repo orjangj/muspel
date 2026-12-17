@@ -108,7 +108,7 @@ def build_parser():
     p.add_argument("project")
     p.add_argument("description")
     p.add_argument("--repo", action="append", default=[], metavar="PATH", help="link a checkout (repeatable)")
-    p = command(sub, "link", "link a repo checkout to a project")
+    p = command(sub, "link", "link a checkout or folder to a project (a folder with no remote: on this machine only)")
     p.add_argument("project")
     p.add_argument("path", nargs="?", default=".")
     command(sub, "which", "print the project of the current checkout; exit 1 when it is not linked")
@@ -191,25 +191,25 @@ def _print_issues(tree, text, as_json):
         )
 
 
-def _run_project(args, tree, cwd):
+def _run_project(args, tree, cwd, config_home):
     if args.action == "add":
         add_project(tree, args.project, args.description)
         for repo in args.repo:
-            link_repo(tree, args.project, Path(cwd) / repo)
+            link_repo(tree, args.project, Path(cwd) / repo, config_home=config_home)
         print(tree.project_dir(args.project))
     elif args.action == "link":
-        print(link_repo(tree, args.project, Path(cwd) / args.path))
+        print(link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home))
     elif args.action == "which":
-        project = which_project(tree, cwd)
+        project = which_project(tree, cwd, config_home=config_home)
         if project is None:
             print(
-                "muspel: this checkout is not linked to a project; run `muspel project link <project>`",
+                "muspel: this folder is not linked to a project; run `muspel project link <project>`",
                 file=sys.stderr,
             )
             return 1
         print(project)
     elif args.action == "list":
-        text = projects_json(tree)
+        text = projects_json(tree, config_home=config_home)
         if args.json:
             print(text)
         else:
@@ -219,11 +219,11 @@ def _run_project(args, tree, cwd):
     return 0
 
 
-def _run_issue(args, tree, cwd, today):
+def _run_issue(args, tree, cwd, today, config_home):
     if args.action == "new":
-        project = args.project or which_project(tree, cwd)
+        project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
-            raise MuspelError("no project given (-p), and this is not a linked checkout")
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
         print(new_issue(tree, project, args.type, args.title, today=today, template=args.template, cwd=cwd))
     elif args.action == "show":
         for arg in args.issues:
@@ -311,12 +311,13 @@ def _run(args, env, cwd, today):
     if args.command == "tree":
         return _run_tree(args, env, cwd)
 
-    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=default_config_home(env)))
+    config_home = default_config_home(env)
+    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=config_home))
 
     if args.command == "project":
-        return _run_project(args, tree, cwd)
+        return _run_project(args, tree, cwd, config_home)
     if args.command == "issue":
-        return _run_issue(args, tree, cwd, today)
+        return _run_issue(args, tree, cwd, today, config_home)
     if args.command == "check":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")
@@ -395,7 +396,7 @@ def _session_start(payload, env):
     except MuspelError:
         return 0
     lines = [f"muspel: the issue tree is {tree.root}. Use the muspel skill to plan, record or report work."]
-    project = which_project(tree, cwd)
+    project = which_project(tree, cwd, config_home=default_config_home(env))
     if project:
         lines.append(f"This repo is project `{project}`.")
         try:

@@ -56,6 +56,7 @@ def tilde(path, home=None):
 class UserConfig:
     trees: list = field(default_factory=list)
     default: Path = None
+    links: dict = field(default_factory=dict)  # folder -> (tree root, project), for folders with no remote
 
 
 def read_user_config(config_home):
@@ -73,7 +74,12 @@ def read_user_config(config_home):
     if default is not None and not isinstance(default, str):
         raise MuspelError(f"{path}: default must be a path")
     expand = lambda value: Path(value).expanduser().resolve()  # noqa: E731
-    return UserConfig(trees=[expand(t) for t in trees], default=expand(default) if default else None)
+    links = {}
+    for folder, link in (data.get("links") or {}).items():
+        if not (isinstance(link, dict) and isinstance(link.get("tree"), str) and isinstance(link.get("project"), str)):
+            raise MuspelError(f'{path}: links."{folder}" must be {{ tree = "<path>", project = "<name>" }}')
+        links[expand(folder)] = (expand(link["tree"]), link["project"])
+    return UserConfig(trees=[expand(t) for t in trees], default=expand(default) if default else None, links=links)
 
 
 def write_user_config(config_home, config):
@@ -82,6 +88,11 @@ def write_user_config(config_home, config):
     lines.append("]")
     if config.default:
         lines.append(f"default = {json.dumps(tilde(config.default))}")
+    if config.links:
+        lines += ["", "# folders with no remote, linked to a project with `muspel project link`", "[links]"]
+        for folder, (root, project) in sorted(config.links.items()):
+            tree, name = json.dumps(tilde(root)), json.dumps(project)
+            lines.append(f"{json.dumps(tilde(folder))} = {{ tree = {tree}, project = {name} }}")
     path = user_config_path(config_home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
@@ -132,6 +143,36 @@ def set_default(root, config_home=None):
     return root
 
 
+def set_path_link(folder, root, project, config_home=None):
+    """Link a folder with no remote to a project, on this machine only."""
+    folder, root, config_home = _resolve(folder), _resolve(root), _home(config_home)
+    config = read_user_config(config_home)
+    current = config.links.get(folder)
+    if current and current != (root, project):
+        raise MuspelError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
+    if current is None:
+        config.links[folder] = (root, project)
+        write_user_config(config_home, config)
+    return folder
+
+
+def remove_path_link(folder, config_home=None):
+    folder, config_home = _resolve(folder), _home(config_home)
+    config = read_user_config(config_home)
+    if config.links.pop(folder, None) is not None:
+        write_user_config(config_home, config)
+
+
+def find_path_link(here, links):
+    """(folder, tree root, project) of the closest linked folder at or above here whose tree exists, or None."""
+    here = Path(here).resolve()
+    for folder in [here, *here.parents]:
+        link = links.get(folder)
+        if link and _is_tree(link[0]):
+            return folder, *link
+    return None
+
+
 def _is_tree(path):
     return (Path(path) / CONFIG_FILE).is_file()
 
@@ -160,7 +201,8 @@ def _linked_trees(trees, repo):
 
 def locate(cli_root=None, env=None, cwd=None, config_home=None):
     """The tree to use and the rule that chose it. First match wins:
-    --root, MUSPEL_ROOT, a muspel.toml above cwd, a listed tree that links cwd's repo, the default."""
+    --root, MUSPEL_ROOT, a muspel.toml above cwd, a listed tree that links cwd's repo, a folder linked on this
+    machine, the default."""
     env = os.environ if env is None else env
     config_home = default_config_home(env) if config_home is None else config_home
     for source, value in (("--root", cli_root), ("MUSPEL_ROOT", env.get("MUSPEL_ROOT"))):
@@ -183,6 +225,10 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
         if linked:
             root, project = linked[0]
             return Located(root, f"linked: {repo} in project {project}")
+    path_link = find_path_link(here, config.links)
+    if path_link:
+        folder, root, project = path_link
+        return Located(root, f"linked: {folder} to project {project}, on this machine")
     if config.default and _is_tree(config.default):
         return Located(config.default, "default")
     if not config.trees:
@@ -190,7 +236,7 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
     elif repo:
         linked_line = f"{repo} is not linked in any listed tree"
     else:
-        linked_line = f"{here} is not a checkout with a GitHub origin"
+        linked_line = f"{here} is not a checkout with a remote"
     default_line = f"{config.default} has no {CONFIG_FILE}" if config.default else "not set"
     raise MuspelError(
         "no muspel tree found:\n"
@@ -198,8 +244,9 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
         "  MUSPEL_ROOT: not set\n"
         f"  working directory: no {CONFIG_FILE} in {here} or above\n"
         f"  linked repo: {linked_line}\n"
+        f"  linked folder: none at or above {here}\n"
         f"  default: {default_line}\n"
-        "Run `muspel project link <project>` in this checkout, `muspel tree default <tree>`, "
+        "Run `muspel project link <project>` here, `muspel tree default <tree>`, "
         "`muspel tree init <path>`, or pass --root."
     )
 

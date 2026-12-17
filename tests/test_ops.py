@@ -4,16 +4,17 @@ import subprocess
 import unittest
 
 from muspel.model import parse_note
-from muspel.ops import link_repo, list_json, new_issue, parse_github_remote, prune, which_project
+from muspel.ops import link_repo, list_json, new_issue, prune, which_project
 from muspel.render import generate
-from muspel.tree import MuspelError
+from muspel.repo import is_github, remote_id
+from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 
 
-class ParseGithubRemoteTest(unittest.TestCase):
-    def test_parse_github_remote_known_forms_return_owner_name(self):
+class RemoteIdTest(unittest.TestCase):
+    def test_remote_id_github_forms_return_owner_name(self):
         for url in [
             "git@github.com:acme/api.git",
             "https://github.com/acme/api",
@@ -21,19 +22,36 @@ class ParseGithubRemoteTest(unittest.TestCase):
             "ssh://git@github.com/acme/api.git",
         ]:
             with self.subTest(url=url):
-                self.assertEqual(parse_github_remote(url), "acme/api")
+                self.assertEqual(remote_id(url), "acme/api")
 
-    def test_parse_github_remote_other_host_raises(self):
-        with self.assertRaises(MuspelError):
-            parse_github_remote("git@gitlab.com:acme/api.git")
+    def test_remote_id_other_hosts_return_host_and_path(self):
+        for url, expected in [
+            ("git@gitlab.com:acme/api.git", "gitlab.com/acme/api"),
+            ("https://user@Git.Example.com:8443/team/sub/fw.git", "git.example.com/team/sub/fw"),
+            ("ssh://git@host.example:2222/team/fw/", "host.example/team/fw"),
+            ("git@bitbucket.org:acme/api.git", "bitbucket.org/acme/api"),
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(remote_id(url), expected)
+
+    def test_remote_id_local_remote_returns_none(self):
+        for url in ["/srv/git/fw.git", "file:///srv/git/fw.git", "../fw.git"]:
+            with self.subTest(url=url):
+                self.assertIsNone(remote_id(url))
+
+    def test_is_github_owner_name_only(self):
+        self.assertEqual(
+            [is_github(r) for r in ["acme/api", "gitlab.com/acme/api", "git.example.com/fw"]], [True, False, False]
+        )
 
 
 class RepoTestCase(TreeTestCase):
-    def make_checkout(self, name, remote):
+    def make_checkout(self, name, remote, remote_name="origin"):
         path = self.tmp / name
         path.mkdir()
         subprocess.run(["git", "init", "-q", str(path)], check=True)
-        subprocess.run(["git", "-C", str(path), "remote", "add", "origin", remote], check=True)
+        if remote:
+            subprocess.run(["git", "-C", str(path), "remote", "add", remote_name, remote], check=True)
         return path
 
 
@@ -81,6 +99,91 @@ class LinkAndWhichTest(RepoTestCase):
 
     def test_which_project_outside_git_returns_none(self):
         self.assertIsNone(which_project(self.tree, self.tmp))
+
+
+class LinkOtherHostsAndPathsTest(RepoTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.add("web")
+
+    def link(self, project, target):
+        return link_repo(self.tree, project, target, config_home=self.config_home)
+
+    def test_link_repo_other_host_stores_host_and_path(self):
+        checkout = self.make_checkout("gl", "git@gitlab.com:acme/api.git")
+
+        self.link("api", checkout)
+
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["gitlab.com/acme/api"])
+
+    def test_link_repo_sole_remote_not_named_origin_is_used(self):
+        checkout = self.make_checkout("up", "git@github.com:acme/api.git", remote_name="upstream")
+
+        self.link("api", checkout)
+
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+
+    def test_link_repo_several_remotes_without_origin_raises(self):
+        checkout = self.make_checkout("two", "git@github.com:acme/api.git", remote_name="a")
+        subprocess.run(["git", "-C", str(checkout), "remote", "add", "b", "git@github.com:x/api.git"], check=True)
+
+        with self.assertRaises(MuspelError) as ctx:
+            self.link("api", checkout)
+
+        self.assertIn("origin", str(ctx.exception))
+
+    def test_link_repo_checkout_without_remote_links_its_top_by_path(self):
+        checkout = self.make_checkout("local", None)
+        sub = checkout / "src"
+        sub.mkdir()
+
+        self.link("api", sub)
+
+        self.assertEqual(self.tree.project_meta("api")["repos"], [])
+        self.assertEqual(which_project(self.tree, sub, config_home=self.config_home), "api")
+        self.assertIn(checkout.resolve(), read_user_config(self.config_home).links)
+
+    def test_link_repo_plain_folder_links_by_path(self):
+        folder = self.tmp / "plain"
+        (folder / "deep").mkdir(parents=True)
+
+        self.link("api", folder)
+
+        self.assertEqual(which_project(self.tree, folder / "deep", config_home=self.config_home), "api")
+
+    def test_link_repo_path_linked_to_other_project_raises(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+        self.link("web", folder)
+
+        with self.assertRaises(MuspelError):
+            self.link("api", folder)
+
+    def test_link_repo_missing_folder_raises(self):
+        with self.assertRaises(MuspelError):
+            self.link("api", self.tmp / "nope")
+
+    def test_link_repo_remote_added_later_moves_link_into_tree(self):
+        checkout = self.make_checkout("local", None)
+        self.link("api", checkout)
+        subprocess.run(
+            ["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/api.git"], check=True
+        )
+
+        self.link("api", checkout)
+
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["acme/api"])
+        self.assertEqual(read_user_config(self.config_home).links, {})
+
+    def test_which_project_path_link_to_other_tree_returns_none(self):
+        folder = self.tmp / "plain"
+        folder.mkdir()
+        other = init_tree(self.tmp / "other", config_home=self.config_home)
+        add_project(Tree(other), "api", "x")
+        link_repo(Tree(other), "api", folder, config_home=self.config_home)
+
+        self.assertIsNone(which_project(self.tree, folder, config_home=self.config_home))
 
 
 class NewIssueTest(RepoTestCase):
