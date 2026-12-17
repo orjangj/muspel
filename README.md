@@ -58,9 +58,10 @@ What a link stores depends on the folder:
 | git checkout with a remote | `github.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
-muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path. An
-SSH alias such as `git@github-work:acme/shop.git` is stored under its real host, `github.com/acme/shop`, read from
-your SSH config. A remote name, unlike a path, is
+muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
+SSH and HTTPS clones of a repo match. The host is taken as written: a remote through an SSH alias, such as
+`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `muspel check` warns about it. Point
+`origin` at the real host, or link the checkout by path. A remote name, unlike a path, is
 the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
 `muspel project link` again: the link moves into the tree.

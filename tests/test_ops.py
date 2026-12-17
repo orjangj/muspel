@@ -34,29 +34,8 @@ class RemoteIdTest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(remote_id(url), expected)
 
-    def test_remote_id_ssh_alias_is_resolved_to_its_host(self):
-        aliases = {"github-work": "github.com"}
-
-        found = [
-            remote_id(url, resolve_host=lambda host: aliases.get(host, host))
-            for url in [
-                "git@github-work:acme/api.git",
-                "ssh://git@github-work/acme/api",
-                "https://github-work/acme/api",
-            ]
-        ]
-
-        self.assertEqual(found, ["github.com/acme/api", "github.com/acme/api", "github-work/acme/api"])
-
-    def test_remote_id_host_mapped_to_its_own_subdomain_is_kept(self):
-        aliases = {"github.com": "ssh.github.com", "github.com-work": "github.com"}
-
-        found = [
-            remote_id(url, resolve_host=lambda host: aliases.get(host, host))
-            for url in ["git@github.com:acme/api.git", "git@github.com-work:acme/api.git"]
-        ]
-
-        self.assertEqual(found, ["github.com/acme/api", "github.com/acme/api"])
+    def test_remote_id_ssh_alias_is_stored_as_written(self):
+        self.assertEqual(remote_id("git@github-work:acme/api.git"), "github-work/acme/api")
 
     def test_remote_id_local_remote_returns_none(self):
         for url in ["/srv/git/fw.git", "file:///srv/git/fw.git", "../fw.git"]:

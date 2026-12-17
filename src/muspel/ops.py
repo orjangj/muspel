@@ -8,7 +8,7 @@ from pathlib import Path
 
 from muspel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
 from muspel.render import JSON_VERSION, resolve_ref
-from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id, ssh_hostname
+from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import MuspelError, find_path_link, read_user_config, remove_path_link, set_path_link
 
 BUILTIN_TEMPLATES = {
@@ -39,7 +39,7 @@ def link_repo(tree, project, target, config_home=None):
             raise MuspelError(f"{target} has no remote; a link by path needs the user config")
         folder = set_path_link(top or target, tree.root, project, config_home=config_home)
         return f"{folder} (path link, this machine only)"
-    repo = remote_id(url, resolve_host=ssh_hostname)
+    repo = remote_id(url)
     if repo is None:
         raise MuspelError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():

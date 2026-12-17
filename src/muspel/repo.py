@@ -17,34 +17,14 @@ def _git(path, *args):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def ssh_hostname(host):
-    """The real host behind an SSH alias, as `ssh -G` reads it from the SSH config; host itself on any failure."""
-    try:
-        result = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return host
-    for line in result.stdout.splitlines() if result.returncode == 0 else []:
-        key, _, value = line.partition(" ")
-        if key == "hostname" and value:
-            return value
-    return host
-
-
-def remote_id(url, resolve_host=None):
+def remote_id(url):
     """The name muspel stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
-    resolve_host maps an SSH host (an alias from the SSH config) to the real one."""
+    The host is taken as written: an SSH alias stays the alias."""
     url = url.strip()
-    scp = SCP_REMOTE.match(url)
-    match = scp or URL_REMOTE.match(url)
+    match = SCP_REMOTE.match(url) or URL_REMOTE.match(url)
     if not match:
         return None
-    host, path = match.group(1), match.group(2).strip("/")
-    if resolve_host and (scp or url.startswith("ssh://")):
-        real = resolve_host(host).lower()
-        # `Host github.com` with `HostName ssh.github.com` is a port setting, not an alias: keep github.com.
-        if not real.endswith("." + host.lower()):
-            host = real
-    host = host.lower()
+    host, path = match.group(1).lower(), match.group(2).strip("/")
     path = path.removesuffix(".git").strip("/")
     if not path:
         return None
@@ -81,4 +61,4 @@ def checkout_repo(path):
         url = checkout_remote(top)
     except MuspelError:
         return top, None
-    return top, remote_id(url, resolve_host=ssh_hostname) if url else None
+    return top, remote_id(url) if url else None
