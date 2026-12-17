@@ -226,8 +226,11 @@ def history_markdown(result, base, title="History"):
     for group in result.groups:
         lines += ["", f"## {group.project}"]
         for sub in group.epics:
-            heading = sub.title if sub.epic is None else f"{sub.title} ({sub.done} of {sub.total} done)"
-            lines += ["", f"### {heading}", ""]
+            if sub.epic is None and len(group.epics) == 1:
+                lines.append("")
+            else:
+                heading = sub.title if sub.epic is None else f"{sub.title} ({sub.done} of {sub.total} done)"
+                lines += ["", f"### {heading}", ""]
             for entry in sub.entries:
                 issue = entry.issue
                 line = f"- {issue.since} [{issue.title}]({link(issue.path, base)})"

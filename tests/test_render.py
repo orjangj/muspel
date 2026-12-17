@@ -262,6 +262,13 @@ class HistoryTest(TreeTestCase):
         self.assertIn("### Security (1 of 2 done)", text)
         self.assertLess(text.index("### Security"), text.index("### No epic"))
 
+    def test_history_project_without_epics_has_no_epic_heading(self):
+        self.done("api", "a", "2026-12-01")
+
+        text = history_markdown(history(self.tree), self.root)
+
+        self.assertNotIn("###", text)
+
     def test_history_markdown_shows_summary_outcome_and_link(self):
         self.done(
             "api",
