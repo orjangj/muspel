@@ -96,13 +96,14 @@ def _resolve(path):
 
 
 def add_tree(root, config_home=None):
-    """Add an existing tree to the user config's list."""
+    """Add an existing tree to the user config's list. With no default set, it becomes the default."""
     root, config_home = _resolve(root), _home(config_home)
     if not _is_tree(root):
         raise KestrelError(f"{root} has no {CONFIG_FILE}; create a tree with `kestrel tree init {root}`")
     config = read_user_config(config_home)
     if root not in config.trees:
         config.trees.append(root)
+        config.default = config.default or root
         write_user_config(config_home, config)
     return root
 

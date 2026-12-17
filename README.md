@@ -31,15 +31,11 @@ kestrel tree init ~/plans
 ```
 
 This writes `~/plans/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/plans` to the list of trees in `~/.config/kestrel/config.toml`.
+`~/plans` to the list of trees in `~/.config/kestrel/config.toml`. The first tree you add becomes the default, so
+`kestrel` finds it from any folder.
 
-From a folder inside the tree, kestrel finds it on its own. Everywhere else it needs to know which tree you mean.
-Link your checkouts to projects (below), and kestrel picks the tree that links the checkout you are in. For any
-other folder, make it the default:
-
-```sh
-kestrel tree default ~/plans
-```
+With more than one tree, link your checkouts to projects (below): in a linked checkout, kestrel uses the tree that
+links it, whatever the default. `kestrel tree default <path>` changes the default.
 
 With no tree found, every command stops with an error that lists what it tried. `kestrel tree which` shows which
 tree kestrel uses in the current folder, and why.
@@ -227,8 +223,8 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 
 | Command | Does |
 |---|---|
-| `kestrel tree init <path>` | Creates a tree and adds it to the list of trees |
-| `kestrel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay |
+| `kestrel tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
+| `kestrel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
 | `kestrel tree list [--json]` | Lists the trees, marking the default and any that are missing |
 | `kestrel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
 | `kestrel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
