@@ -1,0 +1,26 @@
+{
+  "description": "Check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kestrel hook post-edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "kestrel hook stop"
+          }
+        ]
+      }
+    ]
+  }
+}
