@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from kestrel.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
-from kestrel.repo import is_github
+from kestrel.repo import is_repo_id
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -91,9 +91,10 @@ def _validate(issue, tree, today, projects, repos_of):
         else:
             owners = set()
             for name in listed if issue.project == SHARED else [issue.project]:
-                owners |= {repo for repo in repos_of.get(name, []) if is_github(repo)}
-            if owners and match.group(1) not in owners:
-                warnings.append(f"github link to {match.group(1)}, not a repo of this project ({sorted(owners)})")
+                owners |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
+            repo = f"github.com/{match.group(1)}"
+            if owners and repo not in owners:
+                warnings.append(f"github link to {repo}, not a repo of this project ({sorted(owners)})")
 
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
@@ -112,6 +113,13 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "error", e) for e in errors]
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
+    for name in projects:
+        roadmap = tree.project_dir(name) / "ROADMAP.md"
+        findings += [
+            Finding(roadmap, "warning", f"repo '{repo}' has no host; links are host/path, e.g. github.com/{repo}")
+            for repo in repos_of[name]
+            if not is_repo_id(repo)
+        ]
     return findings
 
 

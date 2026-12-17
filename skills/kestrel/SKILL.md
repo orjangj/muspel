@@ -90,8 +90,9 @@ load and compare it with the time available. Move issues between sections with `
 reverses either. `<issue>` is a reference or a note path, everywhere.
 
 **File on GitHub.** Only with the user's explicit yes for that issue. Reshape the note to the repo's issue
-template, show the user the title and body, then create it with `gh issue create -R <owner/name>`. Then
-`kestrel issue edit <issue> --github <url>`. A bug is filed only when it is ready to file (see triage).
+template, show the user the title and body, then create it with `gh issue create -R <repo>`, where `<repo>` is
+the project's `repos` entry (`github.com/acme/api`). Then `kestrel issue edit <issue> --github <url>`. A bug is
+filed only when it is ready to file (see triage).
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
 `kestrel history [-p <project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by

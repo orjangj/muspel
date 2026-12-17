@@ -8,7 +8,7 @@ from pathlib import Path
 
 from kestrel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
 from kestrel.render import JSON_VERSION, resolve_ref
-from kestrel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from kestrel.repo import checkout_remote, checkout_repo, checkout_top, remote_id, ssh_hostname
 from kestrel.tree import KestrelError, find_path_link, read_user_config, remove_path_link, set_path_link
 
 BUILTIN_TEMPLATES = {
@@ -39,7 +39,7 @@ def link_repo(tree, project, target, config_home=None):
             raise KestrelError(f"{target} has no remote; a link by path needs the user config")
         folder = set_path_link(top or target, tree.root, project, config_home=config_home)
         return f"{folder} (path link, this machine only)"
-    repo = remote_id(url)
+    repo = remote_id(url, resolve_host=ssh_hostname)
     if repo is None:
         raise KestrelError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():

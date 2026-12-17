@@ -55,11 +55,12 @@ What a link stores depends on the folder:
 
 | Folder | Stored | Where |
 |---|---|---|
-| git checkout with a remote on GitHub | `acme/shop` | the project's `ROADMAP.md`, in the tree |
-| git checkout with a remote elsewhere | `gitlab.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
+| git checkout with a remote | `github.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
-kestrel reads the `origin` remote, or the only remote when there is no `origin`. A remote name, unlike a path, is
+kestrel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path. An
+SSH alias such as `git@github-work:acme/shop.git` is stored under its real host, `github.com/acme/shop`, read from
+your SSH config. A remote name, unlike a path, is
 the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
 `kestrel project link` again: the link moves into the tree.
