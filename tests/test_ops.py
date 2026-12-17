@@ -2,11 +2,12 @@ import datetime
 import json
 import subprocess
 import unittest
+from unittest import mock
 
 from muspel.model import parse_note
 from muspel.ops import link_repo, list_json, new_issue, prune, which_project
 from muspel.render import generate
-from muspel.repo import remote_id
+from muspel.repo import checkout_repo, remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.helpers import TreeTestCase
 
@@ -41,6 +42,12 @@ class RemoteIdTest(unittest.TestCase):
         for url in ["/srv/git/fw.git", "file:///srv/git/fw.git", "../fw.git"]:
             with self.subTest(url=url):
                 self.assertIsNone(remote_id(url))
+
+
+class NoGitTest(unittest.TestCase):
+    def test_checkout_repo_without_git_installed_returns_none(self):
+        with mock.patch("muspel.repo.subprocess.run", side_effect=FileNotFoundError("git")):
+            self.assertEqual(checkout_repo("."), (None, None))
 
 
 class RepoTestCase(TreeTestCase):
