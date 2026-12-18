@@ -89,6 +89,16 @@ A repo without `tracker`, or with `tracker: none`, files nothing. Several repos 
 The default is `none` because filing publishes the issue: a forgotten line should file nothing rather than file to
 the wrong place.
 
+Some work for a project lands in a repo the project does not own, such as a shared library. List those repos under
+`uses`:
+
+```yaml
+uses: [github.com/acme/common-lib]
+```
+
+An issue's `upstream` link may then point at an issue or pull request in `common-lib` without a warning from
+`muspel check`. A used repo is not linked to a checkout and is never a filing target.
+
 The tree then looks like this:
 
 ```

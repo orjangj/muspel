@@ -692,3 +692,30 @@ class ControlCharacterTest(TreeTestCase):
         title = "Måle CO₂ \u2013 ved 85 %RH"
         path = new_issue(self.tree, "api", "task", title, self.TODAY)
         self.assertEqual(parse_note(path.read_text())[1], title)
+
+
+class ProjectUsesTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        uses = "repos: [github.com/acme/api]\nuses: [github.com/acme/lib]"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", uses))
+
+    def test_project_meta_reads_uses_as_repo_ids(self):
+        self.assertEqual(self.tree.project_meta("api")["uses"], ["github.com/acme/lib"])
+
+    def test_edit_project_keeps_uses(self):
+        from muspel.ops import edit_project
+
+        edit_project(self.tree, "api", "New description")
+
+        self.assertEqual(self.tree.project_meta("api")["uses"], ["github.com/acme/lib"])
+
+    def test_used_repo_is_not_a_filing_target(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        tracked = "repos:\n  - url: github.com/acme/api\n    tracker: self\n"
+        roadmap.write_text(roadmap.read_text().replace("repos: [github.com/acme/api]\n", tracked))
+        self.write_issue("api", "b", type="bug", evidence=["reproduced"])
+
+        self.assertEqual(json.loads(list_json(self.tree))["issues"][0]["file_to"], ["github.com/acme/api"])

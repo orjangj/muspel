@@ -177,6 +177,32 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
+    def use_repos(self, repos="[github.com/acme/api]", uses="[github.com/acme/lib]"):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", f"repos: {repos}\nuses: {uses}"))
+
+    def test_check_upstream_link_to_used_repo_passes(self):
+        self.use_repos()
+        self.write_issue("api", "x", upstream="https://github.com/acme/lib/pull/7")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_upstream_link_to_repo_neither_owned_nor_used_is_warning(self):
+        self.use_repos()
+        self.write_issue("api", "x", upstream="https://github.com/acme/web/issues/3")
+
+        self.assertWarning("upstream link to github.com/acme/web, not a repo this project has or uses")
+
+    def test_check_uses_not_a_list_is_error_on_roadmap(self):
+        self.use_repos(uses="github.com/acme/lib")
+
+        self.assertError("uses 'github.com/acme/lib' must be a list")
+
+    def test_check_uses_entry_without_host_is_error_on_roadmap(self):
+        self.use_repos(uses="[acme/lib]")
+
+        self.assertError("uses entry 'acme/lib' must be host/path")
+
     def test_check_repo_without_host_is_warning_on_roadmap(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
         roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
