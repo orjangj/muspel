@@ -89,6 +89,20 @@ not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `milep
 run `milepost issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
 evidence that is actually known: `milepost issue edit <issue> --evidence static`. Score it (below).
 
+**Split work before writing it down.** Small, isolated issues get done; an umbrella issue hides its progress and
+averages unlike work into one score. Before writing a note, ask whether the work is several changes that can each
+be done, verified and closed alone, each with its own pull request and its own "Done when". If so:
+
+- Write one note per such change. Several symptoms of one root cause stay one bug: never cut a Mechanism chain
+  apart.
+- A step whose whole value is another note's value is a chore under that note, not an issue.
+- Keep one note when the pieces only make sense together: one pull request, or one design decision.
+- Score each piece on its own impact, not the goal's: a cheap step of a low-impact goal must not outrank real
+  work.
+- Put the pieces under one epic so they are found and reported together, and set `blocked_by` where one piece
+  must wait for another.
+- Show the proposed split to the user before writing more than one note.
+
 **Score.** You score, not the user. Read [scoring.md](scoring.md), pick each score from its anchors, and set
 them together: `milepost issue edit <issue> --complexity 2 --risk 4 --impact 3 --score confident`. When you
 cannot place a score confidently, use `--score uncertain`, write in the note what you are unsure about, and ask
