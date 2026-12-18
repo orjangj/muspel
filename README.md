@@ -526,7 +526,7 @@ uvx ruff check . && uvx ruff format --check .   # lint and format, 120 columns
 claude plugin validate --strict .               # plugin manifest, skill and hooks
 ```
 
-CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux and macOS.
+CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux and on Python 3.14 on macOS.
 
 ## License
 
