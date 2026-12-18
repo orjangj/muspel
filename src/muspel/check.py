@@ -14,6 +14,7 @@ from muspel.model import (
     SHARED,
     STATUSES,
     TYPES,
+    is_one_line,
     parse_date,
     parse_note,
 )
@@ -38,6 +39,7 @@ def _validate(issue, tree, today, projects, repos_of):
     errors, warnings = [], []
     if "__error__" in m:
         errors.append(m["__error__"])
+    errors += _title_errors(issue)
     known = {*KEYS, *LEGACY_KEYS, *OLD_SCORE_KEYS, "__error__"}
     errors += [f"unknown key '{k}'" for k in m if k not in known]
     for old, new in LEGACY_KEYS.items():
@@ -160,12 +162,16 @@ def _dated_errors(note, keys):
     return errors
 
 
+def _title_errors(note):
+    return [] if is_one_line(note.title) else [f"title must be one line without control characters: {note.title!r}"]
+
+
 def validate_epic(epic):
-    return _dated_errors(epic, EPIC_KEYS)
+    return _title_errors(epic) + _dated_errors(epic, EPIC_KEYS)
 
 
 def validate_chore(chore):
-    errors = _dated_errors(chore, CHORE_KEYS)
+    errors = _title_errors(chore) + _dated_errors(chore, CHORE_KEYS)
     if chore.parent:
         target = (chore.path.parent / chore.parent).resolve()
         if not target.is_file() or target.parent.name not in ("issues", "epics"):

@@ -642,3 +642,53 @@ class SearchTest(TreeTestCase):
         found = search_issues(self.tree, "login")
 
         self.assertEqual(sorted(i.path.stem for i in found), ["a", "b"])
+
+
+class ControlCharacterTest(TreeTestCase):
+    """Text a command writes into a note must hold no control character: a newline would start a new line."""
+
+    TODAY = datetime.date(2026, 12, 18)
+
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+
+    def notes(self):
+        return sorted(p.name for p in self.root.glob("projects/api/*/*.md"))
+
+    def test_new_issue_title_with_newline_is_refused_and_writes_no_note(self):
+        with self.assertRaisesRegex(MuspelError, "title must be one line without control characters"):
+            new_issue(self.tree, "api", "bug", "Title one\nstatus: done", self.TODAY)
+        self.assertEqual(self.notes(), [])
+
+    def test_new_issue_title_with_escape_character_is_refused(self):
+        with self.assertRaisesRegex(MuspelError, "title must be one line"):
+            new_issue(self.tree, "api", "bug", "Red \x1b[31mtitle", self.TODAY)
+
+    def test_new_chore_title_with_carriage_return_is_refused_and_writes_no_note(self):
+        from muspel.ops import new_chore
+
+        with self.assertRaisesRegex(MuspelError, "title must be one line"):
+            new_chore(self.tree, "api", "Review\rnow", self.TODAY)
+        self.assertEqual(self.notes(), [])
+
+    def test_new_epic_title_with_newline_is_refused_and_writes_no_note(self):
+        from muspel.ops import new_epic
+
+        with self.assertRaisesRegex(MuspelError, "title must be one line"):
+            new_epic(self.tree, "api", "Rework\nstatus: done", self.TODAY)
+        self.assertEqual(self.notes(), [])
+
+    def test_new_issue_blocker_url_with_newline_is_refused_and_writes_no_note(self):
+        with self.assertRaisesRegex(MuspelError, "blocked_by must be one line"):
+            new_issue(self.tree, "api", "task", "Wait", self.TODAY, blocked_by=["https://x.org/1\nstatus: done"])
+        self.assertEqual(self.notes(), [])
+
+    def test_new_issue_title_with_line_separator_is_refused(self):
+        with self.assertRaisesRegex(MuspelError, "title must be one line"):
+            new_issue(self.tree, "api", "bug", "Title one\u2028status: done", self.TODAY)
+
+    def test_new_issue_title_with_unicode_text_is_kept(self):
+        title = "Måle CO₂ \u2013 ved 85 %RH"
+        path = new_issue(self.tree, "api", "task", title, self.TODAY)
+        self.assertEqual(parse_note(path.read_text())[1], title)

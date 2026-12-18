@@ -29,6 +29,10 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
+    def test_check_title_with_control_character_is_error(self):
+        self.write_issue("api", "x", title="Red \x1b[31mtitle")
+        self.assertError("title must be one line without control characters")
+
     def test_check_unknown_key_is_error(self):
         self.write_issue("api", "x", colour="red")
 
