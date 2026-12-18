@@ -121,9 +121,16 @@ def path_links(tree, config_home):
     return result
 
 
+SLUG_MAX = 60
+
+
 def slugify(title):
+    """The title as a file name: lowercase words joined by `-`, cut at the last whole word within SLUG_MAX."""
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    return slug[:60].rstrip("-") or "issue"
+    if len(slug) > SLUG_MAX:
+        cut = slug[: SLUG_MAX + 1].rfind("-")
+        slug = slug[:cut] if cut > 0 else slug[:SLUG_MAX]
+    return slug or "issue"
 
 
 def _strip_template(text):
