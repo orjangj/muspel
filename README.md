@@ -371,6 +371,10 @@ filing on GitHub and reports. Claude scores the issues itself, and asks you only
 `uncertain`. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 
+That rule is an instruction in the skill, so it is a safety net, not a guarantee: muspel does not stop a
+`gh issue create` that Claude runs anyway. What does stop it is Claude Code's permission settings. Leave
+`gh issue create` and `gh api` out of your allowed commands, and Claude Code asks you before each one.
+
 The hooks connect every session to your tree, whichever repo you start Claude in:
 
 - When a session starts, `muspel hook session-start` tells Claude where the tree is and which project the
