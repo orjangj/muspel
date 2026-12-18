@@ -125,13 +125,14 @@ status: open
 since: 2026-12-17
 created: 2026-12-17
 evidence: [assumed]
-complexity:
-risk:
-impact:
 plan: backlog
 parent:
 upstream:
-score:
+business_value:
+time_criticality:
+risk_reduction:
+job_size:
+scored_by:
 ---
 
 # Password reset link never expires
@@ -148,11 +149,11 @@ score:
 | `since` | `YYYY-MM-DD` | The day the issue entered its status. For a closed issue, the day it closed |
 | `created` | `YYYY-MM-DD` | The day the note was written; never changes |
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
-| `complexity`, `risk`, `impact` | 1 to 5 | The scores; see [Priority](#priority) |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `check` warns until the key is renamed |
-| `score` | `confident`, `uncertain` | Whether the scores need a second look |
+| `business_value`, `time_criticality`, `risk_reduction`, `job_size` | 1, 2, 3, 5, 8, 13, 20 | The inputs of the default scoring model; see [Priority](#priority) |
+| `scored_by` | a name | Who set the inputs: `claude` or a person |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
@@ -164,7 +165,7 @@ Change the frontmatter with commands rather than by hand. Each takes a reference
 [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
-muspel issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
+muspel issue edit shop:now:2 --score business_value=3 --score time_criticality=5 --score risk_reduction=8 --score job_size=2
 muspel issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
 muspel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
 muspel issue transfer shop:now:2 app       # move the note to another project
@@ -192,24 +193,31 @@ repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or m
 
 ## Priority
 
-Each issue has three scores from 1 to 5:
+muspel ranks each roadmap section by a priority, higher first. A tree chooses how the priority is set, in
+`muspel.toml`:
 
-- **Complexity**: how much work it is, including the chance that the change breaks something.
-- **Risk**: the harm expected while the issue is *not* done.
-- **Impact**: the value the issue adds once it is done.
-
-muspel computes a priority from 0 to 10 from them, with halves rounded up:
-
-```
-priority = (impact + risk) / complexity
+```toml
+[scoring]
+model = "wsjf"   # or "manual"
 ```
 
-A quick fix for a serious bug comes first. With complexity 2, risk 5 and impact 4, the priority is 9 / 2 = 4.5,
-rounded up to 5. A month-long feature with complexity 5, risk 1 and impact 4 gets 5 / 5 = 1. Among equal
-priorities, the higher risk comes first, then the higher impact.
+With `wsjf`, the default, each issue gets four inputs from Weighted Shortest Job First, each 1, 2, 3, 5, 8, 13 or
+20, and muspel computes the priority to one decimal:
 
-The priority sorts a roadmap section; it does not move issues between sections. You decide what goes in Now and
-Next. [skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each score.
+```
+priority = (business_value + time_criticality + risk_reduction) / job_size
+```
+
+The top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. A serious
+bug with a quick fix (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature with no deadline
+(value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, the higher time criticality comes first,
+then the older note.
+
+With `manual`, you set the priority yourself, a whole number from 0 to 10: `--score priority=7`.
+
+`muspel issue edit --score` accepts only the inputs of the tree's model, and only values on its scale. The
+priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
+[skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each input.
 
 ## Daily use
 
@@ -218,7 +226,7 @@ not:
 
 ```sh
 $ muspel check
-projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain; the note says why
+projects/shop/issues/upgrade-the-database-driver.md: warning: not scored
 4 issues, 0 errors, 1 warnings
 ```
 
@@ -259,12 +267,11 @@ too:
 
 | # | Issue | Type | Evidence | P | Parent | GitHub | Blocked by |
 |---|---|---|---|---|---|---|---|
-| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 5 |  |  |  |
-| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | 2 (3/2/3) |  |  |  |
+| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 8 |  |  |  |
+| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | ? |  |  |  |
 ```
 
-An uncertain score shows its three scores next to the priority (complexity/risk/impact). An unscored issue shows
-`?` and ranks last.
+An unscored issue shows `?` and ranks last.
 
 An issue can wait for other work. `blocked_by` lists notes (issues or chores, as paths relative to the note) or
 URLs, and the issue is blocked while any of them is open:
@@ -416,7 +423,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
 | `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]…` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
+| `muspel issue list [-p P] [--plan] [--status] [--unscored] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
@@ -556,8 +563,8 @@ claude plugin install muspel@muspel
 ```
 
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
-filing on GitHub and reports. Claude scores the issues itself, and asks you only about scores it marks
-`uncertain`. It never files an issue on GitHub without your approval: it shows you the repo, title and body
+filing on GitHub and reports. Claude scores the issues itself with the tree's model, and asks you
+only about inputs it cannot place. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 
 That rule is an instruction in the skill, so it is a safety net, not a guarantee: muspel does not stop a

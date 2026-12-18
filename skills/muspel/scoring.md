@@ -1,46 +1,68 @@
 # Scoring
 
-Each issue gets three scores from 1 to 5.
+A tree scores its issues with one model, named in `muspel.toml`. WSJF is the default; `manual` lets you set the
+priority by hand.
 
-**Complexity** is how much change or time the issue takes, including the chance that the change breaks
-something.
-
-**Risk** is the harm expected while the issue is *not* done: how likely the harm is, and how bad it is. It is not
-the risk of making the change; that belongs in complexity.
-
-**Impact** is the value the issue adds when it is done, for the team, users, customers or the business.
-
-Bugs mostly score on risk, features on impact.
-
-| Score | Complexity | Risk (while not done) | Impact (when done) |
-|---|---|---|---|
-| 1 | A few hours | Cosmetic; nobody notices | Nice to have |
-| 2 | A day or two | Rare, or easy to work around | Saves a few people some time |
-| 3 | About a week | Some users notice; it reaches support | Users or stakeholders notice the difference |
-| 4 | A few weeks, or changes across several codebases | Many users affected, or data is lost | Unblocks a goal for a product or a release |
-| 5 | Over a month, or needs other teams | An outage that does not recover, an exploitable security hole, or a legal blocker | Needed to win or keep a customer, or required by law |
-
-## Priority
-
-muspel computes the priority; it is not stored:
-
-```
-priority = round_half_up((impact + risk) / complexity)
+```toml
+[scoring]
+model = "wsjf"   # or "manual"
 ```
 
-It is a whole number from 0 to 10; higher is sooner. Among equal priorities, higher risk goes first, then higher
-impact.
+The priority sorts a roadmap section, higher first. It never moves an issue between Now, Next and Backlog.
 
-| Impact | Risk | Complexity | Priority |
-|---|---|---|---|
-| 5 | 5 | 1 | 10 |
-| 3 | 1 | 1 | 4 |
-| 4 | 2 | 2 | 3 |
-| 3 | 3 | 4 | 2 |
-| 1 | 1 | 5 | 0 |
+## WSJF
 
-Dividing by complexity puts quick, valuable work first. Adding impact and risk, rather than multiplying them,
-keeps a feature with no risk attached from scoring near zero.
+Weighted Shortest Job First comes from SAFe and Reinertsen's cost of delay. An issue gets four inputs, each 1, 2,
+3, 5, 8, 13 or 20:
+
+- **business_value**: what the work is worth to users, customers or the team once it is done.
+- **time_criticality**: how much the value drops while the work waits: a deadline, a release, other work that
+  needs it.
+- **risk_reduction**: the harm it removes, or the work it opens up. The harm is what happens while the issue is
+  *not* done, not the risk of making the change; that belongs in job_size.
+- **job_size**: how much work it is, including the chance that the change breaks something.
+
+muspel computes the priority to one decimal:
+
+```
+priority = (business_value + time_criticality + risk_reduction) / job_size
+```
+
+The sum on top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. Bugs
+mostly score on risk_reduction, features on business_value.
+
+| Value | business_value | time_criticality | risk_reduction | job_size |
+|---|---|---|---|---|
+| 1 | Nice to have | No time pressure | Cosmetic; nobody notices | A few hours |
+| 2 | Saves a few people some time | Should happen eventually | Rare, or easy to work around | A day or two |
+| 3 | Users or stakeholders notice the difference | Wanted within weeks | Some users notice; it reaches support | About a week |
+| 5 | A core feature works, or the team's workflow is unblocked | Needed soon, or blocks planned work | Many users affected, or data is lost | A few weeks, or several codebases |
+| 8 | Needed to win or keep a customer, required by law, or the team's build or release is broken | A hard deadline, or blocks current work | An outage that does not recover, an exploitable security hole, or a legal blocker | Over a month, or needs other teams |
+
+13 and 20 are for work far beyond the 8 row; use them rarely. A job_size above 8 means the issue should be split.
+
+Examples:
+
+| Issue | Value | Time | Risk | Size | Priority |
+|---|---|---|---|---|---|
+| Serious bug with a quick fix | 3 | 5 | 8 | 2 | 8.0 |
+| Small cleanup | 1 | 1 | 2 | 1 | 4.0 |
+| Feature a release waits for | 5 | 3 | 1 | 5 | 1.8 |
+| Month-long feature, no deadline | 5 | 1 | 1 | 8 | 0.9 |
+
+Among equal priorities, the higher time_criticality comes first, then the older note.
+
+Set the inputs together, and record who scored:
+
+```sh
+muspel issue edit <issue> --score business_value=3 --score time_criticality=5 \
+  --score risk_reduction=8 --score job_size=2 --scored-by claude
+```
+
+## Manual
+
+The priority is a whole number from 0 to 10 that you set, higher first: `muspel issue edit <issue> --score
+priority=7`. Among equal priorities, the older note comes first.
 
 ## Evidence
 
