@@ -189,7 +189,30 @@ class Pruned:
 LINK = re.compile(r"\]\(([^)#\s]+)")
 
 
-def prune(tree, today, dry_run=False):
+@dataclass
+class Touched:
+    """The files a command wrote and removed, as absolute paths in the order first touched."""
+
+    written: list = field(default_factory=list)
+    removed: list = field(default_factory=list)
+
+    def write(self, path):
+        path = Path(path).resolve()
+        if path not in self.written:
+            self.written.append(path)
+
+    def remove(self, path):
+        path = Path(path).resolve()
+        if path in self.written:
+            self.written.remove(path)
+        if path not in self.removed:
+            self.removed.append(path)
+
+    def to_json(self):
+        return {"written": [str(p) for p in self.written], "removed": [str(p) for p in self.removed]}
+
+
+def prune(tree, today, dry_run=False, touched=None):
     """Delete closed notes past retention_days. Lists the notes that link to each one."""
     expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
     if not expired:
@@ -207,6 +230,8 @@ def prune(tree, today, dry_run=False):
     if not dry_run:
         for path in expired:
             path.unlink()
+            if touched is not None:
+                touched.remove(path)
     return list(targets.values())
 
 
@@ -421,7 +446,7 @@ def epics_json(tree, project=None, status=None):
     return json.dumps({"version": JSON_VERSION, "epics": rows}, indent=2)
 
 
-def epic_from_issue(tree, issue, today):
+def epic_from_issue(tree, issue, today, touched=None):
     """Turn an issue that groups others into an epic: write the epic, repoint the children, rewrite links to the
     issue, delete it. The issue's scores and plan are dropped."""
     if issue.parent:
@@ -437,7 +462,7 @@ def epic_from_issue(tree, issue, today):
         "created": str(issue.meta.get("created") or today.isoformat()),
         "due": "",
     }
-    _move_note(tree, old, new)
+    _move_note(tree, old, new, touched)
     _, rest = split_frontmatter(new.read_text())
     new.write_text(dump_frontmatter(meta) + rest)
     return new
@@ -546,10 +571,11 @@ def _rewrite_links(text, source_dir, mapping):
     return LINK.sub(swap, text)
 
 
-def _move_note(tree, old, new):
+def _move_note(tree, old, new, touched=None):
     """Move the note at old to new: rewrite links to it across the tree, repoint parent and blocked_by fields that
     name it, and rewrite its own relative links for its new folder. Frontmatter paths of the moved note itself are
-    left to the caller."""
+    left to the caller. With touched, record every file written and the one removed."""
+    touched = touched if touched is not None else Touched()
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old:
             continue
@@ -557,6 +583,7 @@ def _move_note(tree, old, new):
         rewritten = _rewrite_links(text, md.parent, {old: new})
         if rewritten != text:
             md.write_text(rewritten)
+            touched.write(md)
     for note in [*tree.issues(), *tree.chores()]:
         if note.path.resolve() == old:
             continue
@@ -571,6 +598,7 @@ def _move_note(tree, old, new):
             updates["blocked_by"] = moved
         if updates:
             set_fields(note.path, updates)
+            touched.write(note.path)
 
     # The moved note's own relative links now start from a different folder.
     text = old.read_text()
@@ -583,9 +611,11 @@ def _move_note(tree, old, new):
     new.parent.mkdir(parents=True, exist_ok=True)
     new.write_text(text)
     old.unlink()
+    touched.write(new)
+    touched.remove(old)
 
 
-def transfer_issue(tree, issue, project, projects=None):
+def transfer_issue(tree, issue, project, projects=None, touched=None):
     """Move a note to another project, keeping every link to it and from it working."""
     tree.require_project(project)
     if project == issue.project:
@@ -595,7 +625,7 @@ def transfer_issue(tree, issue, project, projects=None):
     if new.exists():
         raise MuspelError(f"{new.relative_to(tree.root)} exists")
 
-    _move_note(tree, old, new)
+    _move_note(tree, old, new, touched)
 
     updates = {}
     if issue.parent:

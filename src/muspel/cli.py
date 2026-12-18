@@ -12,6 +12,7 @@ from muspel import __version__
 from muspel.check import check_tree
 from muspel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
 from muspel.ops import (
+    Touched,
     apply_link,
     chores_json,
     close_chore,
@@ -139,6 +140,7 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p = command(top, "prune", "delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
     # Projects.
     group = command(top, "project", "add, link and list projects")
@@ -203,6 +205,7 @@ def build_parser():
     p = command(sub, "transfer", "move an issue to another project, keeping links to and from it")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("project")
+    p.add_argument("--json", action="store_true", help="print the new path and every file written and removed")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
 
     # Chores.
@@ -257,6 +260,7 @@ def build_parser():
     p.add_argument("epic", help=EPIC_HELP)
     p = command(sub, "from-issue", "turn an issue that groups others into an epic, repointing its children")
     p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--json", action="store_true", help="print the epic's path and every file written and removed")
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
     p.add_argument("event", choices=["session-start", "post-edit", "stop"])
@@ -319,6 +323,24 @@ def _print_refresh(tree, result):
         print(f'{note.project}: "{note.title}" ' + verb.format(url=url))
     if result.closed_blockers and not result.removed:
         print("run `muspel refresh --remove-closed-blockers` to remove them")
+
+
+def _generated_touched(result, check=False):
+    """The files generate wrote and removed, as a Touched; nothing when it only checked."""
+    touched = Touched()
+    if not check:
+        for path in result.changed:
+            touched.write(path)
+        for path in result.deleted:
+            touched.remove(path)
+    return touched
+
+
+def _print_moved(new, touched, as_json):
+    if as_json:
+        print(json.dumps({"version": JSON_VERSION, "path": str(new), **touched.to_json()}, indent=2))
+    else:
+        print(new)
 
 
 def _print_unblocked(tree, path):
@@ -411,7 +433,10 @@ def _run_issue(args, tree, cwd, today, config_home):
         )
         print(issue.path)
     elif args.action == "transfer":
-        print(transfer_issue(tree, resolve_issue(tree, args.issue, cwd), args.project, projects=args.projects))
+        touched = Touched()
+        issue = resolve_issue(tree, args.issue, cwd)
+        new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
+        _print_moved(new, touched, args.json)
     else:
         issue = resolve_issue(tree, args.issue, cwd)
         if args.action == "close":
@@ -495,7 +520,9 @@ def _run_epic(args, tree, cwd, today, config_home):
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
             print(text_table(["PROJECT", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
     elif args.action == "from-issue":
-        print(epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today))
+        touched = Touched()
+        new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
+        _print_moved(new, touched, args.json)
     else:
         epic = resolve_epic(tree, args.epic, cwd)
         if args.action == "edit":
@@ -609,6 +636,7 @@ def _run(args, env, cwd, today):
                         "changed": [str(p.relative_to(tree.root)) for p in result.changed],
                         "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
                         "moves": [m.to_json(tree.root) for m in result.moves],
+                        **_generated_touched(result, args.check).to_json(),
                     },
                     indent=2,
                 )
@@ -627,14 +655,27 @@ def _run(args, env, cwd, today):
         if args.json:
             print()
     elif args.command == "prune":
-        pruned = prune(tree, today=today, dry_run=args.dry_run)
+        touched = Touched()
+        pruned = prune(tree, today=today, dry_run=args.dry_run, touched=touched)
+        if pruned and not args.dry_run:
+            generated = _generated_touched(generate(tree, today=today))
+            for path in generated.written:
+                touched.write(path)
+            for path in generated.removed:
+                touched.remove(path)
+        if args.json:
+            rows = [{"path": str(i.path), "linked_from": [str(p) for p in i.linked_from]} for i in pruned]
+            print(
+                json.dumps(
+                    {"version": JSON_VERSION, "dry_run": args.dry_run, "pruned": rows, **touched.to_json()}, indent=2
+                )
+            )
+            return 0
         verb = "would delete" if args.dry_run else "deleted"
         for item in pruned:
             print(f"{verb} {item.path.relative_to(tree.root)}")
             for linker in item.linked_from:
                 print(f"  linked from {linker.relative_to(tree.root)}")
-        if pruned and not args.dry_run:
-            generate(tree, today=today)
         if not pruned:
             print("nothing expired")
     return 0
