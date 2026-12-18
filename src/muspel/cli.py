@@ -80,6 +80,10 @@ def _date(text):
 
 
 STATUS_FILTER_HELP = "only notes with this status; blocked: open with an open blocker, and open includes those"
+SORT_HELP = (
+    "rank (default): the list's own order; priority: highest first; due: soonest first; created: oldest first; "
+    "title. Any but rank sorts across projects, and notes without the value come last"
+)
 PARENT_FILTER_HELP = "only the children of this epic: a reference like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
@@ -157,13 +161,7 @@ def build_parser():
     p.add_argument("-p", "--project", help="only this project; every project by default")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
-    p.add_argument(
-        "--sort",
-        choices=list(SORTS),
-        default="rank",
-        help="rank (default): per project, epics, issues by section and priority, chores; priority: highest first; "
-        "due: soonest first; created: oldest first; title. Any but rank sorts across projects and kinds",
-    )
+    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP + "; any but rank mixes kinds")
     p.add_argument("--json", action="store_true")
     group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
@@ -200,6 +198,7 @@ def build_parser():
     p.add_argument("--plan", choices=PLANS)
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
@@ -257,6 +256,7 @@ def build_parser():
     p.add_argument("-p", "--project")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
@@ -285,6 +285,7 @@ def build_parser():
     p.add_argument("-p", "--project")
     p.add_argument("--status", choices=STATUSES, help="only notes with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--children", action="store_true", help="list each epic's issues, then its chores, below it")
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change the due date; validated before anything is written")
@@ -491,6 +492,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             include_closed=args.all,
             unscored=args.unscored,
             parent=_epic_path(tree, args.parent, cwd),
+            sort=args.sort,
         )
         _print_issues(tree, text, args.json, paths=args.paths)
     elif args.action == "search":
@@ -557,6 +559,7 @@ def _run_chore(args, tree, cwd, today, config_home):
             status=args.status,
             include_closed=args.all,
             parent=_epic_path(tree, args.parent, cwd),
+            sort=args.sort,
         )
         if args.json:
             print(text)
@@ -601,7 +604,12 @@ def _run_epic(args, tree, cwd, today, config_home):
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
         text = epics_json(
-            tree, project=args.project, status=args.status, include_closed=args.all, children=args.children
+            tree,
+            project=args.project,
+            status=args.status,
+            include_closed=args.all,
+            children=args.children,
+            sort=args.sort,
         )
         if args.json:
             print(text)

@@ -435,21 +435,21 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
-| `muspel list [-p P] [--status\|--all] [--sort KEY] [--json]` | Lists open epics, issues and chores in one table, epics first, then issues by section and priority, then chores. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead |
+| `muspel list [-p P] [--status\|--all] [--sort KEY] [--json]` | Lists open epics, issues and chores in one table, epics first, then issues by section and priority, then chores. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, chore and epic lists take the same `--sort` |
 | `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status\|--all] [--parent EPIC] [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--paths` adds each note's path |
+| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
 | `muspel chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
 | `muspel chore show [--path] <chore>…` | Prints chore notes |
-| `muspel chore list [-p P] [--status\|--all] [--parent EPIC] [--json]` | Lists open chores by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's chores |
+| `muspel chore list [-p P] [--status\|--all] [--sort KEY] [--parent EPIC] [--json]` | Lists open chores by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's chores |
 | `muspel chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
 | `muspel chore close\|reopen <chore> [--wontfix]` | Changes state |
 | `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
 | `muspel epic show [--path] <epic>…` | Prints epic notes |
-| `muspel epic list [-p P] [--status\|--all] [--children] [--json]` | Lists open epics by due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and chores below it |
+| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and chores below it |
 | `muspel epic edit <epic> [--due]` | Changes the due date |
 | `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
 | `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |

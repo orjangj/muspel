@@ -57,7 +57,9 @@ class MuspelListTest(EpicTestCase):
         self.assertEqual(data["version"], 2)
 
 
-class MuspelListSortTest(EpicTestCase):
+class SortFixture(EpicTestCase):
+    """Issues Low (api, priority 3) and High (web, priority 24), a chore due 2027-01-15 and an epic due 2027-03-01."""
+
     def setUp(self):
         super().setUp()
         self.run_cli("project", "add", "web", "Web")
@@ -75,6 +77,8 @@ class MuspelListSortTest(EpicTestCase):
     def titles(self, *args):
         return [line.split(None, 4)[4] for line in self.cli_ok("list", *args).splitlines()[1:]]
 
+
+class MuspelListSortTest(SortFixture):
     def test_list_sort_priority_puts_highest_first_across_projects_and_unscored_kinds_last(self):
         self.assertEqual(self.titles("--sort", "priority")[:2], ["High", "Low"])
 
@@ -95,6 +99,29 @@ class MuspelListSortTest(EpicTestCase):
     def test_list_json_sort_orders_each_list(self):
         data = json.loads(self.cli_ok("list", "--sort", "title", "--json"))
         self.assertEqual([r["title"] for r in data["issues"]], ["High", "Low"])
+
+
+class SubListSortTest(SortFixture):
+    """The issue, chore and epic lists take the same --sort."""
+
+    def json_titles(self, kind, *args):
+        return [r["title"] for r in json.loads(self.cli_ok(kind, "list", *args, "--json"))[f"{kind}s"]]
+
+    def test_issue_list_sort_title_is_alphabetical(self):
+        self.issue("Alpha")
+        self.assertEqual(self.json_titles("issue", "--sort", "title"), ["Alpha", "High", "Low"])
+
+    def test_issue_list_sort_priority_puts_highest_first_across_projects(self):
+        self.assertEqual(self.json_titles("issue", "--sort", "priority"), ["High", "Low"])
+
+    def test_chore_list_sort_due_puts_undated_last(self):
+        self.chore("No date")
+        self.chore("Sooner", "--due", "2027-01-01")
+        self.assertEqual(self.json_titles("chore", "--sort", "due"), ["Sooner", "Chore A", "No date"])
+
+    def test_epic_list_sort_title_is_alphabetical(self):
+        self.epic("Alpha epic")
+        self.assertEqual(self.json_titles("epic", "--sort", "title"), ["Alpha epic", "Epic B"])
 
 
 if __name__ == "__main__":
