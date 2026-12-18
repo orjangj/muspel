@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from muspel.model import parse_note
-from muspel.ops import link_repo, list_json, new_issue, prune, which_project
+from muspel.ops import link_repo, list_json, new_issue, prune, slugify, which_project
 from muspel.render import generate
 from muspel.repo import checkout_repo, remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
@@ -58,6 +58,27 @@ class NoGitTest(unittest.TestCase):
     def test_checkout_repo_without_git_installed_returns_none(self):
         with mock.patch("muspel.repo.subprocess.run", side_effect=FileNotFoundError("git")):
             self.assertEqual(checkout_repo("."), (None, None))
+
+
+class SlugifyTest(unittest.TestCase):
+    MAX_LEN = 60
+
+    def test_slugify_empty_title_returns_issue(self):
+        self.assertEqual(slugify("--"), "issue")
+
+    def test_slugify_short_title_returns_whole_slug(self):
+        self.assertEqual(slugify("Fix the --json output"), "fix-the-json-output")
+
+    def test_slugify_slug_of_exactly_max_length_is_kept(self):
+        title = "a" * 29 + " " + "b" * 30
+        self.assertEqual(slugify(title), "a" * 29 + "-" + "b" * 30)
+
+    def test_slugify_long_title_ends_at_a_word_boundary(self):
+        slug = slugify("project add --repo leaves the project behind when the link fails")
+        self.assertEqual(slug, "project-add-repo-leaves-the-project-behind-when-the-link")
+
+    def test_slugify_single_word_longer_than_max_is_cut_at_max(self):
+        self.assertEqual(slugify("x" * 70), "x" * self.MAX_LEN)
 
 
 class RepoTestCase(TreeTestCase):
