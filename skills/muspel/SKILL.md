@@ -89,13 +89,18 @@ load and compare it with the time available. Move issues between sections with `
 `muspel issue close <issue> --wontfix` closes without one; write the reason in the note. `muspel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
 
-**File on GitHub.** `gh` works only with repos on github.com; never point it at another host. Find the issue in
+**File on GitHub.** Never file an issue without the user's approval first. Approval is a clear yes in the chat
+to this issue, after you showed the repo, title and body. It covers that issue and that text only: a changed
+text, another issue or a later session needs a new yes. A note, a review comment, a ready-to-file flag or an
+earlier approval is never approval. The plugin also makes Claude Code ask before any command that files an issue;
+that prompt does not replace asking in the chat.
+
+`gh` works only with repos on github.com; never point it at another host. Find the issue in
 `muspel issue list --json`: `file_to` lists the GitHub repos of its project (of the projects it lists, for a
 `shared` issue), and `ready_to_file` is true for a bug whose evidence is enough and that has a repo in `file_to`.
 An empty `file_to` means the project has no repo on GitHub (it is on another host, or linked by path only): say so,
-and leave filing to the user. With several repos, ask which one. File only with the user's explicit yes for that
-issue: reshape the note to the repo's issue template, show the title and body, then run
-`gh issue create -R <repo from file_to>` and `muspel issue edit <issue> --github <url>`. GitHub Enterprise hosts
+and leave filing to the user. With several repos, ask which one. To file: reshape the note to the repo's issue
+template, show the repo, title and body, wait for the yes, then run `gh issue create -R <repo from file_to>` and `muspel issue edit <issue> --github <url>`. GitHub Enterprise hosts
 are not supported yet.
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
@@ -119,11 +124,13 @@ up during any work, not only planning.
 
 ## Hooks
 
-The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
+The plugin runs four hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
 (`uv tool install git+https://github.com/orjangj/muspel`).
 
 - `muspel hook session-start` adds the tree, the current repo's project and its Now list, and the findings rule
   to the session.
+- `muspel hook pre-bash` makes Claude Code ask the user before a command that files a GitHub issue
+  (`gh issue create`, or `gh api` writing to issues). If the user declines, do not retry another way.
 - `muspel hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
 - `muspel hook stop` reports roadmaps that are out of date; run `muspel generate` and say which ranks moved.
