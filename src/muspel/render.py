@@ -13,7 +13,8 @@ from muspel.tree import BEGIN, END, MuspelError
 JSON_VERSION = 1
 SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog", "chores": "Chores"}
 CHORES = "chores"
-ROW = re.compile(r"^\| (\d+) \| \[[^\]]*\]\(([^)]+)\)")
+ROW = re.compile(r"^\| (\d+) \| \[([^\]]*)\]\(([^)]+)\)")
+MOVE_SECTIONS = [*PLANS, "chores"]
 
 
 def text_table(headers, rows, width=None):
@@ -317,9 +318,102 @@ def history_markdown(result, base, title="History"):
 
 
 @dataclass
+class Move:
+    """A row of a project roadmap that changed: `new`, a `section:rank`, or how it left (done, wontfix, removed)."""
+
+    project: str
+    title: str
+    path: Path
+    before: str
+    after: str
+
+    def format(self):
+        return f'{self.project}: "{self.title}" {self.before} -> {self.after}'
+
+    def to_json(self, root):
+        path = self.path.relative_to(root) if self.path.is_relative_to(root) else self.path
+        return {"project": self.project, "title": self.title, "path": str(path), "from": self.before, "to": self.after}
+
+
+@dataclass
 class Generated:
     changed: list  # files whose content differs from what generate writes
     deleted: list  # expired notes removed by on_expiry = "delete"
+    moves: list = field(default_factory=list)  # Move, for each project roadmap that had a generated block
+
+
+def _rows(text, folder):
+    """{note path: (title, section, rank)} of a roadmap's generated block; None when it has no block."""
+    if BEGIN not in text or END not in text:
+        return None
+    block = text[text.index(BEGIN) : text.index(END)]
+    rows = {}
+    for section in MOVE_SECTIONS:
+        match = re.search(rf"^## {SECTION_TITLES[section]}\n(.*?)(?=^## |\Z)", block, re.M | re.S)
+        for line in (match.group(1) if match else "").splitlines():
+            row = ROW.match(line)
+            if row:
+                rows[(folder / row.group(3)).resolve()] = (row.group(2), section, int(row.group(1)))
+    return rows
+
+
+def _increasing(sequence):
+    """Indexes of one longest strictly increasing subsequence."""
+    tails, links, ends = [], [None] * len(sequence), []
+    for i, value in enumerate(sequence):
+        lo, hi = 0, len(tails)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if tails[mid] < value:
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo == len(tails):
+            tails.append(value)
+            ends.append(i)
+        else:
+            tails[lo], ends[lo] = value, i
+        links[i] = ends[lo - 1] if lo else None
+    result, i = [], ends[-1] if ends else None
+    while i is not None:
+        result.append(i)
+        i = links[i]
+    return set(result)
+
+
+def _moves(project, old, new, notes):
+    """The rows that entered, left, changed section, or changed order against the rows around them. A row pushed
+    down by another row's arrival is not a move."""
+    moves = []
+    for path, (title, section, rank) in new.items():
+        if path not in old:
+            moves.append(Move(project, title, path, "new", f"{section}:{rank}"))
+        elif old[path][1] != section:
+            moves.append(Move(project, title, path, f"{old[path][1]}:{old[path][2]}", f"{section}:{rank}"))
+    for path, (title, section, rank) in old.items():
+        if path not in new:
+            note = notes.get(path)
+            after = note.status if note is not None and not note.is_open else "removed"
+            moves.append(Move(project, title, path, f"{section}:{rank}", after))
+    for section in MOVE_SECTIONS:
+        kept = sorted(
+            (p for p, row in new.items() if row[1] == section and p in old and old[p][1] == section),
+            key=lambda p: new[p][2],
+        )
+        stayed = _increasing([old[p][2] for p in kept])
+        for i, path in enumerate(kept):
+            if i not in stayed:
+                moves.append(
+                    Move(project, new[path][0], path, f"{section}:{old[path][2]}", f"{section}:{new[path][2]}")
+                )
+    order = {s: n for n, s in enumerate(MOVE_SECTIONS)}
+
+    def where(move):
+        target = move.after if ":" in move.after else move.before
+        section, rank = target.split(":")
+        return (order[section], int(rank), move.title)
+
+    return sorted(moves, key=where)
 
 
 def generate(tree, today, check=False):
@@ -349,12 +443,19 @@ def generate(tree, today, check=False):
     outputs[roadmap] = with_block(current(roadmap), global_block(tree, issues, by_path, chores))
 
     changed = [path for path, text in outputs.items() if current(path) != text]
+    notes = {n.path.resolve(): n for n in [*tree.issues(), *chores]}
+    moves = []
+    for name in tree.projects():
+        roadmap = tree.project_dir(name) / "ROADMAP.md"
+        old = _rows(current(roadmap), roadmap.parent)
+        if old is not None and roadmap in changed:
+            moves += _moves(name, old, _rows(outputs[roadmap], roadmap.parent), notes)
     if not check:
         for path in deleted:
             path.unlink()
         for path in changed:
             path.write_text(outputs[path])
-    return Generated(changed, deleted)
+    return Generated(changed, deleted, moves)
 
 
 def roadmap_rows(tree, project, plan):
@@ -366,7 +467,7 @@ def roadmap_rows(tree, project, plan):
     text = text[text.index(BEGIN) : text.index(END)]
     match = re.search(rf"^## {SECTION_TITLES[plan]}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     rows = [ROW.match(line) for line in (match.group(1) if match else "").splitlines()]
-    return [(roadmap.parent / r.group(2)).resolve() for r in rows if r]
+    return [(roadmap.parent / r.group(3)).resolve() for r in rows if r]
 
 
 def resolve_ref(tree, ref):

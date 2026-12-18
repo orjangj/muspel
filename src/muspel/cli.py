@@ -103,8 +103,9 @@ def build_parser():
     # Tree-wide commands.
     p = command(top, "check", "validate the issue notes; exit 1 on errors")
     p.add_argument("--json", action="store_true")
-    p = command(top, "generate", "rewrite the roadmaps and HISTORY.md files")
+    p = command(top, "generate", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
+    p.add_argument("--json", action="store_true")
     p = command(top, "history", "closed issues, as markdown or JSON")
     p.add_argument("-p", "--project")
     p.add_argument("--since", metavar="YYYY-MM-DD")
@@ -464,15 +465,31 @@ def _run(args, env, cwd, today):
         return 1 if errors else 0
     if args.command == "generate":
         result = generate(tree, today=today, check=args.check)
-        prefix = "would " if args.check else ""
-        for path in result.deleted:
-            print(f"{prefix}delete expired {path.relative_to(tree.root)}")
-        for path in result.changed:
-            print(f"{prefix}update {path.relative_to(tree.root)}")
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "version": JSON_VERSION,
+                        "check": args.check,
+                        "changed": [str(p.relative_to(tree.root)) for p in result.changed],
+                        "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
+                        "moves": [m.to_json(tree.root) for m in result.moves],
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            prefix = "would " if args.check else ""
+            for path in result.deleted:
+                print(f"{prefix}delete expired {path.relative_to(tree.root)}")
+            for path in result.changed:
+                print(f"{prefix}update {path.relative_to(tree.root)}")
+            for move in result.moves:
+                print(move.format())
+            if not args.check and not result.changed:
+                print("up to date")
         if args.check:
             return 1 if result.changed or result.deleted else 0
-        if not result.changed:
-            print("up to date")
     elif args.command == "history":
         if args.project:
             tree.require_project(args.project)
@@ -578,7 +595,7 @@ def _hook(event, stdin, env, today):
         files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
         print(
             f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel generate`, "
-            "and say which ranks moved.",
+            "and tell the user the rank changes it prints.",
             file=sys.stderr,
         )
         return 2
