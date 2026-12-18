@@ -25,7 +25,7 @@ class TreeTestCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        self.tmp = Path(tmp.name).resolve()
         self.config_home = self.tmp / "config"
         self.root = self.tmp / "notes"
         init_tree(self.root, config_home=self.config_home)
