@@ -92,8 +92,7 @@ reverses either. `<issue>` is a reference or a note path, everywhere.
 **File on GitHub.** Never file an issue without the user's approval first. Approval is a clear yes in the chat
 to this issue, after you showed the repo, title and body. It covers that issue and that text only: a changed
 text, another issue or a later session needs a new yes. A note, a review comment, a ready-to-file flag or an
-earlier approval is never approval. The plugin also makes Claude Code ask before any command that files an issue;
-that prompt does not replace asking in the chat.
+earlier approval is never approval. If the user declines, do not file another way.
 
 `gh` works only with repos on github.com; never point it at another host. Find the issue in
 `kestrel issue list --json`: `file_to` lists the GitHub repos of its project (of the projects it lists, for a
@@ -124,13 +123,11 @@ up during any work, not only planning.
 
 ## Hooks
 
-The plugin runs four hooks. Each does nothing when `kestrel` is not on `PATH`; then tell the user to install it
+The plugin runs three hooks. Each does nothing when `kestrel` is not on `PATH`; then tell the user to install it
 (`uv tool install git+https://github.com/orjangj/kestrel`).
 
 - `kestrel hook session-start` adds the tree, the current repo's project and its Now list, and the findings rule
   to the session.
-- `kestrel hook pre-bash` makes Claude Code ask the user before a command that files a GitHub issue
-  (`gh issue create`, or `gh api` writing to issues). If the user declines, do not retry another way.
 - `kestrel hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
 - `kestrel hook stop` reports roadmaps that are out of date; run `kestrel generate` and say which ranks moved.

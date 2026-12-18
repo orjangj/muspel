@@ -359,7 +359,7 @@ folder is gone is skipped.
 ## Claude Code plugin
 
 The repo is also a Claude Code plugin. It holds the `kestrel` skill, which teaches Claude the note format and the
-workflows, and four hooks. Install the command first; the plugin calls it. Then add the plugin:
+workflows, and two hooks. Install the command first; the plugin calls it. Then add the plugin:
 
 ```sh
 claude plugin marketplace add orjangj/kestrel
@@ -369,22 +369,19 @@ claude plugin install kestrel@kestrel
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
 filing on GitHub and reports. Claude scores the issues itself, and asks you only about scores it marks
 `uncertain`. It never files an issue on GitHub without your approval: it shows you the repo, title and body
-and waits for your yes, and a hook makes Claude Code ask you again before the command runs.
+and waits for your yes.
 
 The hooks connect every session to your tree, whichever repo you start Claude in:
 
 - When a session starts, `kestrel hook session-start` tells Claude where the tree is and which project the
   current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
   that is not linked, Claude gets the tree and the rule only.
-- Before a shell command that files a GitHub issue (`gh issue create`, or `gh api` writing to issues),
-  `kestrel hook pre-bash` makes Claude Code ask you to approve it, whatever the permission mode. This hook acts in
-  every session, inside a tree or not.
 - After each edit, `kestrel hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
 - Before Claude stops, `kestrel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
   `kestrel generate` and tells you which ranks moved.
 
-The other hooks do nothing outside a kestrel tree. All do nothing when the `kestrel` command is not installed.
+The hooks do nothing outside a kestrel tree, and nothing when the `kestrel` command is not installed.
 
 ## Development
 

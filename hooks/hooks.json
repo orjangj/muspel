@@ -1,5 +1,5 @@
 {
-  "description": "Give each session its kestrel project, Now list and findings rule; ask the user before any command that files a GitHub issue; check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date. Does nothing when kestrel is not installed",
+  "description": "Give each session its kestrel project, Now list and findings rule; check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date. Does nothing when kestrel is not installed",
   "hooks": {
     "SessionStart": [
       {
@@ -7,17 +7,6 @@
           {
             "type": "command",
             "command": "command -v kestrel >/dev/null 2>&1 || exit 0; exec kestrel hook session-start"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "command -v kestrel >/dev/null 2>&1 || exit 0; exec kestrel hook pre-bash"
           }
         ]
       }
