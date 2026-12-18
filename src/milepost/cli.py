@@ -194,7 +194,8 @@ def build_parser():
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
     p.add_argument("--add-evidence", type=_evidence, default=[], metavar="E[,E]", help="add to the list")
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP + "; '' to clear")
-    p.add_argument("--github", metavar="URL", help="the GitHub issue or pull request; '' to clear")
+    p.add_argument("--upstream", metavar="URL", help="the issue or pull request it is filed as; '' to clear")
+    p.add_argument("--github", dest="upstream", metavar="URL", help=argparse.SUPPRESS)  # old name of --upstream
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="for an issue in shared: the projects it affects")
@@ -321,7 +322,7 @@ def _print_refresh(tree, result):
     for note in result.unblocked:
         print(f'{note.project}: "{note.title}" unblocked')
     for note in result.closed_upstream:
-        print(f'{note.project}: "{note.title}" closed upstream ({note.github}), note still open')
+        print(f'{note.project}: "{note.title}" closed upstream ({note.upstream}), note still open')
     verb = "closed blocker {url} removed" if result.removed else "still lists closed {url}"
     for note, url in result.closed_blockers:
         print(f'{note.project}: "{note.title}" ' + verb.format(url=url))
@@ -421,7 +422,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         issue = resolve_issue(tree, args.issue, cwd)
         updates = {
             key: getattr(args, key)
-            for key in [*SCORE_KEYS, "score", "type", "subtype", "evidence", "github", "projects"]
+            for key in [*SCORE_KEYS, "score", "type", "subtype", "evidence", "upstream", "projects"]
             if getattr(args, key) is not None
         }
         parent = args.parent

@@ -97,7 +97,7 @@ class ParseNoteTest(unittest.TestCase):
 
 class DumpFrontmatterTest(unittest.TestCase):
     def test_dump_frontmatter_round_trips_through_parse(self):
-        meta = {"type": "task", "projects": ["a", "b"], "complexity": 3, "github": ""}
+        meta = {"type": "task", "projects": ["a", "b"], "complexity": 3, "upstream": ""}
 
         parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
 
@@ -166,7 +166,7 @@ class IssueFieldsTest(unittest.TestCase):
         self.assertFalse(issue_with(type="bug", evidence=["static"]).evidence_ready)
 
     def test_evidence_ready_filed_bug_is_not_ready(self):
-        self.assertFalse(issue_with(type="bug", evidence=["reproduced"], github="https://x").evidence_ready)
+        self.assertFalse(issue_with(type="bug", evidence=["reproduced"], upstream="https://x").evidence_ready)
 
 
 if __name__ == "__main__":

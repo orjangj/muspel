@@ -47,7 +47,7 @@ impact: 3                 # 1-5
 plan: now                 # now | next | backlog
 parent: ../epics/x.md     # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or chores) or URLs this issue waits for
-github:                   # set when filed
+upstream:                 # set when filed
 score: confident          # confident | uncertain
 ---
 
@@ -67,7 +67,7 @@ score: confident          # confident | uncertain
   A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
   Backlog; `check` warns about that.
-- A URL in `blocked_by` or `github` counts as open until `milepost refresh` reads it as closed through `gh` or
+- A URL in `blocked_by` or `upstream` counts as open until `milepost refresh` reads it as closed through `gh` or
   `twg`. Run `refresh` when the user asks what is unblocked or whether linked work merged; tell the user what it
   reports, including unknown URLs and issues closed upstream. Run `refresh --remove-closed-blockers` or
   `issue close` only after the user agrees.
@@ -138,7 +138,7 @@ earlier approval is never approval. If the user declines, do not file another wa
 whose evidence is enough and that has a tracker in `file_to`. An empty `file_to` means no repo of the project files
 to GitHub (no `tracker`, `tracker: none`, or a tracker on another host): say so, and leave filing to the user. Never
 add a `tracker` to make filing possible; that is the user's choice. With several trackers, ask which one. To file: reshape the note to the repo's issue
-template, show the repo, title and body, wait for the yes, then run `gh issue create -R <repo from file_to>` and `milepost issue edit <issue> --github <url>`. GitHub Enterprise hosts
+template, show the repo, title and body, wait for the yes, then run `gh issue create -R <repo from file_to>` and `milepost issue edit <issue> --upstream <url>`. GitHub Enterprise hosts
 are not supported yet.
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run

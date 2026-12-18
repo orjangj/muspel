@@ -26,9 +26,10 @@ KEYS = [
     "plan",
     "parent",
     "blocked_by",
-    "github",
+    "upstream",
     "score",
 ]
+LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `check` warns
 CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
 EPIC_KEYS = ["status", "since", "created", "due"]
 SHARED = "shared"
@@ -192,8 +193,9 @@ class Issue:
         return value if isinstance(value, list) else []
 
     @property
-    def github(self):
-        return str(self.meta.get("github") or "")
+    def upstream(self):
+        """The issue or pull request this note is filed as, on any tracker; the old key `github` still reads."""
+        return str(self.meta.get("upstream") or self.meta.get("github") or "")
 
     @property
     def parent(self):
@@ -239,14 +241,13 @@ class Issue:
     def evidence_ready(self):
         """A bug not filed yet whose evidence is enough to file it: reproduced, or static and observed."""
         evidence = set(self.evidence)
-        return (
-            self.type == "bug" and not self.github and ("reproduced" in evidence or {"static", "observed"} <= evidence)
-        )
+        enough = "reproduced" in evidence or {"static", "observed"} <= evidence
+        return self.type == "bug" and not self.upstream and enough
 
     def to_json(self, root, file_to=(), open_blockers=()):
         """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one. open_blockers: the
         blocked_by entries that are still open."""
-        return {
+        data = {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
             "title": self.title,
@@ -258,6 +259,9 @@ class Issue:
             "outcome": self.outcome,
             **{k: self.meta.get(k) for k in KEYS if k in self.meta},
         }
+        if "github" in self.meta and "upstream" not in self.meta:
+            data["upstream"] = self.upstream
+        return data
 
 
 @dataclass

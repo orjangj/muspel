@@ -55,8 +55,12 @@ def rebase_links(text, source_dir, base):
     return MD_LINK.sub(swap, text)
 
 
-def github_label(url):
-    return f"[#{url.rstrip('/').rsplit('/', 1)[-1]}]({url})" if url else ""
+def upstream_label(url):
+    """A short link to an upstream issue: `#12` for a number (GitHub, Bitbucket), else the last part (`API-18`)."""
+    if not url:
+        return ""
+    tail = url.rstrip("/").rsplit("/", 1)[-1]
+    return f"[#{tail}]({url})" if tail.isdigit() else f"[{tail}]({url})"
 
 
 def with_block(text, content):
@@ -98,7 +102,7 @@ def _projects_cell(issue):
 def _table(issues, base, by_path, with_projects=False):
     if not issues:
         return "_None._"
-    head = ["#", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "GitHub"]
+    head = ["#", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "Upstream"]
     head.append("Blocked by")
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     ranked = sorted(issues, key=lambda i: (bool(open_blockers(i, by_path)), i.sort_key()))
@@ -111,7 +115,7 @@ def _table(issues, base, by_path, with_projects=False):
             ", ".join(issue.evidence),
             _priority_cell(issue),
             _parent_cell(issue, by_path, base),
-            github_label(issue.github),
+            upstream_label(issue.upstream),
             _blocker_cell(issue, open_blockers(issue, by_path), by_path, base),
         ]
         lines.append("| " + " | ".join(cells) + " |")
@@ -176,7 +180,7 @@ def _blocker_cell(chore, blockers, by_path, base):
     for blocker in blockers:
         if "://" in blocker:
             tail = blocker.rstrip("/").rsplit("/", 1)[-1]
-            cells.append(github_label(blocker) if tail.isdigit() else f"[{blocker}]({blocker})")
+            cells.append(upstream_label(blocker) if tail.isdigit() else f"[{blocker}]({blocker})")
             continue
         target = (chore.path.parent / blocker).resolve()
         note = by_path.get(target)
@@ -387,8 +391,8 @@ def history_markdown(result, base, title="History"):
             for entry in sub.entries:
                 issue = entry.issue
                 line = f"- {issue.since} [{issue.title}]({link(issue.path, base)})"
-                if issue.github:
-                    line += f" ({github_label(issue.github)})"
+                if issue.upstream:
+                    line += f" ({upstream_label(issue.upstream)})"
                 if issue.status == "wontfix":
                     line += " (won't fix)"
                 lines.append(line)

@@ -128,7 +128,7 @@ risk:
 impact:
 plan: backlog
 parent:
-github:
+upstream:
 score:
 ---
 
@@ -149,7 +149,7 @@ score:
 | `complexity`, `risk`, `impact` | 1 to 5 | The scores; see [Priority](#priority) |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
-| `github` | an issue URL | Set once the issue is filed on GitHub |
+| `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `check` warns until the key is renamed |
 | `score` | `confident`, `uncertain` | Whether the scores need a second look |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
@@ -356,7 +356,7 @@ move any work of its own into a new issue under the epic first.
 
 ## Linked issues and pull requests
 
-`milepost refresh` reads the state of every URL that an open note links to, in `blocked_by` or `github`, and
+`milepost refresh` reads the state of every URL that an open note links to, in `blocked_by` or `upstream`, and
 reports what changed since the last refresh. Then it runs `generate`, so a note whose last blocker closed moves up
 in the roadmap:
 
@@ -388,7 +388,7 @@ never go online. The folder holds its own `.gitignore`, so git ignores it wherev
 missing or fails, the last state read stays in the cache.
 
 Refresh changes your notes only when you ask. `--remove-closed-blockers` removes closed URLs from `blocked_by`. An
-issue whose `github` link is closed upstream is reported, and you close it with `milepost issue close`.
+issue whose `upstream` link is closed is reported, and you close it with `milepost issue close`.
 
 ## Commands
 
