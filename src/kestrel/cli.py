@@ -4,6 +4,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -162,7 +163,7 @@ def build_parser():
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
-    p.add_argument("event", choices=["session-start", "post-edit", "stop"])
+    p.add_argument("event", choices=["session-start", "pre-bash", "post-edit", "stop"])
     return parser
 
 
@@ -416,6 +417,42 @@ def _session_start(payload, env):
     return 0
 
 
+GH_ISSUE_CREATE = re.compile(r"\bgh\s+issue\s+create\b")
+GH_API = re.compile(r"\bgh\s+api\b")
+GH_API_WRITE = re.compile(
+    r"(?:\s(?:-f|-F|--field|--raw-field|--input)[\s=])|(?:(?:\s-X\s*|\s--method[\s=]+)(?:POST|PATCH|PUT))"
+)
+
+
+def files_issue(command):
+    """Whether a shell command creates an issue on GitHub: `gh issue create`, or `gh api` writing to issues."""
+    if GH_ISSUE_CREATE.search(command):
+        return True
+    if not GH_API.search(command):
+        return False
+    return "createIssue" in command or ("issues" in command and bool(GH_API_WRITE.search(command)))
+
+
+def _pre_bash(payload):
+    """Make Claude Code ask the user before any command that files an issue, whatever the permission mode."""
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    if payload.get("tool_name") != "Bash" or not files_issue(command):
+        return 0
+    reason = "kestrel: this command files an issue on GitHub; approve it only if you agreed to file this issue."
+    print(
+        json.dumps(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "ask",
+                    "permissionDecisionReason": reason,
+                }
+            }
+        )
+    )
+    return 0
+
+
 def _hook(event, stdin, env, today):
     """Exit 2 with a message on stderr to send Claude back to work; 0 otherwise, also on any doubt."""
     try:
@@ -424,6 +461,8 @@ def _hook(event, stdin, env, today):
         return 0
     if event == "session-start":
         return _session_start(payload, env)
+    if event == "pre-bash":
+        return _pre_bash(payload)
     if event == "post-edit":
         path = Path((payload.get("tool_input") or {}).get("file_path") or "")
         root = tree_above(path.parent) if path.suffix == ".md" else None

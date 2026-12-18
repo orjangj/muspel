@@ -346,6 +346,46 @@ class HookTest(CliTestCase):
         self.assertEqual(code, 0)
 
 
+class PreBashHookTest(CliTestCase):
+    def pre_bash(self, command, tool="Bash"):
+        out = io.StringIO()
+        payload = {"tool_name": tool, "tool_input": {"command": command}}
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = main(
+                ["hook", "pre-bash"], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO(json.dumps(payload))
+            )
+        return code, out.getvalue()
+
+    def assertAsks(self, command):
+        code, out = self.pre_bash(command)
+        decision = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual((code, decision["hookEventName"], decision["permissionDecision"]), (0, "PreToolUse", "ask"))
+        self.assertIn("approve", decision["permissionDecisionReason"])
+
+    def test_pre_bash_gh_issue_create_asks(self):
+        self.assertAsks('gh issue create -R github.com/acme/api --title "x" --body-file b.md')
+
+    def test_pre_bash_gh_issue_create_after_other_commands_asks(self):
+        self.assertAsks("cd /tmp && gh  issue   create --title x")
+
+    def test_pre_bash_gh_api_post_to_issues_asks(self):
+        self.assertAsks("gh api repos/acme/api/issues -f title=x -f body=y")
+
+    def test_pre_bash_gh_api_method_post_to_issues_asks(self):
+        self.assertAsks("gh api --method POST repos/acme/api/issues --input issue.json")
+
+    def test_pre_bash_gh_graphql_create_issue_asks(self):
+        self.assertAsks("gh api graphql -f query='mutation { createIssue(input: {}) { issue { url } } }'")
+
+    def test_pre_bash_reading_commands_pass_silently(self):
+        for command in ["gh issue list", "gh issue view 3", "gh api repos/acme/api/issues", "git status"]:
+            with self.subTest(command=command):
+                self.assertEqual(self.pre_bash(command), (0, ""))
+
+    def test_pre_bash_other_tool_passes_silently(self):
+        self.assertEqual(self.pre_bash("gh issue create", tool="Read"), (0, ""))
+
+
 class SessionStartHookTest(CliTestCase):
     def session_start(self, cwd):
         out, err = io.StringIO(), io.StringIO()
