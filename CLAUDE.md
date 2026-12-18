@@ -1,0 +1,38 @@
+# muspel
+
+Rules for working on muspel itself.
+
+## Public repo
+
+The repo is public. Code, tests, docs and commit messages hold no product codenames, internal repo names or
+findings from real work, and nothing that mirrors the notes of the people who use muspel. Examples use the generic
+projects `api`, `web` and `shop` and the tree `~/notes`. Score anchors and worked examples are written fresh, not
+copied from a real tree.
+
+## Design
+
+- The CLI is deterministic. It never calls a model, and its list and report commands have versioned `--json` output
+  for agents. The skill and hooks ship in this repo as a Claude Code plugin, so they always match the CLI version.
+  There is no MCP server.
+- muspel is opinionated: field names, statuses, plans, scoring models and the tree layout are fixed. An option is
+  added only when users ask for it, because every option is one more branch the skill has to handle.
+- muspel manages a thing only if it has a lifecycle and gains from ranking, an index or consistency checks.
+  Guidelines and reference material stay plain markdown that muspel ignores.
+- muspel stays inside its own tree. It writes nothing outside the tree and its user config, and its hooks never
+  change the user's own Claude Code permissions. A hook that made Claude ask before `gh issue create` was reverted
+  for that reason.
+- Filing an issue upstream needs the user's yes, per issue, given in the chat to the shown repo, title and body.
+  The skill does the filing; there is no `file` command.
+- Python 3.11 or later, standard library only. `git` is the one required tool. Tracker CLIs such as `gh` and `acli`
+  are used only to read upstream state.
+- Frontmatter stays readable by other markdown tools such as Obsidian Bases, so status and its date are separate
+  fields (`status`, `since`).
+
+## Checks
+
+Work test-first. Before a commit, run the tests and the linter:
+
+```sh
+PYTHONPATH=src python3 -m unittest
+uvx ruff check . && uvx ruff format .
+```
