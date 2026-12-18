@@ -148,6 +148,9 @@ for work in progress and `--plan next` for what comes next. For repos on github.
 **End of a turn that changed notes.** Run `milepost check`; fix every error. Then `milepost generate`: after the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
+When the tree sits in a larger git repo and you commit it, name exactly the files your commands changed: run
+`generate`, `prune`, `issue transfer` and `epic from-issue` with `--json` and take the paths from `written` and
+`removed`, plus the notes you edited yourself.
 
 ## Findings
 

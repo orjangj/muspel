@@ -406,7 +406,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
 | `milepost refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
 | `milepost history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
-| `milepost prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
+| `milepost prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `milepost project add <name> <description> [--repo PATH]` | Adds a project |
 | `milepost project link <name> [path]` | Links a checkout or folder to a project |
 | `milepost project which` | Prints the project of the current folder; exits with 1 when it is not linked |
@@ -427,9 +427,23 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost epic list [-p P] [--status] [--json]` | Lists epics by due date, with their progress |
 | `milepost epic edit <epic> [--due]` | Changes the due date |
 | `milepost epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
-| `milepost epic from-issue <issue>` | Turns an issue used as an epic into an epic |
+| `milepost epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
 
 `milepost <command> --help` shows every option.
+
+When the tree sits inside a larger git repository, commit only the files a command changed. `generate`, `prune`,
+`issue transfer` and `epic from-issue` take `--json` and list them as absolute paths, in `written` and `removed`,
+ready to name after `git commit --`:
+
+```sh
+$ milepost epic from-issue shop:backlog:4 --json
+{
+  "version": 1,
+  "path": "/home/you/notes/projects/shop/epics/login-rework.md",
+  "written": ["/home/you/notes/projects/shop/epics/login-rework.md", "/home/you/notes/projects/shop/issues/oauth.md"],
+  "removed": ["/home/you/notes/projects/shop/issues/login-rework.md"]
+}
+```
 
 ## References
 
