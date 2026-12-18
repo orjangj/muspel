@@ -17,12 +17,17 @@ from milepost.ops import (
     close_chore,
     close_issue,
     edit_chore,
+    edit_epic,
     edit_issue,
+    epic_children,
+    epic_from_issue,
+    epics_json,
     issues_json,
     link_repo,
     list_json,
     move_issue,
     new_chore,
+    new_epic,
     new_issue,
     plan_link,
     projects_json,
@@ -31,6 +36,7 @@ from milepost.ops import (
     reopen_chore,
     reopen_issue,
     resolve_chore,
+    resolve_epic,
     resolve_issue,
     search_issues,
     transfer_issue,
@@ -75,6 +81,8 @@ ROOT_HELP = (
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
 CHORE_HELP = "a reference (<project>:chores:<n> or chores:<n>) or the path of a chore note"
+EPIC_HELP = "a reference (<project>:epics:<n> or epics:<n>) or the path of an epic note"
+PARENT_HELP = "the epic: a reference (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "a note it waits for (issue or chore: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
@@ -154,6 +162,7 @@ def build_parser():
     p.add_argument("title")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--template", metavar="FILE")
+    p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP)
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
@@ -178,7 +187,7 @@ def build_parser():
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
     p.add_argument("--add-evidence", type=_evidence, default=[], metavar="E[,E]", help="add to the list")
-    p.add_argument("--parent", metavar="ISSUE", help="the epic: a reference or a note path; '' to clear")
+    p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP + "; '' to clear")
     p.add_argument("--github", metavar="URL", help="the GitHub issue or pull request; '' to clear")
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
@@ -203,7 +212,7 @@ def build_parser():
     p.add_argument("title")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--due", default="", metavar="YYYY-MM-DD")
-    p.add_argument("--parent", metavar="ISSUE", help="the issue it serves: a reference or a note path")
+    p.add_argument("--parent", metavar="ISSUE|EPIC", help="the issue or epic it serves: a reference or a note path")
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
     p = command(sub, "show", "print chore notes")
     p.add_argument("chores", nargs="+", metavar="chore", help=CHORE_HELP)
@@ -215,7 +224,7 @@ def build_parser():
     p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
     p.add_argument("chore", help=CHORE_HELP)
     p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
-    p.add_argument("--parent", metavar="ISSUE", help="a reference or a note path; '' to clear")
+    p.add_argument("--parent", metavar="ISSUE|EPIC", help="a reference or a note path; '' to clear")
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
     p = command(sub, "close", "close a chore: set status and since")
@@ -223,6 +232,31 @@ def build_parser():
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
     p = command(sub, "reopen", "reopen a closed chore")
     p.add_argument("chore", help=CHORE_HELP)
+
+    # Epics.
+    group = command(top, "epic", "create, change and find epics: groups of issues and chores that serve one goal")
+    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
+    p = command(sub, "new", "write a new epic note and print its path")
+    p.add_argument("title")
+    p.add_argument("-p", "--project", help=PROJECT_HELP)
+    p.add_argument("--due", default="", metavar="YYYY-MM-DD")
+    p = command(sub, "show", "print epic notes")
+    p.add_argument("epics", nargs="+", metavar="epic", help=EPIC_HELP)
+    p.add_argument("--path", action="store_true", help="print only the path")
+    p = command(sub, "list", "list epics with their progress, by due date")
+    p.add_argument("-p", "--project")
+    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--json", action="store_true")
+    p = command(sub, "edit", "change the due date; validated before anything is written")
+    p.add_argument("epic", help=EPIC_HELP)
+    p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
+    p = command(sub, "close", "close an epic: set status and since; lists children still open")
+    p.add_argument("epic", help=EPIC_HELP)
+    p.add_argument("--wontfix", action="store_true", help="close as won't do")
+    p = command(sub, "reopen", "reopen a closed epic")
+    p.add_argument("epic", help=EPIC_HELP)
+    p = command(sub, "from-issue", "turn an issue that groups others into an epic, repointing its children")
+    p.add_argument("issue", help=ISSUE_HELP)
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
     p.add_argument("event", choices=["session-start", "post-edit", "stop"])
@@ -335,6 +369,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             template=args.template,
             cwd=cwd,
             blocked_by=args.blocked_by,
+            parent=args.parent,
         )
         print(path)
     elif args.action == "show":
@@ -438,6 +473,45 @@ def _run_chore(args, tree, cwd, today, config_home):
     return 0
 
 
+def _run_epic(args, tree, cwd, today, config_home):
+    if args.action == "new":
+        project = args.project or which_project(tree, cwd, config_home=config_home)
+        if project is None:
+            raise MilepostError("no project given (-p), and this folder is not linked to a project")
+        print(new_epic(tree, project, args.title, today, due=args.due))
+    elif args.action == "show":
+        for arg in args.epics:
+            path = resolve_epic(tree, arg, cwd).path
+            print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "list":
+        text = epics_json(tree, project=args.project, status=args.status)
+        if args.json:
+            print(text)
+        else:
+            rows = [
+                [e["project"], e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]]
+                for e in json.loads(text)["epics"]
+            ]
+            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+            print(text_table(["PROJECT", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
+    elif args.action == "from-issue":
+        print(epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today))
+    else:
+        epic = resolve_epic(tree, args.epic, cwd)
+        if args.action == "edit":
+            edit_epic(epic, due=args.due)
+        elif args.action == "close":
+            close_chore(epic, today, wontfix=args.wontfix)
+        else:
+            reopen_chore(epic, today)
+        print(epic.path)
+        if args.action == "close":
+            for child in epic_children(tree, epic):
+                if child.is_open:
+                    print(f'{child.project}: "{child.title}" is still open')
+    return 0
+
+
 def _run_tree(args, env, cwd):
     config_home = default_config_home(env)
     path = Path(cwd) / Path(args.path).expanduser() if getattr(args, "path", None) else None
@@ -491,6 +565,8 @@ def _run(args, env, cwd, today):
         return _run_issue(args, tree, cwd, today, config_home)
     if args.command == "chore":
         return _run_chore(args, tree, cwd, today, config_home)
+    if args.command == "epic":
+        return _run_epic(args, tree, cwd, today, config_home)
     if args.command == "check":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")

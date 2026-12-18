@@ -264,7 +264,7 @@ class ChoreCliTest(CliTestCase):
         code, _, err = self.run_cli("chore", "new", "Review", "-p", "api", "--parent", str(other))
 
         self.assertEqual(code, 2)
-        self.assertIn("not an issue note", err)
+        self.assertIn("not an epic or issue note", err)
 
     def test_chore_list_json_marks_blocked_chores(self):
         self.new("Free")

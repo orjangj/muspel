@@ -130,9 +130,17 @@ class CheckTest(TreeTestCase):
 
         self.assertError("parent 'epic.md'")
 
-    def test_check_existing_parent_passes(self):
+    def test_check_parent_issue_is_warning_naming_from_issue(self):
         self.write_issue("api", "epic")
         self.write_issue("api", "x", parent="epic.md")
+
+        self.assertWarning("milepost epic from-issue projects/api/issues/epic.md")
+
+    def test_check_parent_epic_passes(self):
+        epic = self.root / "projects" / "api" / "epics" / "login.md"
+        epic.parent.mkdir(parents=True)
+        epic.write_text("---\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Login\n")
+        self.write_issue("api", "x", parent="../epics/login.md")
 
         self.assertEqual(self.messages(), [])
 
