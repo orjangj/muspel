@@ -3,11 +3,12 @@ import json
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 from muspel.check import validate_issue
 from muspel.errors import MuspelError
 from muspel.model import Issue
-from muspel.ops import edit_issue
+from muspel.ops import edit_issue, new_issue
 from muspel.scoring import MANUAL, WSJF, model_named
 from muspel.tree import CONFIG_FILE, Tree
 from tests.helpers import TreeTestCase
@@ -176,6 +177,41 @@ class ScoreEditTest(TreeTestCase):
         self.assertEqual((issue.priority, issue.meta["score"]), (None, ""))
 
 
+INPUTS = {"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2}
+
+
+class ScoreNewTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+
+    def new(self, scores):
+        return new_issue(Tree(self.root), "api", "task", "Clean up", TODAY, scores=scores)
+
+    def test_new_with_scores_writes_the_score_block(self):
+        self.new(INPUTS)
+        self.assertEqual(Tree(self.root).issues()[0].priority, 8.0)
+
+    def test_new_without_scores_writes_an_empty_score(self):
+        self.new(None)
+        self.assertEqual(Tree(self.root).issues()[0].meta["score"], "")
+
+    def test_new_score_of_another_model_is_refused_and_writes_no_note(self):
+        with self.assertRaisesRegex(MuspelError, "wsjf has no input 'priority'"):
+            self.new({"priority": 7})
+        self.assertEqual(Tree(self.root).issues(), [])
+
+    def test_new_score_off_the_scale_is_refused_and_writes_no_note(self):
+        with self.assertRaisesRegex(MuspelError, "job_size '4' must be one of"):
+            self.new({**INPUTS, "job_size": 4})
+        self.assertEqual(Tree(self.root).issues(), [])
+
+    def test_new_with_some_inputs_is_refused_and_writes_no_note(self):
+        with self.assertRaisesRegex(MuspelError, "set together"):
+            self.new({"job_size": 2})
+        self.assertEqual(Tree(self.root).issues(), [])
+
+
 class ScoreCliTest(TreeTestCase):
     def run_cli(self, *args):
         return subprocess.run(
@@ -202,6 +238,15 @@ class ScoreCliTest(TreeTestCase):
             (item["priority"], item["score"]),
             (8.0, {"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2}),
         )
+
+    def test_cli_new_with_score_options_sets_the_score_block(self):
+        result = self.run_cli(
+            "issue", "new", "task", "Clean up", "-p", "api",
+            "--score", "business_value=1", "--score", "time_criticality=1",
+            "--score", "risk_reduction=2", "--score", "job_size=1",
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("score:\n  business_value: 1", Path(result.stdout.strip()).read_text())
 
     def test_cli_score_without_equals_sign_is_an_error(self):
         result = self.run_cli("issue", "edit", str(self.path), "--score", "job_size")

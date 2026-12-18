@@ -213,8 +213,8 @@ risk reduction and complexity became job size. Time criticality is new.
 
 With `manual`, you set the priority yourself, a whole number from 0 to 10: `--score priority=7`.
 
-`muspel issue edit --score` accepts only the inputs of the tree's model, and only values on its scale. The
-priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
+`muspel issue new` and `issue edit` take `--score`. It accepts only the inputs of the tree's model, and only
+values on its scale. The priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
 
 The inputs sit together in the note, as a block under `score:`. When a tree switches model, the old scores stay in
 the notes and `muspel check` warns about each one until the issue is scored again. These issues rank as unscored.
@@ -422,7 +422,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
-| `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]…` | Writes a new note |
+| `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
 | `muspel issue list [-p P] [--plan] [--status] [--unscored] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |

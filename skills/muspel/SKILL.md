@@ -114,9 +114,9 @@ Split only when parts deliver results on their own, each worth closing even if t
 - Show the proposed split to the user before writing more than one note.
 
 **Score.** You score, not the user. The tree's model is `[scoring] model` in `muspel.toml`, `wsjf` when unset.
-Read [scoring.md](scoring.md), pick each input from its anchors, and set them together:
-`muspel issue edit <issue> --score business_value=3 --score time_criticality=5 --score risk_reduction=8
---score job_size=2`. When you cannot place an input, write in the note what you are unsure
+Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
+`muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score time_criticality=5
+--score risk_reduction=8 --score job_size=2`. When you cannot place an input, write in the note what you are unsure
 about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
 what is left.
 

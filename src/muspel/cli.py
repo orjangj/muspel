@@ -77,6 +77,10 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+SCORE_HELP = (
+    "set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
+    "manual: priority). Repeat for several"
+)
 ROOT_HELP = (
     "the tree to use (default: MUSPEL_ROOT, a muspel.toml above the working directory, the listed tree that "
     "links this checkout, then the default tree; see `muspel tree which`)"
@@ -170,6 +174,7 @@ def build_parser():
     p.add_argument("--template", metavar="FILE")
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP)
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
+    p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=SCORE_HELP)
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -191,8 +196,7 @@ def build_parser():
         default=[],
         type=_score,
         metavar="NAME=VALUE",
-        help="set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, "
-        "job_size; manual: priority); NAME= clears it. Repeat for several",
+        help=SCORE_HELP + "; NAME= clears it",
     )
     p.add_argument("--type", choices=list(TYPES))
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
@@ -416,6 +420,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             cwd=cwd,
             blocked_by=args.blocked_by,
             parent=args.parent,
+            scores=dict(args.score),
         )
         print(path)
     elif args.action == "show":
