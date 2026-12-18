@@ -30,6 +30,7 @@ from muspel.ops import (
     new_chore,
     new_epic,
     new_issue,
+    notes_json,
     plan_link,
     projects_json,
     prune,
@@ -151,6 +152,11 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
     # Projects.
+    p = command(top, "list", "list epics, issues and chores in one table")
+    p.add_argument("-p", "--project", help="only this project; every project by default")
+    p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
+    p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--json", action="store_true")
     group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "add", "add a project")
@@ -315,6 +321,25 @@ def _evidence(text):
 
 def _names(text):
     return [v.strip() for v in text.split(",") if v.strip()]
+
+
+def _run_list(args, tree):
+    text = notes_json(tree, project=args.project, status=args.status, include_closed=args.all)
+    if args.json:
+        print(text)
+        return 0
+    data = json.loads(text)
+    rows = []
+    for project in sorted({row["project"] for kind in ("epics", "issues", "chores") for row in data[kind]}):
+        for kind, key in (("epic", "epics"), ("issue", "issues"), ("chore", "chores")):
+            for row in data[key]:
+                if row["project"] != project:
+                    continue
+                when = row.get("plan") if kind == "issue" and row.get("status") == "open" else row.get("due")
+                rows.append([project, kind, _shown_status(row), when or "-", row["title"]])
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+    print(text_table(["PROJECT", "KIND", "STATUS", "PLAN/DUE", "TITLE"], rows, width=width))
+    return 0
 
 
 def _shown_status(row):
@@ -653,6 +678,8 @@ def _run(args, env, cwd, today):
         return _run_chore(args, tree, cwd, today, config_home)
     if args.command == "epic":
         return _run_epic(args, tree, cwd, today, config_home)
+    if args.command == "list":
+        return _run_list(args, tree)
     if args.command == "check":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")

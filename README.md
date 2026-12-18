@@ -435,6 +435,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
+| `muspel list [-p P] [--status\|--all] [--json]` | Lists open epics, issues and chores in one table, epics first, then issues by section and priority, then chores. PLAN/DUE shows an issue's plan or a due date |
 | `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--parent EPIC] [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--paths` adds each note's path |

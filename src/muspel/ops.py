@@ -323,6 +323,22 @@ def _with_status(tree, notes, status, include_closed):
     return notes if include_closed else [n for n in notes if n.is_open]
 
 
+def notes_json(tree, project=None, status=None, include_closed=False):
+    """Epics, issues and chores in one document, each list as its own `list` command gives it, with the issues by
+    project, section and rank."""
+    kwargs = {"project": project, "status": status, "include_closed": include_closed}
+    section = {plan: n for n, plan in enumerate(PLANS)}
+    issues = json.loads(list_json(tree, **kwargs))["issues"]
+    issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
+    data = {
+        "version": JSON_VERSION,
+        "epics": json.loads(epics_json(tree, **kwargs))["epics"],
+        "issues": issues,
+        "chores": json.loads(chores_json(tree, **kwargs))["chores"],
+    }
+    return json.dumps(data, indent=2)
+
+
 def resolve_issue(tree, arg, cwd):
     """An issue from a reference (`api:now:1`, `now:2`) or a note path, relative to cwd."""
     path = resolve_ref(tree, arg) if REF.match(arg) else (Path(cwd) / arg).resolve()
