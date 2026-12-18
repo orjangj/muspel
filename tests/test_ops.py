@@ -372,6 +372,27 @@ class ListJsonTest(TreeTestCase):
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 3.0)
 
+    def write_open_done_wontfix(self):
+        self.add("api")
+        self.write_issue("api", "open")
+        self.write_issue("api", "done", status="done")
+        self.write_issue("api", "dropped", status="wontfix")
+
+    def listed(self, **kwargs):
+        return [i["path"].rsplit("/", 1)[1] for i in json.loads(list_json(self.tree, **kwargs))["issues"]]
+
+    def test_list_json_by_default_lists_only_open_issues(self):
+        self.write_open_done_wontfix()
+        self.assertEqual(self.listed(), ["open.md"])
+
+    def test_list_json_all_lists_closed_issues_too(self):
+        self.write_open_done_wontfix()
+        self.assertEqual(sorted(self.listed(include_closed=True)), ["done.md", "dropped.md", "open.md"])
+
+    def test_list_json_status_done_lists_only_done_issues(self):
+        self.write_open_done_wontfix()
+        self.assertEqual(self.listed(status="done"), ["done.md"])
+
     def bug_json(self, repos, project="api", **meta):
         """repos: `host/path` names, or (name, tracker) pairs."""
         self.add("api")
