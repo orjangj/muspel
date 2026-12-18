@@ -35,6 +35,16 @@ class RemoteIdTest(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertEqual(remote_id(url), expected)
 
+    def test_remote_id_ssh_only_host_returns_web_host(self):
+        for url, expected in [
+            ("git@ssh.bitbucket.org:acme/api.git", "bitbucket.org/acme/api"),
+            ("ssh://git@altssh.bitbucket.org:443/acme/api.git", "bitbucket.org/acme/api"),
+            ("ssh://git@ssh.github.com:443/acme/api.git", "github.com/acme/api"),
+            ("ssh://git@altssh.gitlab.com:443/acme/api.git", "gitlab.com/acme/api"),
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(remote_id(url), expected)
+
     def test_remote_id_ssh_alias_is_stored_as_written(self):
         self.assertEqual(remote_id("git@github-work:acme/api.git"), "github-work/acme/api")
 

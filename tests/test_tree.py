@@ -11,6 +11,7 @@ from muspel.tree import (
     add_tree,
     init_tree,
     locate,
+    parse_repos,
     read_user_config,
     remove_path_link,
     remove_tree,
@@ -374,3 +375,11 @@ class LoadIssuesTest(TreeTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParseReposTest(unittest.TestCase):
+    def test_parse_repos_stored_ssh_host_reads_as_web_host(self):
+        urls, trackers, problems = parse_repos([{"url": "ssh.bitbucket.org/acme/fat", "tracker": "none"}])
+
+        expected = (["bitbucket.org/acme/fat"], {"bitbucket.org/acme/fat": "none"}, [])
+        self.assertEqual((urls, trackers, problems), expected)
