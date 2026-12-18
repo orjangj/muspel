@@ -287,6 +287,23 @@ class HistoryTest(TreeTestCase):
         self.assertIn("- 2026-12-01 [a](projects/api/issues/a.md) ([#9](https://github.com/acme/api/issues/9))", text)
         self.assertIn("  a shipped.", text)
 
+    def test_history_markdown_rebases_outcome_link_to_sibling_note(self):
+        body = "## Outcome\n\nSee [b](b.md).\n"
+        self.write_issue("api", "a", title="a", status="done", since="2026-12-01", body=body)
+
+        text = history_markdown(history(self.tree), self.root / "projects" / "api")
+
+        self.assertIn("  See [b](issues/b.md).", text)
+
+    def test_history_markdown_keeps_url_and_anchor_links(self):
+        body = "## Outcome\n\n[pr](https://github.com/acme/api/pull/1), [top](#top), [b](b.md#fix).\n"
+        self.write_issue("api", "a", title="a", status="done", since="2026-12-01", body=body)
+
+        text = history_markdown(history(self.tree), self.root)
+
+        expected = "  [pr](https://github.com/acme/api/pull/1), [top](#top), [b](projects/api/issues/b.md#fix)."
+        self.assertIn(expected, text)
+
     def test_history_json_is_versioned(self):
         self.done("api", "a", "2026-12-01")
 

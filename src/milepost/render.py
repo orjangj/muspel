@@ -38,6 +38,23 @@ def link(path, base):
     return Path(os.path.relpath(path, base)).as_posix()
 
 
+MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def rebase_links(text, source_dir, base):
+    """text with each relative markdown link target, written from source_dir, rewritten to be read from base.
+    URLs, mail links, absolute paths and bare anchors stay as they are."""
+
+    def swap(match):
+        target = match.group(1)
+        if ":" in target or target.startswith(("#", "/")):
+            return match.group(0)
+        path, hash_, anchor = target.partition("#")
+        return f"]({link((Path(source_dir) / path).resolve(), base)}{hash_}{anchor})"
+
+    return MD_LINK.sub(swap, text)
+
+
 def github_label(url):
     return f"[#{url.rstrip('/').rsplit('/', 1)[-1]}]({url})" if url else ""
 
@@ -375,7 +392,8 @@ def history_markdown(result, base, title="History"):
                 if issue.status == "wontfix":
                     line += " (won't fix)"
                 lines.append(line)
-                lines += [f"  {text}" if text else "" for text in issue.outcome.splitlines()]
+                outcome = rebase_links(issue.outcome, issue.path.parent, base)
+                lines += [f"  {text}" if text else "" for text in outcome.splitlines()]
     return "\n".join(lines) + "\n"
 
 
