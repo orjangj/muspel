@@ -206,10 +206,15 @@ def _chores_section(chores, base, by_path, with_projects=False):
     return "\n\n## Chores\n\n" + "\n".join(lines)
 
 
+def epic_children(epic_path, notes):
+    """The notes among notes whose parent is the epic at epic_path."""
+    target = Path(epic_path).resolve()
+    return [n for n in notes if n.parent and (n.path.parent / n.parent).resolve() == target]
+
+
 def epic_progress(epic, notes):
     """(done, total) over the issues and chores whose parent is the epic; a closed child counts as done."""
-    target = epic.path.resolve()
-    children = [n for n in notes if n.parent and (n.path.parent / n.parent).resolve() == target]
+    children = epic_children(epic.path, notes)
     return sum(1 for n in children if not n.is_open), len(children)
 
 
