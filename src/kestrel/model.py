@@ -188,19 +188,22 @@ class Issue:
         return section(self.body, "Outcome")
 
     @property
-    def ready_to_file(self):
+    def evidence_ready(self):
+        """A bug not filed yet whose evidence is enough to file it: reproduced, or static and observed."""
         evidence = set(self.evidence)
         return (
             self.type == "bug" and not self.github and ("reproduced" in evidence or {"static", "observed"} <= evidence)
         )
 
-    def to_json(self, root):
+    def to_json(self, root, file_to=()):
+        """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one."""
         return {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
             "title": self.title,
             "priority": self.priority,
-            "ready_to_file": self.ready_to_file,
+            "ready_to_file": self.evidence_ready and bool(file_to),
+            "file_to": list(file_to),
             "outcome": self.outcome,
             **{k: self.meta.get(k) for k in KEYS if k in self.meta},
         }
