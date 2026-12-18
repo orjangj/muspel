@@ -122,9 +122,9 @@ are not supported yet.
 project and epic, lead with outcomes, not issue counts. For a status report, add `milepost issue list --json --plan now`
 for work in progress and `--plan next` for what comes next. For repos on github.com, `gh` can add merged PRs and release tags.
 
-**End of a turn that changed notes.** Run `milepost check`; fix every error. Then `milepost generate`, and tell the
-user when ranks moved (compare `milepost issue list --json --plan now` before and after). The Stop hook sends you back
-when you forget.
+**End of a turn that changed notes.** Run `milepost check`; fix every error. Then `milepost generate`: after the files it
+rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
+Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
 
 ## Findings
 
@@ -145,4 +145,4 @@ The plugin runs three hooks. Each does nothing when `milepost` is not on `PATH`;
   to the session.
 - `milepost hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
-- `milepost hook stop` reports roadmaps that are out of date; run `milepost generate` and say which ranks moved.
+- `milepost hook stop` reports roadmaps that are out of date; run `milepost generate` and pass on the rank changes it prints.

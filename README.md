@@ -229,6 +229,21 @@ update ROADMAP.md
 …
 ```
 
+After the files it rewrote, `generate` prints the rank changes in each project roadmap:
+
+```sh
+$ milepost generate
+update projects/shop/ROADMAP.md
+update ROADMAP.md
+shop: "Upgrade the database driver" next:1 -> now:2
+shop: "Password reset link never expires" new -> now:1
+shop: "Drop the legacy cart" backlog:4 -> done
+```
+
+A row is listed when it is new, when it left (done, won't fix, or removed), when it changed section, or when it
+changed order against the rows around it. A row pushed down one place because another row arrived above it is
+not listed. `--json` gives the same as data.
+
 `generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
 text you write above or below them stays. `HISTORY.md` is fully generated. A hand edit inside either is lost at
 the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `milepost generate --check` changes
@@ -308,7 +323,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
 | `milepost tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
 | `milepost check [--json]` | Validates the notes; exits with 1 on errors |
-| `milepost generate [--check]` | Writes the roadmaps and `HISTORY.md` files |
+| `milepost generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
 | `milepost history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `milepost prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `milepost project add <name> <description> [--repo PATH]` | Adds a project |
@@ -453,7 +468,7 @@ The hooks connect every session to your tree, whichever repo you start Claude in
 - After each edit, `milepost hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
 - Before Claude stops, `milepost hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
-  `milepost generate` and tells you which ranks moved.
+  `milepost generate` and tells you the rank changes it prints.
 
 The hooks do nothing outside a milepost tree, and nothing when the `milepost` command is not installed.
 
