@@ -240,14 +240,26 @@ too:
 ```markdown
 ## Now
 
-| # | Issue | Type | Evidence | P | Parent | GitHub |
-|---|---|---|---|---|---|---|
-| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 5 |  |  |
-| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | 2 (3/2/3) |  |  |
+| # | Issue | Type | Evidence | P | Parent | GitHub | Blocked by |
+|---|---|---|---|---|---|---|---|
+| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 5 |  |  |  |
+| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | 2 (3/2/3) |  |  |  |
 ```
 
 An uncertain score shows its three scores next to the priority (complexity/risk/impact). An unscored issue shows
-`?` and ranks last. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
+`?` and ranks last.
+
+An issue can wait for other work. `blocked_by` lists notes (issues or chores, as paths relative to the note) or
+URLs, and the issue is blocked while any of them is open:
+
+```sh
+milepost issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
+milepost issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
+```
+
+A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
+what it waits for. A URL counts as open until you remove it: milepost does not read its state yet. `milepost check`
+warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
 ## Chores
@@ -303,11 +315,11 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost project link <name> [path]` | Links a checkout or folder to a project |
 | `milepost project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `milepost project list [--json]` | Lists projects with their open-issue counts |
-| `milepost issue new <type> <title> [-p P]` | Writes a new note |
+| `milepost issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]…` | Writes a new note |
 | `milepost issue show [--path] <issue>…` | Prints notes |
 | `milepost issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
 | `milepost issue search <text> [--json]` | Finds issues by title or body |
-| `milepost issue edit <issue> [options]` | Changes frontmatter fields |
+| `milepost issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
 | `milepost issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
 | `milepost chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
 | `milepost chore show [--path] <chore>…` | Prints chore notes |

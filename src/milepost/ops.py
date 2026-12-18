@@ -152,7 +152,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
-def new_issue(tree, project, kind, title, today, template=None, cwd=None):
+def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=()):
     tree.require_project(project)
     if kind in TYPES:
         kind, subtype = kind, ""
@@ -173,9 +173,10 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None):
     meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
     if kind == "bug":
         meta["evidence"] = ["assumed"]
-    meta.update(
-        {"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": "", "github": "", "score": ""}
-    )
+    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": ""})
+    if blocked_by:
+        meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
+    meta.update({"github": "", "score": ""})
     body = template_body(tree, project, kind, template=template, cwd=cwd)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path
@@ -401,11 +402,21 @@ def _relative(target, base_dir):
     return Path(os.path.relpath(target, base_dir)).as_posix()
 
 
-def edit_issue(tree, issue, today, updates=None, add_evidence=(), parent=None):
-    """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error."""
+def edit_issue(
+    tree, issue, today, updates=None, add_evidence=(), parent=None, blocked_by=None, add_blocked_by=(), cwd=None
+):
+    """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error.
+    blocked_by replaces the list (empty clears it); add_blocked_by appends."""
     from milepost.check import validate_issue
 
     updates = dict(updates or {})
+    if blocked_by is not None or add_blocked_by:
+        current = [] if blocked_by is not None else list(issue.blocked_by)
+        for arg in [*(blocked_by or []), *add_blocked_by]:
+            blocker = _blocker(tree, arg, issue.path.parent, cwd or tree.root)
+            if blocker not in current:
+                current.append(blocker)
+        updates["blocked_by"] = current
     if add_evidence:
         current = list(updates.get("evidence", issue.evidence))
         updates["evidence"] = current + [e for e in add_evidence if e not in current]
@@ -459,18 +470,20 @@ def transfer_issue(tree, issue, project, projects=None):
     for other in tree.issues():
         if other.parent and other.path.resolve() != old and (other.path.parent / other.parent).resolve() == old:
             set_fields(other.path, {"parent": _relative(new, other.path.parent)})
-    for chore in tree.chores():
+    for note in [*tree.issues(), *tree.chores()]:
+        if note.path.resolve() == old:
+            continue
         updates = {}
-        if chore.parent and (chore.path.parent / chore.parent).resolve() == old:
-            updates["parent"] = _relative(new, chore.path.parent)
+        if isinstance(note, Chore) and note.parent and (note.path.parent / note.parent).resolve() == old:
+            updates["parent"] = _relative(new, note.path.parent)
         moved = [
-            _relative(new, chore.path.parent) if "://" not in b and (chore.path.parent / b).resolve() == old else b
-            for b in chore.blocked_by
+            _relative(new, note.path.parent) if "://" not in b and (note.path.parent / b).resolve() == old else b
+            for b in note.blocked_by
         ]
-        if moved != chore.blocked_by:
+        if moved != note.blocked_by:
             updates["blocked_by"] = moved
         if updates:
-            set_fields(chore.path, updates)
+            set_fields(note.path, updates)
 
     # The moved note's own relative links now start from a different folder.
     text = issue.path.read_text()
@@ -487,6 +500,10 @@ def transfer_issue(tree, issue, project, projects=None):
     updates = {}
     if issue.parent:
         updates["parent"] = _relative((old.parent / issue.parent).resolve(), new.parent)
+    if issue.blocked_by:
+        updates["blocked_by"] = [
+            b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in issue.blocked_by
+        ]
     if project == SHARED:
         updates["projects"] = list(projects or [])
     if updates:
@@ -518,7 +535,13 @@ def github_repos(tree, issue):
 
 
 def issues_json(tree, issues):
-    rows = [i.to_json(tree.root, file_to=github_repos(tree, i)) for i in issues]
+    by_path = {n.path.resolve(): n for n in [*tree.issues(), *tree.chores()]}
+    rows = [
+        i.to_json(
+            tree.root, file_to=github_repos(tree, i), open_blockers=open_blockers(i, by_path) if i.is_open else []
+        )
+        for i in issues
+    ]
     return json.dumps({"version": JSON_VERSION, "issues": rows}, indent=2)
 
 

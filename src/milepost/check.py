@@ -4,7 +4,19 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from milepost.model import CHORE_KEYS, EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
+from milepost.model import (
+    CHORE_KEYS,
+    EVIDENCE,
+    KEYS,
+    PLANS,
+    SCORE_KEYS,
+    SCORES,
+    SHARED,
+    STATUSES,
+    TYPES,
+    parse_date,
+    parse_note,
+)
 from milepost.repo import is_repo_id
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
@@ -96,6 +108,9 @@ def _validate(issue, tree, today, projects, repos_of):
             if owners and repo not in owners:
                 warnings.append(f"github link to {repo}, not a repo of this project ({sorted(owners)})")
 
+    errors += _blocker_errors(issue, "issue")
+    warnings += _blocked_by_later_plan(issue)
+
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
@@ -123,18 +138,39 @@ def validate_chore(chore):
         target = (chore.path.parent / chore.parent).resolve()
         if not target.is_file() or target.parent.name != "issues":
             errors.append(f"parent '{chore.parent}' is not an issue note")
-    blockers = m.get("blocked_by")
+    return errors + _blocker_errors(chore, "chore")
+
+
+def _blocker_errors(note, kind):
+    """Errors in the blocked_by of an issue or chore: a list of note paths, relative to the note, or URLs."""
+    errors = []
+    blockers = note.meta.get("blocked_by")
     if blockers not in (None, "") and not isinstance(blockers, list):
-        errors.append("blocked_by must be a list of notes or URLs, like [other-chore.md, ../issues/x.md]")
-    for blocker in chore.blocked_by:
+        errors.append("blocked_by must be a list of notes or URLs, like [other.md, ../chores/x.md]")
+    for blocker in note.blocked_by:
         if is_url(blocker):
             continue
-        target = (chore.path.parent / blocker).resolve()
-        if target == chore.path.resolve():
-            errors.append("a chore cannot be blocked by itself")
+        target = (note.path.parent / blocker).resolve()
+        if target == note.path.resolve():
+            errors.append(f"this {kind} cannot be blocked by itself")
         elif not target.is_file():
-            errors.append(f"blocked_by '{blocker}' is not a note next to this chore, or a URL")
+            errors.append(f"blocked_by '{blocker}' is not a note relative to this {kind}, or a URL")
     return errors
+
+
+def _blocked_by_later_plan(issue):
+    """Warnings for an issue in now whose open issue blockers are planned for next or backlog."""
+    if not (issue.is_open and issue.plan == "now"):
+        return []
+    warnings = []
+    for blocker in issue.blocked_by:
+        target = (issue.path.parent / blocker).resolve()
+        if is_url(blocker) or not target.is_file() or target.parent.name != "issues":
+            continue
+        meta = parse_note(target.read_text())[0] or {}
+        if meta.get("status") == "open" and meta.get("plan") in ("next", "backlog"):
+            warnings.append(f"in now but blocked by '{blocker}', planned for {meta['plan']}")
+    return warnings
 
 
 def check_tree(tree, today):
