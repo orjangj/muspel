@@ -8,8 +8,19 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muspel import upstream
-from muspel.model import SHARED, TYPES, Chore, Epic, Issue, dump_frontmatter, is_one_line, parse_date, split_frontmatter
-from muspel.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
+from muspel.model import (
+    PLANS,
+    SHARED,
+    TYPES,
+    Chore,
+    Epic,
+    Issue,
+    dump_frontmatter,
+    is_one_line,
+    parse_date,
+    split_frontmatter,
+)
+from muspel.render import JSON_VERSION, epic_children, epic_key, epic_progress, note_index, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
     MuspelError,
@@ -282,9 +293,9 @@ def prune(tree, today, dry_run=False, touched=None):
     return list(targets.values())
 
 
-def list_json(tree, project=None, plan=None, status=None, unscored=False, include_closed=False):
-    """Open issues, or all with include_closed, or those with one status."""
-    issues = tree.issues()
+def list_json(tree, project=None, plan=None, status=None, unscored=False, include_closed=False, parent=None):
+    """Open issues, or all with include_closed, or those with one status. parent: an epic's path; only its issues."""
+    issues = tree.issues() if parent is None else epic_children(parent, tree.issues())
     if project:
         tree.require_project(project)
         issues = [i for i in issues if i.project == project or (i.project == SHARED and project in i.projects)]
@@ -481,14 +492,9 @@ def edit_epic(epic, due=None):
     set_fields(epic.path, {"due": due})
 
 
-def epic_children(tree, epic):
-    """Issues and chores whose parent is the epic."""
-    target = epic.path.resolve()
-    return [n for n in [*tree.issues(), *tree.chores()] if n.parent and (n.path.parent / n.parent).resolve() == target]
-
-
-def epics_json(tree, project=None, status=None, include_closed=False):
-    """Open epics, or all with include_closed, or those with one status."""
+def epics_json(tree, project=None, status=None, include_closed=False, children=False):
+    """Open epics, or all with include_closed, or those with one status. children: add each epic's issues, by
+    rank, then its chores, by due date; closed ones only with include_closed."""
     epics = tree.epics()
     if project:
         tree.require_project(project)
@@ -500,7 +506,43 @@ def epics_json(tree, project=None, status=None, include_closed=False):
     notes = [*tree.issues(), *tree.chores()]
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
     rows = [e.to_json(tree.root, *epic_progress(e, notes)) for e in epics]
+    if children:
+        for epic, row in zip(epics, rows, strict=True):
+            row["children"] = _child_rows(tree, epic, notes, include_closed)
     return json.dumps({"version": JSON_VERSION, "epics": rows}, indent=2)
+
+
+def _child_rows(tree, epic, notes, include_closed):
+    shown = [n for n in epic_children(epic.path, notes) if include_closed or n.is_open]
+    section = {plan: n for n, plan in enumerate(PLANS)}
+    issues = sorted(
+        (n for n in shown if isinstance(n, Issue)), key=lambda i: (section.get(i.plan, len(PLANS)), i.sort_key())
+    )
+    chores = sorted((n for n in shown if isinstance(n, Chore)), key=_chore_key)
+    return [
+        {
+            "kind": "issue",
+            "path": str(i.path.relative_to(tree.root)),
+            "title": i.title,
+            "status": i.status,
+            "plan": i.plan,
+            "priority": i.priority,
+        }
+        for i in issues
+    ] + [
+        {
+            "kind": "chore",
+            "path": str(c.path.relative_to(tree.root)),
+            "title": c.title,
+            "status": c.status,
+            "due": c.meta.get("due") or "",
+        }
+        for c in chores
+    ]
+
+
+def _chore_key(chore):
+    return (chore.project, chore.due is None, chore.due or datetime.date.min, chore.title)
 
 
 def epic_from_issue(tree, issue, today, touched=None):
@@ -525,9 +567,9 @@ def epic_from_issue(tree, issue, today, touched=None):
     return new
 
 
-def chores_json(tree, project=None, status=None, include_closed=False):
-    """Open chores, or all with include_closed, or those with one status."""
-    chores = tree.chores()
+def chores_json(tree, project=None, status=None, include_closed=False, parent=None):
+    """Open chores, or all with include_closed, or those with one status. parent: an epic's path; only its chores."""
+    chores = tree.chores() if parent is None else epic_children(parent, tree.chores())
     if project:
         tree.require_project(project)
         chores = [c for c in chores if c.project == project]
@@ -536,7 +578,7 @@ def chores_json(tree, project=None, status=None, include_closed=False):
     elif not include_closed:
         chores = [c for c in chores if c.is_open]
     by_path = note_index(tree, [*tree.issues(), *tree.chores()])
-    chores.sort(key=lambda c: (c.project, c.due is None, c.due or datetime.date.min, c.title))
+    chores.sort(key=_chore_key)
     rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in chores]
     return json.dumps({"version": JSON_VERSION, "chores": rows}, indent=2)
 

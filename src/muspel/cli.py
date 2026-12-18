@@ -21,7 +21,6 @@ from muspel.ops import (
     edit_epic,
     edit_issue,
     edit_project,
-    epic_children,
     epic_from_issue,
     epics_json,
     issues_json,
@@ -46,6 +45,7 @@ from muspel.ops import (
 )
 from muspel.render import (
     JSON_VERSION,
+    epic_children,
     generate,
     history,
     history_markdown,
@@ -77,6 +77,7 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+PARENT_FILTER_HELP = "only the children of this epic: a reference like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
     "set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
@@ -184,6 +185,7 @@ def build_parser():
     p.add_argument("--plan", choices=PLANS)
     p.add_argument("--status", choices=STATUSES, help="only issues with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
@@ -240,6 +242,7 @@ def build_parser():
     p.add_argument("-p", "--project")
     p.add_argument("--status", choices=STATUSES, help="only notes with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
     p.add_argument("chore", help=CHORE_HELP)
@@ -267,6 +270,7 @@ def build_parser():
     p.add_argument("-p", "--project")
     p.add_argument("--status", choices=STATUSES, help="only notes with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument("--children", action="store_true", help="list each epic's issues, then its chores, below it")
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change the due date; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
@@ -283,6 +287,10 @@ def build_parser():
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
     p.add_argument("event", choices=["session-start", "post-edit", "stop"])
     return parser
+
+
+def _epic_path(tree, arg, cwd):
+    return resolve_epic(tree, arg, cwd).path if arg else None
 
 
 def _score(text):
@@ -439,6 +447,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             status=args.status,
             include_closed=args.all,
             unscored=args.unscored,
+            parent=_epic_path(tree, args.parent, cwd),
         )
         _print_issues(tree, text, args.json, paths=args.paths)
     elif args.action == "search":
@@ -499,7 +508,13 @@ def _run_chore(args, tree, cwd, today, config_home):
             path = resolve_chore(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
-        text = chores_json(tree, project=args.project, status=args.status, include_closed=args.all)
+        text = chores_json(
+            tree,
+            project=args.project,
+            status=args.status,
+            include_closed=args.all,
+            parent=_epic_path(tree, args.parent, cwd),
+        )
         if args.json:
             print(text)
         else:
@@ -543,14 +558,19 @@ def _run_epic(args, tree, cwd, today, config_home):
             path = resolve_epic(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
-        text = epics_json(tree, project=args.project, status=args.status, include_closed=args.all)
+        text = epics_json(
+            tree, project=args.project, status=args.status, include_closed=args.all, children=args.children
+        )
         if args.json:
             print(text)
         else:
-            rows = [
-                [e["project"], e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]]
-                for e in json.loads(text)["epics"]
-            ]
+            rows = []
+            for e in json.loads(text)["epics"]:
+                rows.append([e["project"], e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]])
+                rows += [
+                    ["", c["status"], c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
+                    for c in e.get("children", [])
+                ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
             print(text_table(["PROJECT", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
     elif args.action == "from-issue":
@@ -567,7 +587,7 @@ def _run_epic(args, tree, cwd, today, config_home):
             reopen_chore(epic, today)
         print(epic.path)
         if args.action == "close":
-            for child in epic_children(tree, epic):
+            for child in epic_children(epic.path, [*tree.issues(), *tree.chores()]):
                 if child.is_open:
                     print(f'{child.project}: "{child.title}" is still open')
     return 0

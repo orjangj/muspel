@@ -337,3 +337,64 @@ class EpicTransferTest(EpicTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EpicChildrenTest(EpicTestCase):
+    """`issue list --parent` and `chore list --parent` filter by epic; `epic list --children` nests them."""
+
+    def setUp(self):
+        super().setUp()
+        self.login = self.epic("Login rework")
+        self.issue("Hash passwords", "--parent", str(self.login))
+        self.issue("Unrelated")
+        self.chore("Rotate keys", "--parent", str(self.login))
+        self.cli_ok("issue", "close", str(self.issue("Old step", "--parent", str(self.login))))
+        self.cli_ok("generate")
+
+    def titles(self, *args, key):
+        return [row["title"] for row in json.loads(self.cli_ok(*args, "--json"))[key]]
+
+    def test_issue_list_parent_lists_only_open_children_of_the_epic(self):
+        self.assertEqual(self.titles("issue", "list", "--parent", "api:epics:1", key="issues"), ["Hash passwords"])
+
+    def test_issue_list_parent_all_adds_closed_children(self):
+        titles = self.titles("issue", "list", "--parent", str(self.login), "--all", key="issues")
+        self.assertEqual(sorted(titles), ["Hash passwords", "Old step"])
+
+    def test_chore_list_parent_lists_only_children_of_the_epic(self):
+        self.chore("Other chore")
+        self.assertEqual(self.titles("chore", "list", "--parent", "api:epics:1", key="chores"), ["Rotate keys"])
+
+    def test_issue_list_parent_that_is_not_an_epic_is_an_error(self):
+        code, _, err = self.run_cli("issue", "list", "--parent", "api:backlog:1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not an epic note", err)
+
+    def test_epic_list_children_json_lists_open_issues_then_chores(self):
+        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+        self.assertEqual(
+            [(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords"), ("chore", "Rotate keys")]
+        )
+
+    def test_epic_list_children_lists_issues_by_section_then_priority(self):
+        self.cli_ok("issue", "move", str(self.issue("Later step", "--parent", str(self.login))), "now")
+
+        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+
+        self.assertEqual([c["title"] for c in row["children"]][:2], ["Later step", "Hash passwords"])
+
+    def test_epic_list_children_all_adds_closed_children(self):
+        row = json.loads(self.cli_ok("epic", "list", "--children", "--all", "--json"))["epics"][0]
+        self.assertIn("Old step", [c["title"] for c in row["children"]])
+
+    def test_epic_list_without_children_has_no_children_key(self):
+        row = json.loads(self.cli_ok("epic", "list", "--json"))["epics"][0]
+        self.assertNotIn("children", row)
+
+    def test_epic_list_children_text_indents_children_under_the_epic(self):
+        lines = self.cli_ok("epic", "list", "--children").splitlines()
+        self.assertEqual(
+            [line.split()[-2:] for line in lines[1:]], [["Login", "rework"], ["Hash", "passwords"], ["Rotate", "keys"]]
+        )
+        self.assertIn("issue  Hash passwords", lines[2])
+        self.assertIn("chore  Rotate keys", lines[3])
