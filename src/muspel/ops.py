@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muspel import upstream
-from muspel.model import SHARED, TYPES, Chore, Epic, Issue, dump_frontmatter, parse_date, split_frontmatter
+from muspel.model import SHARED, TYPES, Chore, Epic, Issue, dump_frontmatter, is_one_line, parse_date, split_frontmatter
 from muspel.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
@@ -171,6 +171,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
 
 def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None):
     """scores: inputs of the tree's scoring model, by name. A score the model refuses writes no note."""
+    _require_one_line("title", title)
     tree.require_project(project)
     if kind in TYPES:
         kind, subtype = kind, ""
@@ -334,7 +335,13 @@ def _note_path(tree, arg, cwd):
     return path
 
 
+def _require_one_line(name, text):
+    if not is_one_line(text):
+        raise MuspelError(f"{name} must be one line without control characters: {text!r}")
+
+
 def _blocker(tree, arg, base_dir, cwd):
+    _require_one_line("blocked_by", arg)
     return arg if "://" in arg else _relative(_note_path(tree, arg, cwd), base_dir)
 
 

@@ -2,6 +2,7 @@
 
 import datetime
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -93,6 +94,12 @@ BLOCK_KEY = re.compile(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$")
 
 
 MAPPING_KEYS = {"score"}  # keys whose block is a mapping; every other block is a list
+
+
+def is_one_line(text):
+    """True when text holds no control character and no line or paragraph separator: written into a note, it stays
+    on its line."""
+    return not any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in str(text))
 
 
 def _parse_block(lines, mapping=False):
