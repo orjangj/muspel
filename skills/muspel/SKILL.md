@@ -28,7 +28,8 @@ muspel finds the tree from `--root`, then `MUSPEL_ROOT`, then a `muspel.toml` ab
 listed tree that links the current checkout's remote, then a folder linked on this machine, then the default tree.
 `muspel tree which` shows the choice. When no tree is found, say so and suggest `muspel project link <project>` or
 `muspel tree default <tree>`; never create a tree unless asked. Inside a folder linked to a project
-(`muspel project which`), commands that take a project default to it.
+(`muspel project which`), commands that take a project default to it. Change a project's description with
+`muspel project edit <project> --description <text>`, never by hand.
 
 ## Issue notes
 

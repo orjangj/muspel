@@ -408,6 +408,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
+| `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |

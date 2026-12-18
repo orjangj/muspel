@@ -20,6 +20,7 @@ from muspel.ops import (
     edit_chore,
     edit_epic,
     edit_issue,
+    edit_project,
     epic_children,
     epic_from_issue,
     epics_json,
@@ -143,7 +144,7 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
     # Projects.
-    group = command(top, "project", "add, link and list projects")
+    group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "add", "add a project")
     p.add_argument("project")
@@ -152,6 +153,9 @@ def build_parser():
     p = command(sub, "link", "link a checkout or folder to a project (a folder with no remote: on this machine only)")
     p.add_argument("project")
     p.add_argument("path", nargs="?", default=".")
+    p = command(sub, "edit", "change a project's description; its repos stay")
+    p.add_argument("project")
+    p.add_argument("--description", required=True)
     command(sub, "which", "print the project of the current checkout; exit 1 when it is not linked")
     p = command(sub, "list", "list projects with their open-issue counts")
     p.add_argument("--json", action="store_true")
@@ -357,6 +361,9 @@ def _run_project(args, tree, cwd, config_home):
         print(tree.project_dir(args.project))
     elif args.action == "link":
         print(link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home))
+    elif args.action == "edit":
+        edit_project(tree, args.project, args.description)
+        print(tree.project_dir(args.project) / "ROADMAP.md")
     elif args.action == "which":
         project = which_project(tree, cwd, config_home=config_home)
         if project is None:

@@ -733,3 +733,39 @@ class GeneratedGuardTest(CliTestCase):
         history_file.write_text(history_file.read_text() + "\nhand line\n")
 
         self.assertEqual(self.post_edit(history_file)[0], 2)
+
+
+class ProjectEditTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        self.roadmap.write_text(
+            "---\ndescription: Backend API\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n\n"
+            "# api\n\nHand-written header.\n"
+        )
+
+    def test_project_edit_description_replaces_it(self):
+        code, _, err = self.run_cli("project", "edit", "api", "--description", "Public REST API")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(parse_note(self.roadmap.read_text())[0]["description"], "Public REST API")
+
+    def test_project_edit_description_keeps_repos_and_header(self):
+        self.run_cli("project", "edit", "api", "--description", "Public REST API")
+
+        text = self.roadmap.read_text()
+        self.assertIn("  - url: github.com/acme/api\n    tracker: self\n", text)
+        self.assertIn("Hand-written header.", text)
+
+    def test_project_edit_unknown_project_fails(self):
+        code, _, err = self.run_cli("project", "edit", "ghost", "--description", "x")
+
+        self.assertEqual(code, 2)
+        self.assertIn("no project 'ghost'", err)
+
+    def test_project_edit_empty_description_fails(self):
+        code, _, err = self.run_cli("project", "edit", "api", "--description", " ")
+
+        self.assertEqual(code, 2)
+        self.assertIn("description", err)

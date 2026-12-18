@@ -35,6 +35,15 @@ def _write_project_meta(tree, project, meta):
     path.write_text(project_frontmatter(meta["description"], meta["repos"], meta["trackers"]) + rest)
 
 
+def edit_project(tree, project, description):
+    """Replace a project's description; its repos, trackers and the roadmap text stay."""
+    tree.require_project(project)
+    if not description.strip():
+        raise MuspelError("the description must not be empty")
+    meta = tree.project_meta(project)
+    _write_project_meta(tree, project, {**meta, "description": description.strip()})
+
+
 @dataclass
 class LinkPlan:
     """What linking a folder would write: a repo name in the tree, or a path link on this machine."""
