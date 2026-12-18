@@ -12,6 +12,7 @@ from muspel import __version__
 from muspel.check import check_tree
 from muspel.model import BLOCKED, EVIDENCE, LIST_STATUSES, PLANS, STATUSES, TYPES, parse_note
 from muspel.ops import (
+    SORTS,
     Touched,
     apply_link,
     chores_json,
@@ -156,6 +157,13 @@ def build_parser():
     p.add_argument("-p", "--project", help="only this project; every project by default")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
+    p.add_argument(
+        "--sort",
+        choices=list(SORTS),
+        default="rank",
+        help="rank (default): per project, epics, issues by section and priority, chores; priority: highest first; "
+        "due: soonest first; created: oldest first; title. Any but rank sorts across projects and kinds",
+    )
     p.add_argument("--json", action="store_true")
     group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
@@ -324,12 +332,12 @@ def _names(text):
 
 
 def _run_list(args, tree):
-    text = notes_json(tree, project=args.project, status=args.status, include_closed=args.all)
+    text = notes_json(tree, project=args.project, status=args.status, include_closed=args.all, sort=args.sort)
     if args.json:
         print(text)
         return 0
     data = json.loads(text)
-    rows = []
+    rows, sources = [], []
     for project in sorted({row["project"] for kind in ("epics", "issues", "chores") for row in data[kind]}):
         for kind, key in (("epic", "epics"), ("issue", "issues"), ("chore", "chores")):
             for row in data[key]:
@@ -337,6 +345,10 @@ def _run_list(args, tree):
                     continue
                 when = row.get("plan") if kind == "issue" and row.get("status") == "open" else row.get("due")
                 rows.append([project, kind, _shown_status(row), when or "-", row["title"]])
+                sources.append(row)
+    if SORTS[args.sort]:
+        order = sorted(range(len(rows)), key=lambda n: SORTS[args.sort](sources[n]))
+        rows = [rows[n] for n in order]
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
     print(text_table(["PROJECT", "KIND", "STATUS", "PLAN/DUE", "TITLE"], rows, width=width))
     return 0
