@@ -62,7 +62,8 @@ score: confident          # confident | uncertain
   `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
   always an epic; a chore's is an epic or the issue it serves. When `check` warns that a parent is an issue,
   suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
-  issue's own into a new issue under the epic. Prefer an epic with several small issues to one umbrella issue.
+  issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
+  their own; steps toward one result stay in one issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
   A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
@@ -101,18 +102,14 @@ it under 60 characters, about eight words, and make it say what the note is abou
 - Name the exact command, field or identifier. Leave out the project name, since the folder gives it, and openers
   such as "Investigate", "Issue with" or "Problem:".
 
-**Split work before writing it down.** Small, isolated issues get done; an umbrella issue hides its progress and
-averages unlike work into one score. Before writing a note, ask whether the work is several changes that can each
-be done, verified and closed alone, each with its own pull request and its own "Done when". If so:
+**Keep one issue per outcome.** An issue is one cohesive change that delivers one result someone notices: a fixed
+bug, a usable feature. The commits it takes are steps in its Fix direction or Proposal, not issues of their own.
+Split only when parts deliver results on their own, each worth closing even if the other parts never happen. If so:
 
-- Write one note per such change. Several symptoms of one root cause stay one bug: never cut a Mechanism chain
-  apart.
-- A step whose whole value is another note's value is a chore under that note, not an issue.
-- Keep one note when the pieces only make sense together: one pull request, or one design decision.
-- Score each piece on its own impact, not the goal's: a cheap step of a low-impact goal must not outrank real
-  work.
-- Put the pieces under one epic so they are found and reported together, and set `blocked_by` where one piece
-  must wait for another.
+- Write one note per such part, scored on its own impact, not the goal's.
+- Several symptoms of one root cause stay one bug: never cut a Mechanism chain apart.
+- A step whose whole value is another note's value is a step in that note, or a chore under it, not an issue.
+- Put the parts under one epic, and set `blocked_by` where one part must wait for another.
 - Show the proposed split to the user before writing more than one note.
 
 **Score.** You score, not the user. Read [scoring.md](scoring.md), pick each score from its anchors, and set
