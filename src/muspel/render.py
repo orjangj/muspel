@@ -79,8 +79,10 @@ def _table(issues, base, by_path, with_projects=False):
     if not issues:
         return "_None._"
     head = ["#", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "GitHub"]
+    head.append("Blocked by")
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    for rank, issue in enumerate(sorted(issues, key=lambda i: i.sort_key()), 1):
+    ranked = sorted(issues, key=lambda i: (bool(open_blockers(i, by_path)), i.sort_key()))
+    for rank, issue in enumerate(ranked, 1):
         cells = [str(rank), f"[{issue.title}]({link(issue.path, base)})"]
         if with_projects:
             cells.append(_projects_cell(issue))
@@ -90,6 +92,7 @@ def _table(issues, base, by_path, with_projects=False):
             _priority_cell(issue),
             _parent_cell(issue, by_path, base),
             github_label(issue.github),
+            _blocker_cell(issue, open_blockers(issue, by_path), by_path, base),
         ]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
@@ -108,8 +111,8 @@ def _belongs_to(issue, project):
 
 
 def open_blockers(chore, by_path):
-    """The blockers of a chore that are still open: a URL always (its state is not read), a note while it is open
-    or missing."""
+    """The blockers of an issue or chore that are still open: a URL always (its state is not read), a note while it
+    is open or missing."""
     result = []
     for blocker in chore.blocked_by:
         if "://" in blocker:

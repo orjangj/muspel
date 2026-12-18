@@ -45,6 +45,7 @@ risk: 4                   # 1-5
 impact: 3                 # 1-5
 plan: now                 # now | next | backlog
 parent: epic.md           # optional; path of the epic note, relative to this note
+blocked_by: [other.md]    # optional; notes (issues or chores) or URLs this issue waits for
 github:                   # set when filed
 score: confident          # confident | uncertain
 ---
@@ -57,6 +58,9 @@ score: confident          # confident | uncertain
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - An epic is an issue note with a short noun-phrase title ("Login rework"). Children name it as `parent`.
+- When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
+  A blocked issue ranks last in its section. Never plan an issue for Now while it waits for one in Next or
+  Backlog; `check` warns about that.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
   Never edit a generated block or `HISTORY.md`.

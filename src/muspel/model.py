@@ -25,6 +25,7 @@ KEYS = [
     "impact",
     "plan",
     "parent",
+    "blocked_by",
     "github",
     "score",
 ]
@@ -198,6 +199,11 @@ class Issue:
         return str(self.meta.get("parent") or "")
 
     @property
+    def blocked_by(self):
+        value = self.meta.get("blocked_by")
+        return value if isinstance(value, list) else []
+
+    @property
     def uncertain(self):
         return self.meta.get("score") == "uncertain"
 
@@ -236,8 +242,9 @@ class Issue:
             self.type == "bug" and not self.github and ("reproduced" in evidence or {"static", "observed"} <= evidence)
         )
 
-    def to_json(self, root, file_to=()):
-        """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one."""
+    def to_json(self, root, file_to=(), open_blockers=()):
+        """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one. open_blockers: the
+        blocked_by entries that are still open."""
         return {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
@@ -245,6 +252,8 @@ class Issue:
             "priority": self.priority,
             "ready_to_file": self.evidence_ready and bool(file_to),
             "file_to": list(file_to),
+            "blocked": bool(open_blockers),
+            "open_blockers": list(open_blockers),
             "outcome": self.outcome,
             **{k: self.meta.get(k) for k in KEYS if k in self.meta},
         }

@@ -136,6 +136,7 @@ def build_parser():
     p.add_argument("title")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--template", metavar="FILE")
+    p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -161,6 +162,8 @@ def build_parser():
     p.add_argument("--add-evidence", type=_evidence, default=[], metavar="E[,E]", help="add to the list")
     p.add_argument("--parent", metavar="ISSUE", help="the epic: a reference or a note path; '' to clear")
     p.add_argument("--github", metavar="URL", help="the GitHub issue or pull request; '' to clear")
+    p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
+    p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="for an issue in shared: the projects it affects")
     p = command(sub, "close", "close an issue: set status and since, add an Outcome section")
     p.add_argument("issue", help=ISSUE_HELP)
@@ -271,7 +274,17 @@ def _run_issue(args, tree, cwd, today, config_home):
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
             raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        print(new_issue(tree, project, args.type, args.title, today=today, template=args.template, cwd=cwd))
+        path = new_issue(
+            tree,
+            project,
+            args.type,
+            args.title,
+            today=today,
+            template=args.template,
+            cwd=cwd,
+            blocked_by=args.blocked_by,
+        )
+        print(path)
     elif args.action == "show":
         for arg in args.issues:
             path = resolve_issue(tree, arg, cwd).path
@@ -298,7 +311,17 @@ def _run_issue(args, tree, cwd, today, config_home):
         parent = args.parent
         if parent == "":
             updates["parent"], parent = "", None
-        edit_issue(tree, issue, today, updates=updates, add_evidence=args.add_evidence, parent=parent)
+        edit_issue(
+            tree,
+            issue,
+            today,
+            updates=updates,
+            add_evidence=args.add_evidence,
+            parent=parent,
+            blocked_by=None if args.blocked_by is None else [b for b in args.blocked_by if b],
+            add_blocked_by=args.add_blocked_by,
+            cwd=cwd,
+        )
         print(issue.path)
     elif args.action == "transfer":
         print(transfer_issue(tree, resolve_issue(tree, args.issue, cwd), args.project, projects=args.projects))
