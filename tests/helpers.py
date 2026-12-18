@@ -27,7 +27,7 @@ class TreeTestCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.config_home = self.tmp / "config"
-        self.root = self.tmp / "plans"
+        self.root = self.tmp / "notes"
         init_tree(self.root, config_home=self.config_home)
         self.tree = Tree(self.root)
 

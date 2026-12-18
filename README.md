@@ -28,11 +28,11 @@ For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
 Create a tree, the folder that holds your projects and their issues:
 
 ```sh
-kestrel tree init ~/plans
+kestrel tree init ~/notes
 ```
 
-This writes `~/plans/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/plans` to the list of trees in `~/.config/kestrel/config.toml`. The first tree you add becomes the default, so
+This writes `~/notes/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
+`~/notes` to the list of trees in `~/.config/kestrel/config.toml`. The first tree you add becomes the default, so
 `kestrel` finds it from any folder.
 
 With more than one tree, link your checkouts to projects (below): in a linked checkout, kestrel uses the tree that
@@ -70,7 +70,7 @@ exists on one machine only, so its link stays on that machine. Once such a check
 The tree then looks like this:
 
 ```
-~/plans/
+~/notes/
   kestrel.toml
   ROADMAP.md                    Now and Next across all projects
   projects/
@@ -89,7 +89,7 @@ command prints the path of the new file:
 
 ```sh
 $ kestrel issue new bug "Password reset link never expires" -p shop
-/home/you/plans/projects/shop/issues/password-reset-link-never-expires.md
+/home/you/notes/projects/shop/issues/password-reset-link-never-expires.md
 ```
 
 The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `enhancement`, `maintenance`,
@@ -334,14 +334,14 @@ edit it by hand:
 
 ```toml
 trees = [
-    "~/plans",
-    "~/work/plans",
+    "~/notes",
+    "~/work/notes",
 ]
-default = "~/plans"
+default = "~/notes"
 
 # folders with no remote, linked to a project with `kestrel project link`
 [links]
-"~/scratch/prototype" = { tree = "~/plans", project = "app" }
+"~/scratch/prototype" = { tree = "~/notes", project = "app" }
 ```
 
 kestrel finds the tree in this order, and uses the first match:

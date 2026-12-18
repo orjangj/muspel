@@ -19,7 +19,7 @@ class CliTestCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.root = self.tmp / "plans"
+        self.root = self.tmp / "notes"
         self.env = {"XDG_CONFIG_HOME": str(self.tmp / "config")}
 
     def run_cli(self, *args, cwd=None):
@@ -68,7 +68,7 @@ class TreeCommandTest(CliTestCase):
         self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 2)
 
     def test_tree_init_relative_path_is_from_working_directory(self):
-        code, _, _ = self.run_cli("tree", "init", "plans")
+        code, _, _ = self.run_cli("tree", "init", "notes")
 
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "kestrel.toml").is_file())
