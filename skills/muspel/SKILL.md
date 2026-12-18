@@ -90,6 +90,17 @@ not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspe
 run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
 evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
 
+**Write the title.** The title names the note in every table, and its first 60 characters become the file name. Keep
+it under 60 characters, about eight words, and make it say what the note is about without the body:
+
+- Bug: the symptom, as a statement of what is broken. "Note file names are cut in the middle of a word", not
+  "Fix slugify".
+- Feature or task: the outcome, in the imperative. "Document the --json output format".
+- Chore: the action, in the imperative. "Review the cc-common bump in tern-fw".
+- Epic: the goal. "Release muspel 0.1.0".
+- Name the exact command, field or identifier. Leave out the project name, since the folder gives it, and openers
+  such as "Investigate", "Issue with" or "Problem:".
+
 **Split work before writing it down.** Small, isolated issues get done; an umbrella issue hides its progress and
 averages unlike work into one score. Before writing a note, ask whether the work is several changes that can each
 be done, verified and closed alone, each with its own pull request and its own "Done when". If so:
