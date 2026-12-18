@@ -2,11 +2,17 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 from muspel.errors import MuspelError
 
 FIBONACCI = (1, 2, 3, 5, 8, 13, 20)
 OLD_SCORE_KEYS = ("complexity", "risk", "impact", "score")  # the scoring before the model pool
+
+
+def _one_decimal(value):
+    """value rounded to one decimal, halves up: 0.15 is 0.2."""
+    return float(value.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
 @dataclass(frozen=True)
@@ -48,8 +54,8 @@ WSJF = Model(
         "risk_reduction": FIBONACCI,
         "job_size": FIBONACCI,
     },
-    formula=lambda business_value, time_criticality, risk_reduction, job_size: round(
-        (business_value + time_criticality + risk_reduction) / job_size, 1
+    formula=lambda business_value, time_criticality, risk_reduction, job_size: _one_decimal(
+        Decimal(business_value + time_criticality + risk_reduction) / Decimal(job_size)
     ),
     tiebreak="time_criticality",
 )

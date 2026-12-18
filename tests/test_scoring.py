@@ -36,6 +36,14 @@ class WsjfPriorityTest(unittest.TestCase):
         issue = wsjf_issue(business_value=5, time_criticality=3, risk_reduction=2, job_size=3)
         self.assertEqual(issue.priority, 3.3)
 
+    def test_priority_rounds_half_up(self):
+        issue = wsjf_issue(business_value=1, time_criticality=1, risk_reduction=1, job_size=20)
+        self.assertEqual(issue.priority, 0.2)  # 0.15
+
+    def test_priority_highest_is_sixty(self):
+        issue = wsjf_issue(business_value=20, time_criticality=20, risk_reduction=20, job_size=1)
+        self.assertEqual(issue.priority, 60.0)
+
     def test_equal_priority_ranks_higher_time_criticality_first(self):
         urgent = wsjf_issue(business_value=1, time_criticality=5, risk_reduction=2, job_size=2)
         valuable = wsjf_issue(business_value=5, time_criticality=1, risk_reduction=2, job_size=2)

@@ -211,7 +211,10 @@ priority = (business_value + time_criticality + risk_reduction) / job_size
 The top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. A serious
 bug with a quick fix (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature with no deadline
 (value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, the higher time criticality comes first,
-then the older note.
+then the older note. The priority runs from 0.2 to 60; most issues land between 0.5 and 8.
+
+WSJF is an established model, and close to the one muspel used before: impact became business value, risk became
+risk reduction and complexity became job size. Time criticality is new.
 
 With `manual`, you set the priority yourself, a whole number from 0 to 10: `--score priority=7`.
 
