@@ -13,11 +13,11 @@ from muspel.tree import CONFIG_FILE, Tree
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 18)
-UNSCORED = {"business_value": None, "time_criticality": None, "risk_reduction": None, "job_size": None}
+UNSCORED = {"score": ""}
 
 
 def wsjf_issue(created="2026-12-01", **inputs):
-    meta = {"status": "open", "created": created, **inputs}
+    meta = {"status": "open", "created": created, "score": inputs}
     return Issue(path=None, project="api", title="t", meta=meta, body="", model=WSJF)
 
 
@@ -58,7 +58,7 @@ class WsjfPriorityTest(unittest.TestCase):
 
 class ManualPriorityTest(unittest.TestCase):
     def test_manual_priority_is_the_stored_number(self):
-        issue = Issue(path=None, project="api", title="t", meta={"priority": 7}, body="", model=MANUAL)
+        issue = Issue(path=None, project="api", title="t", meta={"score": {"priority": 7}}, body="", model=MANUAL)
         self.assertEqual(issue.priority, 7)
 
 
@@ -100,28 +100,37 @@ class ScoringCheckTest(TreeTestCase):
         return validate_issue(issue, Tree(self.root), TODAY)
 
     def test_check_input_off_the_scale_is_an_error(self):
-        errors, _ = self.check(job_size=4)
+        errors, _ = self.check(score={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 4})
         self.assertIn("job_size '4' must be one of 1, 2, 3, 5, 8, 13, 20", errors)
 
     def test_check_some_inputs_set_is_an_error(self):
-        errors, _ = self.check(**{**UNSCORED, "business_value": 5})
+        errors, _ = self.check(score={"business_value": 5})
         self.assertIn("business_value, time_criticality, risk_reduction and job_size are set together", errors)
 
     def test_check_open_issue_without_inputs_warns_not_scored(self):
         _, warnings = self.check(**UNSCORED)
         self.assertIn("not scored", warnings)
 
-    def test_check_input_of_another_model_warns(self):
-        _, warnings = self.check(priority=7)
-        self.assertIn("`priority` belongs to the manual model; this tree scores with wsjf", warnings)
+    def test_check_score_of_another_model_warns(self):
+        errors, warnings = self.check(score={"priority": 7})
+        self.assertIn("score has the inputs of the manual model; this tree scores with wsjf", warnings)
+        self.assertEqual(errors, [])
+
+    def test_check_unknown_input_is_an_error(self):
+        errors, _ = self.check(score={"reach": 7})
+        self.assertIn(
+            "score has an unknown input 'reach'; wsjf takes business_value, time_criticality, risk_reduction "
+            "and job_size",
+            errors,
+        )
+
+    def test_check_old_confident_score_is_an_error(self):
+        errors, _ = self.check(score="confident")
+        self.assertIn("`score: confident` is from the old scoring; this tree scores with wsjf", errors)
 
     def test_check_old_score_fields_are_an_error_that_names_the_model(self):
         errors, _ = self.check(complexity=2)
         self.assertIn("`complexity` is from the old scoring; this tree scores with wsjf", errors)
-
-    def test_check_scored_by_is_allowed(self):
-        errors, warnings = self.check(scored_by="claude")
-        self.assertEqual((errors, warnings), ([], []))
 
 
 class ScoreEditTest(TreeTestCase):
@@ -149,10 +158,22 @@ class ScoreEditTest(TreeTestCase):
             self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 4})
         self.assertEqual(self.path.read_text(), before)
 
+    def test_edit_writes_the_inputs_as_a_score_block(self):
+        self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
+        self.assertIn(
+            "score:\n  business_value: 5\n  time_criticality: 3\n  risk_reduction: 8\n  job_size: 2\n---",
+            self.path.read_text(),
+        )
+
+    def test_edit_one_input_keeps_the_others(self):
+        self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
+        issue = self.edit({"job_size": 1})
+        self.assertEqual(issue.priority, 16.0)
+
     def test_edit_empty_score_clears_the_input(self):
         self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
         issue = self.edit({"business_value": "", "time_criticality": "", "risk_reduction": "", "job_size": ""})
-        self.assertIsNone(issue.priority)
+        self.assertEqual((issue.priority, issue.meta["score"]), (None, ""))
 
 
 class ScoreCliTest(TreeTestCase):
@@ -169,15 +190,18 @@ class ScoreCliTest(TreeTestCase):
         self.add("api")
         self.path = self.write_issue("api", "a", **UNSCORED)
 
-    def test_cli_score_options_set_inputs_and_scored_by(self):
+    def test_cli_score_options_set_the_score_block(self):
         result = self.run_cli(
             "issue", "edit", str(self.path),
             "--score", "business_value=5", "--score", "time_criticality=3",
-            "--score", "risk_reduction=8", "--score", "job_size=2", "--scored-by", "claude",
+            "--score", "risk_reduction=8", "--score", "job_size=2",
         )  # fmt: skip
         self.assertEqual(result.returncode, 0, result.stderr)
         item = json.loads(self.run_cli("issue", "list", "--json").stdout)["issues"][0]
-        self.assertEqual((item["priority"], item["scored_by"]), (8.0, "claude"))
+        self.assertEqual(
+            (item["priority"], item["score"]),
+            (8.0, {"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2}),
+        )
 
     def test_cli_score_without_equals_sign_is_an_error(self):
         result = self.run_cli("issue", "edit", str(self.path), "--score", "job_size")

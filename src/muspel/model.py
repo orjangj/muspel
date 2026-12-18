@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel.scoring import DEFAULT_MODEL, INPUT_KEYS, Model
+from muspel.scoring import DEFAULT_MODEL, Model
 
 TYPES = {"bug": [""], "feature": ["new", "enhancement"], "task": ["maintenance", "investigation"]}
 STATUSES = ["open", "done", "wontfix"]
@@ -23,8 +23,7 @@ KEYS = [
     "parent",
     "blocked_by",
     "upstream",
-    *INPUT_KEYS,
-    "scored_by",
+    "score",
 ]
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `check` warns
 CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
@@ -83,7 +82,7 @@ def parse_note(text):
         key = name.strip()
         meta[key] = _parse_value(raw)
     for key, lines in blocks.items():
-        meta[key], error = _parse_block(lines)
+        meta[key], error = _parse_block(lines, mapping=key in MAPPING_KEYS)
         if error:
             meta.setdefault("__error__", error)
     body = re.sub(r"^\s*# .+\n?", "", rest, count=1)
@@ -93,9 +92,20 @@ def parse_note(text):
 BLOCK_KEY = re.compile(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$")
 
 
-def _parse_block(lines):
-    """(items, error) of an indented block list: `- value` items, or `- key: value` items with more `key: value`
-    lines below each."""
+MAPPING_KEYS = {"score"}  # keys whose block is a mapping; every other block is a list
+
+
+def _parse_block(lines, mapping=False):
+    """(value, error) of an indented block: a mapping of `key: value` lines, or a list of `- value` items or of
+    `- key: value` items with more `key: value` lines below each."""
+    if mapping:
+        result = {}
+        for line in lines:
+            pair = BLOCK_KEY.match(line)
+            if pair is None:
+                return result, f"bad frontmatter line: {line!r}"
+            result[pair.group(1)] = _parse_value(pair.group(2) or "")
+        return result, None
     items = []
     for line in lines:
         item = line[1:].strip() if line.startswith("-") else None
@@ -120,6 +130,10 @@ def _format_value(value):
 def dump_frontmatter(meta):
     lines = ["---"]
     for key, value in meta.items():
+        if isinstance(value, dict) and value:
+            lines.append(f"{key}:")
+            lines += [f"  {name}: {_format_value(v)}".rstrip() for name, v in value.items()]
+            continue
         if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
             lines.append(f"{key}:")
             for item in value:
@@ -205,17 +219,23 @@ class Issue:
         return value if isinstance(value, list) else []
 
     @property
+    def score(self):
+        """The inputs of the scoring model, by name; empty when unscored."""
+        value = self.meta.get("score")
+        return value if isinstance(value, dict) else {}
+
+    @property
     def scored(self):
-        return self.model.values(self.meta) is not None
+        return self.model.values(self.score) is not None
 
     @property
     def priority(self):
-        return self.model.priority(self.meta)
+        return self.model.priority(self.score)
 
     def sort_key(self):
         """Higher priority first; then the model's tiebreak input, higher first; then the older note."""
         p = self.priority
-        tiebreak = self.meta.get(self.model.tiebreak) if self.model.tiebreak else None
+        tiebreak = self.score.get(self.model.tiebreak) if self.model.tiebreak else None
         created = self.created or datetime.date.max
         return (p is None, -(p or 0), -(tiebreak if isinstance(tiebreak, int) else 0), created, self.title)
 

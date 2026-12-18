@@ -66,17 +66,25 @@ Examples:
 
 Among equal priorities, the higher time_criticality comes first, then the older note.
 
-Set the inputs together, and record who scored:
+Set the inputs together. muspel writes them as a block under `score:`:
 
 ```sh
 muspel issue edit <issue> --score business_value=3 --score time_criticality=5 \
-  --score risk_reduction=8 --score job_size=2 --scored-by claude
+  --score risk_reduction=8 --score job_size=2
+```
+
+```yaml
+score:
+  business_value: 3
+  time_criticality: 5
+  risk_reduction: 8
+  job_size: 2
 ```
 
 ## Manual
 
 The priority is a whole number from 0 to 10 that you set, higher first: `muspel issue edit <issue> --score
-priority=7`. Among equal priorities, the older note comes first.
+priority=7`, written as `score:` with the line `priority: 7` below it. Among equal priorities, the older note comes first.
 
 | Priority | Meaning |
 |---|---|

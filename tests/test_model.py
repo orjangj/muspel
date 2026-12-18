@@ -11,10 +11,11 @@ since: 2026-12-12
 created: 2026-12-10
 evidence: [static, observed]
 plan: now
-business_value: 5
-time_criticality: 3
-risk_reduction: 8
-job_size: 2
+score:
+  business_value: 5
+  time_criticality: 3
+  risk_reduction: 8
+  job_size: 2
 ---
 
 # Password reset link never expires
@@ -40,10 +41,23 @@ class ParseNoteTest(unittest.TestCase):
         meta, title, body = parse_note(NOTE)
 
         self.assertEqual(meta["projects"], ["api", "web"])
-        self.assertEqual(meta["job_size"], 2)
+        self.assertEqual(meta["score"]["job_size"], 2)
         self.assertEqual(meta["since"], "2026-12-12")
         self.assertEqual(title, "Password reset link never expires")
         self.assertIn("Body text.", body)
+
+    def test_parse_note_score_block_returns_a_mapping(self):
+        meta, _, _ = parse_note("---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n# T\n")
+
+        self.assertEqual(meta["score"], {"business_value": 3, "job_size": 2})
+
+    def test_dump_frontmatter_mapping_writes_block_that_parses_back(self):
+        meta = {"plan": "now", "score": {"business_value": 3, "job_size": 2}}
+
+        text = dump_frontmatter(meta)
+
+        self.assertEqual(text, "---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n")
+        self.assertEqual(parse_note(text + "# T\n")[0], meta)
 
     def test_parse_note_without_frontmatter_returns_none(self):
         meta, title, _ = parse_note("# Just a note\n")
@@ -118,10 +132,10 @@ class DumpFrontmatterTest(unittest.TestCase):
 
 class PriorityTest(unittest.TestCase):
     def test_priority_missing_input_returns_none(self):
-        self.assertIsNone(issue_with(business_value=2, job_size=3).priority)
+        self.assertIsNone(issue_with(score={"business_value": 2, "job_size": 3}).priority)
 
     def test_sort_key_unscored_sorts_after_lowest_priority(self):
-        lowest = issue_with(business_value=1, time_criticality=1, risk_reduction=1, job_size=20)
+        lowest = issue_with(score={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 20})
         unscored = issue_with()
 
         self.assertLess(lowest.sort_key(), unscored.sort_key())

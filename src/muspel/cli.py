@@ -194,7 +194,6 @@ def build_parser():
         help="set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, "
         "job_size; manual: priority); NAME= clears it. Repeat for several",
     )
-    p.add_argument("--scored-by", metavar="NAME", help="who set the score: claude or a person's name")
     p.add_argument("--type", choices=list(TYPES))
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
@@ -438,7 +437,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         issue = resolve_issue(tree, args.issue, cwd)
         updates = {
             key: getattr(args, key)
-            for key in ["scored_by", "type", "subtype", "evidence", "upstream", "projects"]
+            for key in ["type", "subtype", "evidence", "upstream", "projects"]
             if getattr(args, key) is not None
         }
         parent = args.parent

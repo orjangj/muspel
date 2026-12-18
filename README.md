@@ -128,11 +128,7 @@ evidence: [assumed]
 plan: backlog
 parent:
 upstream:
-business_value:
-time_criticality:
-risk_reduction:
-job_size:
-scored_by:
+score:
 ---
 
 # Password reset link never expires
@@ -152,8 +148,7 @@ scored_by:
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `check` warns until the key is renamed |
-| `business_value`, `time_criticality`, `risk_reduction`, `job_size` | 1, 2, 3, 5, 8, 13, 20 | The inputs of the default scoring model; see [Priority](#priority) |
-| `scored_by` | a name | Who set the inputs: `claude` or a person |
+| `score` | the inputs of the tree's scoring model | Empty until the issue is scored; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
@@ -220,6 +215,9 @@ With `manual`, you set the priority yourself, a whole number from 0 to 10: `--sc
 
 `muspel issue edit --score` accepts only the inputs of the tree's model, and only values on its scale. The
 priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
+
+The inputs sit together in the note, as a block under `score:`. When a tree switches model, the old scores stay in
+the notes and `muspel check` warns about each one until the issue is scored again. These issues rank as unscored.
 [skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each input.
 
 ## Daily use

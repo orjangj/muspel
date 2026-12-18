@@ -7,7 +7,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from muspel.errors import MuspelError
 
 FIBONACCI = (1, 2, 3, 5, 8, 13, 20)
-OLD_SCORE_KEYS = ("complexity", "risk", "impact", "score")  # the scoring before the model pool
+OLD_SCORE_KEYS = ("complexity", "risk", "impact")  # the scoring before the model pool
+OLD_SCORE_VALUES = ("confident", "uncertain")  # what `score` held then
 
 
 def _one_decimal(value):
@@ -26,13 +27,13 @@ class Model:
     formula: Callable
     tiebreak: str | None
 
-    def values(self, meta):
+    def values(self, score):
         """The inputs as whole numbers, or None when any is missing or not a number."""
-        values = [meta.get(key) for key in self.inputs]
+        values = [score.get(key) for key in self.inputs]
         return values if all(isinstance(v, int) and not isinstance(v, bool) for v in values) else None
 
-    def priority(self, meta):
-        values = self.values(meta)
+    def priority(self, score):
+        values = self.values(score)
         return None if values is None else self.formula(*values)
 
     def allowed_text(self, key):
@@ -64,7 +65,6 @@ MANUAL = Model(
 )
 MODELS = {m.name: m for m in (MANUAL, WSJF)}
 DEFAULT_MODEL = WSJF
-INPUT_KEYS = [key for model in (WSJF, MANUAL) for key in model.inputs]  # every model's inputs, in note order
 
 
 def model_named(name):
@@ -73,6 +73,6 @@ def model_named(name):
     return MODELS[name]
 
 
-def model_of(key):
-    """The model that has the input key, or None."""
-    return next((m for m in MODELS.values() if key in m.inputs), None)
+def model_of(score):
+    """The model whose inputs are exactly the keys of score, or None."""
+    return next((m for m in MODELS.values() if set(score) == set(m.inputs)), None)
