@@ -79,20 +79,15 @@ class CheckTest(TreeTestCase):
     def test_check_score_out_of_range_is_error(self):
         for value in [0, 6, "high"]:
             with self.subTest(value=value):
-                path = self.write_issue("api", "x", risk=value)
+                path = self.write_issue("api", "x", risk_reduction=value)
                 self.assertError("risk")
                 path.unlink()
 
     def test_check_open_unscored_is_warning(self):
-        self.write_issue("api", "x", complexity=None, risk=None, impact=None)
+        self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None, time_criticality=None)
 
         self.assertWarning("not scored")
         self.assertEqual(self.messages("error"), [])
-
-    def test_check_uncertain_score_is_warning(self):
-        self.write_issue("api", "x", score="uncertain")
-
-        self.assertWarning("score is uncertain")
 
     def test_check_open_without_plan_is_error(self):
         self.write_issue("api", "x", plan=None)

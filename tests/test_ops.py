@@ -255,7 +255,7 @@ class NewIssueTest(RepoTestCase):
             (meta["status"], meta["plan"], meta["since"], meta["created"]),
             ("open", "backlog", "2026-12-17", "2026-12-17"),
         )
-        self.assertEqual(meta["complexity"], "")
+        self.assertEqual((meta["job_size"], meta["scored_by"]), ("", ""))
 
     def test_new_issue_subtype_word_sets_type_and_subtype(self):
         _, meta, _, _ = self.new("api", "investigation", "Why")
@@ -368,9 +368,9 @@ class ListJsonTest(TreeTestCase):
 
         data = json.loads(list_json(self.tree, plan="now"))
 
-        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["version"], 2)
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
-        self.assertEqual(data["issues"][0]["priority"], 2)
+        self.assertEqual(data["issues"][0]["priority"], 3.0)
 
     def bug_json(self, repos, project="api", **meta):
         """repos: `host/path` names, or (name, tracker) pairs."""
@@ -466,7 +466,9 @@ class EditIssueTest(TreeTestCase):
     def setUp(self):
         super().setUp()
         self.add("api")
-        self.path = self.write_issue("api", "x", complexity=None, risk=None, impact=None, score=None)
+        self.path = self.write_issue(
+            "api", "x", job_size=None, risk_reduction=None, business_value=None, time_criticality=None
+        )
 
     def edit(self, **kwargs):
         from muspel.ops import edit_issue
@@ -480,15 +482,15 @@ class EditIssueTest(TreeTestCase):
         return resolve_issue(self.tree, str(path or self.path), self.root)
 
     def test_edit_issue_sets_all_scores(self):
-        meta = self.edit(updates={"complexity": 2, "risk": 4, "impact": 3, "score": "confident"})
+        meta = self.edit(scores={"business_value": 3, "time_criticality": 1, "risk_reduction": 5, "job_size": 2})
 
-        self.assertEqual((meta["complexity"], meta["risk"], meta["impact"]), (2, 4, 3))
+        self.assertEqual((meta["business_value"], meta["risk_reduction"], meta["job_size"]), (3, 5, 2))
 
     def test_edit_issue_partial_scores_raise_and_write_nothing(self):
         before = self.path.read_text()
 
         with self.assertRaises(MuspelError):
-            self.edit(updates={"risk": 4})
+            self.edit(scores={"risk_reduction": 5})
 
         self.assertEqual(self.path.read_text(), before)
 
@@ -521,9 +523,9 @@ class EditIssueTest(TreeTestCase):
     def test_edit_issue_existing_error_does_not_block_edit(self):
         self.path.write_text(self.path.read_text().replace("since: 2026-12-01", "since: soon"))
 
-        meta = self.edit(updates={"complexity": 1, "risk": 1, "impact": 1})
+        meta = self.edit(scores={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 1})
 
-        self.assertEqual(meta["complexity"], 1)
+        self.assertEqual(meta["job_size"], 1)
 
 
 class TransferIssueTest(TreeTestCase):

@@ -91,7 +91,7 @@ class TreeCommandTest(CliTestCase):
 
         data = json.loads(self.run_cli("tree", "list", "--json")[1])
 
-        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["version"], 2)
         self.assertEqual(data["trees"], [{"path": str(self.root), "default": True, "missing": False}])
 
     def test_tree_remove_unlists_and_keeps_files(self):
@@ -536,7 +536,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 1, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 2, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):
@@ -644,26 +644,27 @@ class IssueEditTransferSearchTest(CliTestCase):
             "issue",
             "edit",
             str(self.path),
-            "--complexity",
-            "2",
-            "--risk",
-            "4",
-            "--impact",
-            "3",
             "--score",
-            "confident",
+            "business_value=3",
+            "--score",
+            "time_criticality=1",
+            "--score",
+            "risk_reduction=5",
+            "--score",
+            "job_size=2",
             "--add-evidence",
             "observed",
         )
 
         meta = parse_note(self.path.read_text())[0]
         self.assertEqual(code, 0)
-        self.assertEqual((meta["risk"], meta["evidence"]), (4, ["assumed", "observed"]))
+        self.assertEqual((meta["risk_reduction"], meta["evidence"]), (5, ["assumed", "observed"]))
 
     def test_issue_edit_rejects_out_of_range_score(self):
-        code, _, _ = self.run_cli("issue", "edit", str(self.path), "--risk", "7")
+        code, _, err = self.run_cli("issue", "edit", str(self.path), "--score", "risk_reduction=7")
 
-        self.assertEqual(code, 2)
+        self.assertNotEqual(code, 0)
+        self.assertIn("risk_reduction '7' must be one of", err)
 
     def test_issue_edit_has_no_status_option(self):
         code, _, _ = self.run_cli("issue", "edit", str(self.path), "--status", "done")
@@ -686,11 +687,6 @@ class IssueEditTransferSearchTest(CliTestCase):
         _, out, _ = self.run_cli("issue", "list", "--unscored", "--json")
 
         self.assertEqual(len(json.loads(out)["issues"]), 1)
-
-    def test_issue_list_uncertain_filters(self):
-        _, out, _ = self.run_cli("issue", "list", "--uncertain", "--json")
-
-        self.assertEqual(json.loads(out)["issues"], [])
 
     def test_project_list_json_has_counts(self):
         _, out, _ = self.run_cli("project", "list", "--json")

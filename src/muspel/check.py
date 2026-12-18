@@ -11,8 +11,6 @@ from muspel.model import (
     KEYS,
     LEGACY_KEYS,
     PLANS,
-    SCORE_KEYS,
-    SCORES,
     SHARED,
     STATUSES,
     TYPES,
@@ -20,6 +18,7 @@ from muspel.model import (
     parse_note,
 )
 from muspel.repo import is_repo_id
+from muspel.scoring import OLD_SCORE_KEYS, model_of
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -39,7 +38,8 @@ def _validate(issue, tree, today, projects, repos_of):
     errors, warnings = [], []
     if "__error__" in m:
         errors.append(m["__error__"])
-    errors += [f"unknown key '{k}'" for k in m if k not in KEYS and k not in LEGACY_KEYS and k != "__error__"]
+    known = {*KEYS, *LEGACY_KEYS, *OLD_SCORE_KEYS, "__error__"}
+    errors += [f"unknown key '{k}'" for k in m if k not in known]
     for old, new in LEGACY_KEYS.items():
         if old in m and new in m:
             errors.append(f"both `{old}` and `{new}` are set; keep `{new}`")
@@ -67,18 +67,20 @@ def _validate(issue, tree, today, projects, repos_of):
     elif kind in TYPES and kind != "bug" and evidence:
         errors.append("evidence is for bugs only")
 
-    for key in SCORE_KEYS:
+    model = issue.model
+    errors += [f"`{k}` is from the old scoring; this tree scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
+    for key in m:
+        owner = model_of(key)
+        if owner is not None and owner is not model:
+            warnings.append(f"`{key}` belongs to the {owner.name} model; this tree scores with {model.name}")
+    for key in model.inputs:
         value = m.get(key)
-        if value not in (None, "") and not (isinstance(value, int) and 1 <= value <= 5):
-            errors.append(f"{key} '{value}' must be a whole number from 1 to 5")
-    if issue.is_open and not any(m.get(k) not in (None, "") for k in SCORE_KEYS):
+        if value not in (None, "") and value not in model.inputs[key]:
+            errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
+    if issue.is_open and not any(m.get(k) not in (None, "") for k in model.inputs):
         warnings.append("not scored")
     elif issue.is_open and not issue.scored:
-        errors.append("complexity, risk and impact are set together")
-    if m.get("score") not in (None, "") and m.get("score") not in SCORES:
-        errors.append(f"score '{m.get('score')}' not in {SCORES}")
-    elif issue.uncertain and issue.is_open:
-        warnings.append("score is uncertain; the note says why")
+        errors.append(f"{model.together_text()} are set together")
 
     if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")

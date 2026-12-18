@@ -18,8 +18,9 @@ class RankChangesTest(TreeTestCase):
         return [m.format() for m in generate(self.tree, today=TODAY).moves]
 
     def issue(self, slug, priority, **meta):
-        """priority 1-10 through impact, with complexity 1 and risk 1: priority = impact + 1."""
-        return self.write_issue("api", slug, title=slug.title(), complexity=1, risk=1, impact=priority - 1, **meta)
+        """priority 3-10 through business_value, with the other inputs 1: priority = business_value + 2."""
+        inputs = {"business_value": priority - 2, "time_criticality": 1, "risk_reduction": 1, "job_size": 1}
+        return self.write_issue("api", slug, title=slug.title(), **inputs, **meta)
 
     def test_roadmap_without_generated_block_reports_no_moves(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
@@ -75,7 +76,7 @@ class RankChangesTest(TreeTestCase):
         self.issue("b", 7)
         path = self.issue("c", 5)
         self.moves()
-        path.write_text(path.read_text().replace("impact: 4", "impact: 9"))
+        path.write_text(path.read_text().replace("business_value: 3", "business_value: 8"))
 
         self.assertEqual(self.moves(), ['api: "C" now:3 -> now:1'])
 

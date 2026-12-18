@@ -42,8 +42,8 @@ class ProjectRoadmapTest(TreeTestCase):
         return block((self.root / "projects" / project / "ROADMAP.md").read_text())
 
     def test_roadmap_ranks_by_priority_within_section(self):
-        self.write_issue("api", "low", title="Low", complexity=5, risk=1, impact=1)
-        self.write_issue("api", "high", title="High", complexity=1, risk=5, impact=5)
+        self.write_issue("api", "low", title="Low", job_size=8, risk_reduction=1, business_value=1)
+        self.write_issue("api", "high", title="High", job_size=1, risk_reduction=8, business_value=8)
 
         text = self.roadmap("api")
 
@@ -64,13 +64,13 @@ class ProjectRoadmapTest(TreeTestCase):
 
         self.assertNotIn("Gone", self.roadmap("api"))
 
-    def test_roadmap_uncertain_score_shows_scores_next_to_priority(self):
-        self.write_issue("api", "x", complexity=2, risk=3, impact=4, score="uncertain")
+    def test_roadmap_fractional_priority_shows_one_decimal(self):
+        self.write_issue("api", "x", business_value=5, time_criticality=3, risk_reduction=2, job_size=3)
 
-        self.assertIn("| 4 (2/3/4) |", self.roadmap("api"))
+        self.assertIn("| 3.3 |", self.roadmap("api"))
 
     def test_roadmap_unscored_issue_shows_question_mark(self):
-        self.write_issue("api", "x", complexity=None, risk=None, impact=None)
+        self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None)
 
         self.assertIn("| ? |", self.roadmap("api"))
 
@@ -120,9 +120,9 @@ class GlobalRoadmapTest(TreeTestCase):
         return block((self.root / "ROADMAP.md").read_text())
 
     def test_global_ranks_now_across_projects_with_projects_column(self):
-        self.write_issue("api", "a", title="A", complexity=3)
-        self.write_issue("shared", "s", title="S", projects=["api", "web"], complexity=1)
-        self.write_issue("shared", "n", title="N", projects=[], complexity=2)
+        self.write_issue("api", "a", title="A", job_size=3)
+        self.write_issue("shared", "s", title="S", projects=["api", "web"], job_size=1)
+        self.write_issue("shared", "n", title="N", projects=[], job_size=2)
 
         text = self.roadmap()
 
@@ -174,8 +174,8 @@ class ResolveRefTest(TreeTestCase):
     def setUp(self):
         super().setUp()
         self.add("api")
-        self.high = self.write_issue("api", "high", complexity=1)
-        self.low = self.write_issue("api", "low", complexity=4)
+        self.high = self.write_issue("api", "high", job_size=1)
+        self.low = self.write_issue("api", "low", job_size=5)
         generate(self.tree, today=TODAY)
 
     def test_resolve_ref_project_rank_returns_note(self):
@@ -185,7 +185,8 @@ class ResolveRefTest(TreeTestCase):
         self.assertEqual(resolve_ref(self.tree, "now:1"), self.high)
 
     def test_resolve_ref_reads_table_as_last_generated(self):
-        self.write_issue("api", "low", complexity=1, risk=5, impact=5)  # now ranks first, not regenerated
+        # now ranks first, but the roadmap is not regenerated
+        self.write_issue("api", "low", job_size=1, risk_reduction=8, business_value=8)
 
         self.assertEqual(resolve_ref(self.tree, "api:now:1"), self.high)
 
@@ -309,7 +310,7 @@ class HistoryTest(TreeTestCase):
 
         data = json.loads(history(self.tree).to_json(self.root))
 
-        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["version"], 2)
         self.assertEqual(data["issues"][0]["title"], "a")
 
     def test_generate_writes_history_for_retention_window(self):

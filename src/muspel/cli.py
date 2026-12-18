@@ -10,7 +10,7 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
-from muspel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
+from muspel.model import EVIDENCE, PLANS, STATUSES, TYPES, parse_note
 from muspel.ops import (
     Touched,
     apply_link,
@@ -178,7 +178,6 @@ def build_parser():
     p.add_argument("--plan", choices=PLANS)
     p.add_argument("--status", choices=STATUSES)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
-    p.add_argument("--uncertain", action="store_true", help="open issues with score: uncertain")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
     p = command(sub, "search", "find issues whose title or body contains a text")
@@ -186,9 +185,16 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change frontmatter fields; validated before anything is written")
     p.add_argument("issue", help=ISSUE_HELP)
-    for key in SCORE_KEYS:
-        p.add_argument(f"--{key}", type=int, choices=range(1, 6), metavar="1-5")
-    p.add_argument("--score", choices=SCORES)
+    p.add_argument(
+        "--score",
+        action="append",
+        default=[],
+        type=_score,
+        metavar="NAME=VALUE",
+        help="set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, "
+        "job_size; manual: priority); NAME= clears it. Repeat for several",
+    )
+    p.add_argument("--scored-by", metavar="NAME", help="who set the score: claude or a person's name")
     p.add_argument("--type", choices=list(TYPES))
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
@@ -272,6 +278,17 @@ def build_parser():
     return parser
 
 
+def _score(text):
+    name, sep, value = text.partition("=")
+    if not sep or not name:
+        raise argparse.ArgumentTypeError(f"'{text}' is not NAME=VALUE")
+    if value == "":
+        return name, ""
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError(f"'{value}' for {name} is not a whole number")
+    return name, int(value)
+
+
 def _evidence(text):
     values = [v.strip() for v in text.split(",") if v.strip()]
     bad = [v for v in values if v not in EVIDENCE]
@@ -291,7 +308,7 @@ def _print_issues(tree, text, as_json, paths=False):
     headers = ["PROJECT", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
     rows = []
     for item in json.loads(text)["issues"]:
-        priority = "?" if item["priority"] is None else str(item["priority"])
+        priority = "?" if item["priority"] is None else f"{item['priority']:g}"
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
         row = [item["project"], item.get("status", ""), plan, priority, item.get("type", ""), item["title"]]
         rows.append([*row, item["path"]] if paths else row)
@@ -413,7 +430,6 @@ def _run_issue(args, tree, cwd, today, config_home):
             plan=args.plan,
             status=args.status,
             unscored=args.unscored,
-            uncertain=args.uncertain,
         )
         _print_issues(tree, text, args.json, paths=args.paths)
     elif args.action == "search":
@@ -422,7 +438,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         issue = resolve_issue(tree, args.issue, cwd)
         updates = {
             key: getattr(args, key)
-            for key in [*SCORE_KEYS, "score", "type", "subtype", "evidence", "upstream", "projects"]
+            for key in ["scored_by", "type", "subtype", "evidence", "upstream", "projects"]
             if getattr(args, key) is not None
         }
         parent = args.parent
@@ -438,6 +454,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             blocked_by=None if args.blocked_by is None else [b for b in args.blocked_by if b],
             add_blocked_by=args.add_blocked_by,
             cwd=cwd,
+            scores=dict(args.score),
         )
         print(issue.path)
     elif args.action == "transfer":

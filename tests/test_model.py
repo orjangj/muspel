@@ -10,11 +10,11 @@ status: open
 since: 2026-12-12
 created: 2026-12-10
 evidence: [static, observed]
-complexity: 2
-risk: 5
-impact: 4
 plan: now
-score: confident
+business_value: 5
+time_criticality: 3
+risk_reduction: 8
+job_size: 2
 ---
 
 # Password reset link never expires
@@ -40,7 +40,7 @@ class ParseNoteTest(unittest.TestCase):
         meta, title, body = parse_note(NOTE)
 
         self.assertEqual(meta["projects"], ["api", "web"])
-        self.assertEqual(meta["complexity"], 2)
+        self.assertEqual(meta["job_size"], 2)
         self.assertEqual(meta["since"], "2026-12-12")
         self.assertEqual(title, "Password reset link never expires")
         self.assertIn("Body text.", body)
@@ -97,7 +97,7 @@ class ParseNoteTest(unittest.TestCase):
 
 class DumpFrontmatterTest(unittest.TestCase):
     def test_dump_frontmatter_round_trips_through_parse(self):
-        meta = {"type": "task", "projects": ["a", "b"], "complexity": 3, "upstream": ""}
+        meta = {"type": "task", "projects": ["a", "b"], "job_size": 3, "upstream": ""}
 
         parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
 
@@ -117,29 +117,14 @@ class DumpFrontmatterTest(unittest.TestCase):
 
 
 class PriorityTest(unittest.TestCase):
-    def test_priority_examples_from_rules_table(self):
-        cases = [((1, 5, 5), 10), ((1, 1, 3), 4), ((2, 2, 4), 3), ((4, 3, 3), 2), ((5, 1, 1), 0)]
-        for (c, r, i), expected in cases:
-            with self.subTest(c=c, r=r, i=i):
-                self.assertEqual(issue_with(complexity=c, risk=r, impact=i).priority, expected)
+    def test_priority_missing_input_returns_none(self):
+        self.assertIsNone(issue_with(business_value=2, job_size=3).priority)
 
-    def test_priority_half_rounds_up(self):
-        self.assertEqual(issue_with(complexity=2, risk=3, impact=4).priority, 4)  # 3.5
-
-    def test_priority_missing_score_returns_none(self):
-        self.assertIsNone(issue_with(complexity=2, risk=3).priority)
-
-    def test_sort_key_equal_priority_orders_higher_risk_first(self):
-        low_risk = issue_with(complexity=1, risk=1, impact=2)
-        high_risk = issue_with(complexity=1, risk=2, impact=1)
-
-        self.assertLess(high_risk.sort_key(), low_risk.sort_key())
-
-    def test_sort_key_unscored_sorts_after_priority_zero(self):
-        zero = issue_with(complexity=5, risk=1, impact=1)
+    def test_sort_key_unscored_sorts_after_lowest_priority(self):
+        lowest = issue_with(business_value=1, time_criticality=1, risk_reduction=1, job_size=20)
         unscored = issue_with()
 
-        self.assertLess(zero.sort_key(), unscored.sort_key())
+        self.assertLess(lowest.sort_key(), unscored.sort_key())
 
 
 class IssueFieldsTest(unittest.TestCase):
