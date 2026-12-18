@@ -530,4 +530,4 @@ CI runs all three on every push and pull request, and the tests on Python 3.11 t
 
 ## License
 
-MIT
+Copyright 2026 Ørjan Gjengedal. Licensed under the [Apache License, Version 2.0](LICENSE).
