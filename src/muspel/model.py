@@ -1,17 +1,16 @@
-"""Issue notes: frontmatter parsing, the fixed vocabulary and the priority formula."""
+"""Issue notes: frontmatter parsing and the fixed vocabulary. The priority comes from the scoring model."""
 
 import datetime
-import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from muspel.scoring import DEFAULT_MODEL, INPUT_KEYS, Model
 
 TYPES = {"bug": [""], "feature": ["new", "enhancement"], "task": ["maintenance", "investigation"]}
 STATUSES = ["open", "done", "wontfix"]
 EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
-SCORES = ["confident", "uncertain"]
-SCORE_KEYS = ["complexity", "risk", "impact"]
 KEYS = [
     "type",
     "subtype",
@@ -20,14 +19,12 @@ KEYS = [
     "since",
     "created",
     "evidence",
-    "complexity",
-    "risk",
-    "impact",
     "plan",
     "parent",
     "blocked_by",
     "upstream",
-    "score",
+    *INPUT_KEYS,
+    "scored_by",
 ]
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `check` warns
 CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
@@ -157,6 +154,7 @@ class Issue:
     body: str
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+    model: Model = DEFAULT_MODEL
 
     @property
     def status(self):
@@ -207,27 +205,19 @@ class Issue:
         return value if isinstance(value, list) else []
 
     @property
-    def uncertain(self):
-        return self.meta.get("score") == "uncertain"
-
-    def score(self, key):
-        value = self.meta.get(key)
-        return value if isinstance(value, int) else None
-
-    @property
     def scored(self):
-        return all(self.score(k) is not None for k in SCORE_KEYS)
+        return self.model.values(self.meta) is not None
 
     @property
     def priority(self):
-        c, r, i = (self.score(k) for k in SCORE_KEYS)
-        if None in (c, r, i) or c == 0:
-            return None
-        return math.floor((i + r) / c + 0.5)  # round half up
+        return self.model.priority(self.meta)
 
     def sort_key(self):
+        """Higher priority first; then the model's tiebreak input, higher first; then the older note."""
         p = self.priority
-        return (p is None, -(p or 0), -(self.score("risk") or 0), -(self.score("impact") or 0), self.title)
+        tiebreak = self.meta.get(self.model.tiebreak) if self.model.tiebreak else None
+        created = self.created or datetime.date.max
+        return (p is None, -(p or 0), -(tiebreak if isinstance(tiebreak, int) else 0), created, self.title)
 
     def expired(self, today, retention_days):
         """A closed issue whose close date is more than retention_days before today."""

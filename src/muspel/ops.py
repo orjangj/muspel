@@ -186,11 +186,13 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
     meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
     if kind == "bug":
         meta["evidence"] = ["assumed"]
-    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog"})
+    meta["plan"] = "backlog"
     meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
-    meta.update({"upstream": "", "score": ""})
+    meta["upstream"] = ""
+    meta.update({key: "" for key in tree.config.model.inputs})
+    meta["scored_by"] = ""
     body = template_body(tree, project, kind, template=template, cwd=cwd)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path
@@ -251,7 +253,7 @@ def prune(tree, today, dry_run=False, touched=None):
     return list(targets.values())
 
 
-def list_json(tree, project=None, plan=None, status=None, unscored=False, uncertain=False):
+def list_json(tree, project=None, plan=None, status=None, unscored=False):
     issues = tree.issues()
     if project:
         tree.require_project(project)
@@ -262,8 +264,6 @@ def list_json(tree, project=None, plan=None, status=None, unscored=False, uncert
         issues = [i for i in issues if i.status == status]
     if unscored:
         issues = [i for i in issues if i.is_open and not i.scored]
-    if uncertain:
-        issues = [i for i in issues if i.is_open and i.uncertain]
     issues.sort(key=lambda i: (i.project, i.sort_key()))
     return issues_json(tree, issues)
 
@@ -540,13 +540,28 @@ def _relative(target, base_dir):
 
 
 def edit_issue(
-    tree, issue, today, updates=None, add_evidence=(), parent=None, blocked_by=None, add_blocked_by=(), cwd=None
+    tree,
+    issue,
+    today,
+    updates=None,
+    add_evidence=(),
+    parent=None,
+    blocked_by=None,
+    add_blocked_by=(),
+    cwd=None,
+    scores=None,
 ):
     """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error.
-    blocked_by replaces the list (empty clears it); add_blocked_by appends."""
+    blocked_by replaces the list (empty clears it); add_blocked_by appends. scores: inputs of the tree's scoring
+    model, by name; an empty value clears one."""
     from muspel.check import validate_issue
 
     updates = dict(updates or {})
+    model = tree.config.model
+    for name, value in (scores or {}).items():
+        if name not in model.inputs:
+            raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
+        updates[name] = value
     if blocked_by is not None or add_blocked_by:
         current = [] if blocked_by is not None else list(issue.blocked_by)
         for arg in [*(blocked_by or []), *add_blocked_by]:

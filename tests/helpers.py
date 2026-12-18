@@ -11,11 +11,11 @@ DEFAULT_META = {
     "status": "open",
     "since": "2026-12-01",
     "created": "2026-12-01",
-    "complexity": 2,
-    "risk": 2,
-    "impact": 2,
     "plan": "now",
-    "score": "confident",
+    "business_value": 2,
+    "time_criticality": 2,
+    "risk_reduction": 2,
+    "job_size": 2,
 }
 
 

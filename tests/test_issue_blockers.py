@@ -77,8 +77,10 @@ class RenderIssueBlockersTest(TreeTestCase):
         self.assertTrue(self.now_rows()[0].endswith("| Upstream | Blocked by |"))
 
     def test_roadmap_blocked_issue_ranks_after_unblocked_despite_priority(self):
-        self.write_issue("api", "gate", title="Gate", complexity=5, risk=1, impact=1)
-        self.write_issue("api", "top", title="Top", complexity=1, risk=5, impact=5, blocked_by=["gate.md"])
+        self.write_issue("api", "gate", title="Gate", job_size=8, risk_reduction=1, business_value=1)
+        self.write_issue(
+            "api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["gate.md"]
+        )
 
         rows = self.now_rows()[1:]
 
@@ -88,8 +90,10 @@ class RenderIssueBlockersTest(TreeTestCase):
 
     def test_roadmap_issue_with_closed_blocker_ranks_normally(self):
         self.write_issue("api", "gate", title="Gate", status="done", since="2026-12-10")
-        self.write_issue("api", "low", title="Low", complexity=5, risk=1, impact=1)
-        self.write_issue("api", "top", title="Top", complexity=1, risk=5, impact=5, blocked_by=["gate.md"])
+        self.write_issue("api", "low", title="Low", job_size=8, risk_reduction=1, business_value=1)
+        self.write_issue(
+            "api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["gate.md"]
+        )
 
         rows = self.now_rows()[1:]
 

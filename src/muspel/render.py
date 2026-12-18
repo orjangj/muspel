@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES
 from muspel.tree import BEGIN, END, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 1
+JSON_VERSION = 2
 SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog", "epics": "Epics", "chores": "Chores"}
 CHORES = "chores"
 EPICS = "epics"
@@ -77,12 +77,7 @@ def write_block(path, content):
 
 
 def _priority_cell(issue):
-    if issue.priority is None:
-        return "?"
-    if issue.uncertain:
-        c, r, i = (issue.score(k) for k in ("complexity", "risk", "impact"))
-        return f"{issue.priority} ({c}/{r}/{i})"
-    return str(issue.priority)
+    return "?" if issue.priority is None else f"{issue.priority:g}"
 
 
 def _parent_cell(issue, by_path, base):
