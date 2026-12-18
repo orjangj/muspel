@@ -408,6 +408,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `milepost prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `milepost project add <name> <description> [--repo PATH]` | Adds a project |
+| `milepost project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `milepost project link <name> [path]` | Links a checkout or folder to a project |
 | `milepost project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `milepost project list [--json]` | Lists projects with their open-issue counts |

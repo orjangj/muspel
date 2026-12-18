@@ -28,7 +28,8 @@ milepost finds the tree from `--root`, then `MILEPOST_ROOT`, then a `milepost.to
 listed tree that links the current checkout's remote, then a folder linked on this machine, then the default tree.
 `milepost tree which` shows the choice. When no tree is found, say so and suggest `milepost project link <project>` or
 `milepost tree default <tree>`; never create a tree unless asked. Inside a folder linked to a project
-(`milepost project which`), commands that take a project default to it.
+(`milepost project which`), commands that take a project default to it. Change a project's description with
+`milepost project edit <project> --description <text>`, never by hand.
 
 ## Issue notes
 
