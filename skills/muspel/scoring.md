@@ -8,7 +8,8 @@ priority by hand.
 model = "wsjf"   # or "manual"
 ```
 
-The priority sorts a roadmap section, higher first. It never moves an issue between Now, Next and Backlog.
+The priority sorts a roadmap section, higher first. It never moves an issue between Now, Next and Backlog. Each
+model has its own scale, given below; a tree uses one model, so its priorities are always comparable.
 
 ## WSJF
 
@@ -31,6 +32,14 @@ priority = (business_value + time_criticality + risk_reduction) / job_size
 The sum on top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. Bugs
 mostly score on risk_reduction, features on business_value.
 
+The priority runs from 0.2, for (1 + 1 + 1) / 20, to 60, for (20 + 20 + 20) / 1, rounded half up to one decimal.
+Most issues land between 0.5 and 8. Above 5, waiting costs at least five times what the work does, so look at it
+soon. Below 1, the work costs more than waiting for it.
+
+WSJF is an established model, so a reader who knows SAFe reads the inputs without a guide. It is close to the
+model muspel used before: impact became business_value, risk became risk_reduction and complexity became job_size.
+time_criticality is new; it lets a deadline lift an issue that would otherwise wait.
+
 | Value | business_value | time_criticality | risk_reduction | job_size |
 |---|---|---|---|---|
 | 1 | Nice to have | No time pressure | Cosmetic; nobody notices | A few hours |
@@ -39,7 +48,12 @@ mostly score on risk_reduction, features on business_value.
 | 5 | A core feature works, or the team's workflow is unblocked | Needed soon, or blocks planned work | Many users affected, or data is lost | A few weeks, or several codebases |
 | 8 | Needed to win or keep a customer, required by law, or the team's build or release is broken | A hard deadline, or blocks current work | An outage that does not recover, an exploitable security hole, or a legal blocker | Over a month, or needs other teams |
 
-13 and 20 are for work far beyond the 8 row; use them rarely. A job_size above 8 means the issue should be split.
+Above the table:
+
+- **13**: about a quarter of work, or a value, deadline or harm clearly beyond the 8 row.
+- **20**: off the chart; use it to mark that an input dwarfs every other issue in the tree.
+
+A job_size of 13 or 20 means the issue should be split into issues that each deliver a result of their own.
 
 Examples:
 
@@ -63,6 +77,15 @@ muspel issue edit <issue> --score business_value=3 --score time_criticality=5 \
 
 The priority is a whole number from 0 to 10 that you set, higher first: `muspel issue edit <issue> --score
 priority=7`. Among equal priorities, the older note comes first.
+
+| Priority | Meaning |
+|---|---|
+| 9, 10 | Drop other work: an outage, a security hole, a release or customer at stake |
+| 7, 8 | Next up: it hurts users or blocks planned work |
+| 5, 6 | Worth doing soon: real value or real harm, no pressure |
+| 3, 4 | Worth doing when there is room |
+| 1, 2 | Nice to have |
+| 0 | Kept for the record; not planned |
 
 ## Evidence
 
