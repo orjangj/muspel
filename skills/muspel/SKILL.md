@@ -41,14 +41,15 @@ status: open              # open | done | wontfix
 since: 2026-12-17         # date the issue entered its status
 created: 2026-12-17       # never changes
 evidence: [static]        # bugs only: assumed | static | observed | reproduced
-complexity: 2             # 1-5
-risk: 4                   # 1-5
-impact: 3                 # 1-5
 plan: now                 # now | next | backlog
 parent: ../epics/x.md     # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or chores) or URLs this issue waits for
 upstream:                 # set when filed
-score: confident          # confident | uncertain
+business_value: 3         # the scoring model's inputs: wsjf by default; see scoring.md
+time_criticality: 5
+risk_reduction: 8
+job_size: 2
+scored_by: claude         # who set the inputs
 ---
 
 # Short title stating the problem or the goal
@@ -112,11 +113,12 @@ Split only when parts deliver results on their own, each worth closing even if t
 - Put the parts under one epic, and set `blocked_by` where one part must wait for another.
 - Show the proposed split to the user before writing more than one note.
 
-**Score.** You score, not the user. Read [scoring.md](scoring.md), pick each score from its anchors, and set
-them together: `muspel issue edit <issue> --complexity 2 --risk 4 --impact 3 --score confident`. When you
-cannot place a score confidently, use `--score uncertain`, write in the note what you are unsure about, and ask
-the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` and
-`--uncertain` list what is left.
+**Score.** You score, not the user. The tree's model is `[scoring] model` in `muspel.toml`, `wsjf` when unset.
+Read [scoring.md](scoring.md), pick each input from its anchors, and set them together with `--scored-by claude`:
+`muspel issue edit <issue> --score business_value=3 --score time_criticality=5 --score risk_reduction=8
+--score job_size=2 --scored-by claude`. When you cannot place an input, write in the note what you are unsure
+about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
+what is left.
 
 **Triage review findings.** Search first; add to an existing note rather than writing a duplicate. One note per
 finding, as a bug with evidence set honestly: `assumed` for a hypothesis, `static` for code reading, `observed`
@@ -128,7 +130,7 @@ is enough to file it with `reproduced`, or with `static` and `observed` together
 roadmap as last generated. Never count rows yourself.
 
 **Plan.** Read `muspel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
-a deadline or a dependency overrides it. For a quarter, add up the complexity of the chosen issues as a rough
+a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough
 load and compare it with the time available. Move issues between sections with `muspel issue move <issue> <now|next|backlog>`.
 
 **Close.** `muspel issue close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
