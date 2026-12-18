@@ -275,6 +275,22 @@ class ChoreCliTest(CliTestCase):
         rows = {c["title"]: (c["blocked"], c["open_blockers"]) for c in json.loads(out)["chores"]}
         self.assertEqual(rows, {"Free": (False, []), "Waiting": (True, ["../issues/the-epic.md"])})
 
+    def test_chore_list_by_default_hides_closed_chores(self):
+        self.new("Open one")
+        self.run_cli("chore", "close", str(self.new("Closed one")))
+
+        _, out, _ = self.run_cli("chore", "list", "--json")
+
+        self.assertEqual([c["title"] for c in json.loads(out)["chores"]], ["Open one"])
+
+    def test_chore_list_all_shows_closed_chores(self):
+        self.new("Open one")
+        self.run_cli("chore", "close", str(self.new("Closed one")))
+
+        _, out, _ = self.run_cli("chore", "list", "--all", "--json")
+
+        self.assertEqual(sorted(c["title"] for c in json.loads(out)["chores"]), ["Closed one", "Open one"])
+
     def test_chore_list_text_shows_due_and_title(self):
         self.new("Review", "--due", "2026-12-20")
 

@@ -77,6 +77,7 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
     "set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
     "manual: priority). Repeat for several"
@@ -182,7 +183,7 @@ def build_parser():
     p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=PLANS)
     p.add_argument("--status", choices=STATUSES, help="only issues with this status")
-    p.add_argument("--all", action="store_true", help="add done and wontfix issues; open issues only by default")
+    p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
@@ -237,7 +238,8 @@ def build_parser():
     p.add_argument("--path", action="store_true", help="print only the path")
     p = command(sub, "list", "list chores, by due date")
     p.add_argument("-p", "--project")
-    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--status", choices=STATUSES, help="only notes with this status")
+    p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
     p.add_argument("chore", help=CHORE_HELP)
@@ -263,7 +265,8 @@ def build_parser():
     p.add_argument("--path", action="store_true", help="print only the path")
     p = command(sub, "list", "list epics with their progress, by due date")
     p.add_argument("-p", "--project")
-    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--status", choices=STATUSES, help="only notes with this status")
+    p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change the due date; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
@@ -496,7 +499,7 @@ def _run_chore(args, tree, cwd, today, config_home):
             path = resolve_chore(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
-        text = chores_json(tree, project=args.project, status=args.status)
+        text = chores_json(tree, project=args.project, status=args.status, include_closed=args.all)
         if args.json:
             print(text)
         else:
@@ -540,7 +543,7 @@ def _run_epic(args, tree, cwd, today, config_home):
             path = resolve_epic(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
-        text = epics_json(tree, project=args.project, status=args.status)
+        text = epics_json(tree, project=args.project, status=args.status, include_closed=args.all)
         if args.json:
             print(text)
         else:
