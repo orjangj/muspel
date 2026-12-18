@@ -140,6 +140,44 @@ class TreeCommandTest(CliTestCase):
         self.assertIn("invalid choice", err)
 
 
+class ProjectAddRepoTest(CliTestCase):
+    def test_project_add_bad_repo_writes_no_project(self):
+        self.setup_tree()
+
+        code, _, err = self.run_cli("project", "add", "demo", "x", "--repo", str(self.tmp / "missing"))
+
+        self.assertEqual(code, 2)
+        self.assertIn("not a folder", err)
+        self.assertFalse((self.root / "projects" / "demo").exists())
+
+    def test_project_add_repo_linked_elsewhere_writes_no_project(self):
+        self.setup_tree()
+        checkout = self.tmp / "api-checkout"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(
+            ["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/api.git"], check=True
+        )
+        self.run_cli("project", "link", "api", str(checkout))
+
+        code, _, _ = self.run_cli("project", "add", "demo", "x", "--repo", str(checkout))
+
+        self.assertEqual(code, 2)
+        self.assertFalse((self.root / "projects" / "demo").exists())
+
+    def test_project_add_good_repo_links_it(self):
+        self.setup_tree()
+        checkout = self.tmp / "web-checkout"
+        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+        subprocess.run(
+            ["git", "-C", str(checkout), "remote", "add", "origin", "git@github.com:acme/web.git"], check=True
+        )
+
+        code, _, _ = self.run_cli("project", "add", "web", "Web", "--repo", str(checkout))
+
+        self.assertEqual(code, 0)
+        self.assertIn("github.com/acme/web", (self.root / "projects" / "web" / "ROADMAP.md").read_text())
+
+
 class PathLinkCliTest(CliTestCase):
     def test_project_link_plain_folder_then_new_issue_needs_no_project(self):
         self.setup_tree()

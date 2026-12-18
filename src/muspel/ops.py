@@ -25,10 +25,17 @@ def _write_project_meta(tree, project, meta):
     path.write_text(dump_frontmatter(meta) + rest)
 
 
-def link_repo(tree, project, target, config_home=None):
-    """Link a checkout or folder to a project. A checkout with a remote is stored in the tree as its repo name; a
-    folder with no remote is linked on this machine only (needs config_home). Returns what was linked."""
-    tree.require_project(project)
+@dataclass
+class LinkPlan:
+    """What linking a folder would write: a repo name in the tree, or a path link on this machine."""
+
+    repo: str = None
+    folder: Path = None
+    top: Path = None
+
+
+def plan_link(tree, project, target, config_home=None):
+    """Check a link without writing anything; raises MuspelError for a link that cannot be made."""
     target = Path(target).expanduser().resolve()
     if not target.is_dir():
         raise MuspelError(f"{target} is not a folder")
@@ -37,21 +44,39 @@ def link_repo(tree, project, target, config_home=None):
     if url is None:
         if config_home is None:
             raise MuspelError(f"{target} has no remote; a link by path needs the user config")
-        folder = set_path_link(top or target, tree.root, project, config_home=config_home)
-        return f"{folder} (path link, this machine only)"
+        folder = top or target
+        current = read_user_config(config_home).links.get(folder)
+        if current and current != (tree.root, project):
+            raise MuspelError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
+        return LinkPlan(folder=folder)
     repo = remote_id(url)
     if repo is None:
         raise MuspelError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():
         if other != project and repo in tree.project_meta(other)["repos"]:
             raise MuspelError(f"{repo} is already linked to project '{other}'")
+    return LinkPlan(repo=repo, top=top)
+
+
+def apply_link(tree, project, plan, config_home=None):
+    """Write a checked link; returns what was linked."""
+    if plan.folder is not None:
+        set_path_link(plan.folder, tree.root, project, config_home=config_home)
+        return f"{plan.folder} (path link, this machine only)"
     meta = tree.project_meta(project)
-    if repo not in meta["repos"]:
-        meta["repos"] = meta["repos"] + [repo]
+    if plan.repo not in meta["repos"]:
+        meta["repos"] = meta["repos"] + [plan.repo]
         _write_project_meta(tree, project, meta)
     if config_home is not None:
-        remove_path_link(top, config_home=config_home)
-    return repo
+        remove_path_link(plan.top, config_home=config_home)
+    return plan.repo
+
+
+def link_repo(tree, project, target, config_home=None):
+    """Link a checkout or folder to a project. A checkout with a remote is stored in the tree as its repo name; a
+    folder with no remote is linked on this machine only (needs config_home). Returns what was linked."""
+    tree.require_project(project)
+    return apply_link(tree, project, plan_link(tree, project, target, config_home), config_home)
 
 
 def which_project(tree, cwd, config_home=None):
