@@ -125,12 +125,12 @@ def _validate(issue, tree, today, projects, repos_of):
         elif issue.upstream.startswith("https://github.com/") and not match:
             errors.append(f"upstream '{issue.upstream}' is not a GitHub issue or pull request URL")
         elif match:
-            owners = set()
+            known = set()
             for name in listed if issue.project == SHARED else [issue.project]:
-                owners |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
+                known |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
             repo = f"github.com/{match.group(1)}"
-            if owners and repo not in owners:
-                warnings.append(f"upstream link to {repo}, not a repo of this project ({sorted(owners)})")
+            if known and repo not in known:
+                warnings.append(f"upstream link to {repo}, not a repo this project has or uses ({sorted(known)})")
 
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)
@@ -141,6 +141,11 @@ def _validate(issue, tree, today, projects, repos_of):
         days = tree.config.retention_days
         warnings.append(f"closed more than {days} days ago (expired); `muspel prune` deletes it")
     return errors, warnings
+
+
+def _repos_and_uses(meta):
+    """The repos an issue of the project may link upstream: its own and the dependency repos it uses."""
+    return [*meta["repos"], *meta["uses"]]
 
 
 def is_url(text):
@@ -232,10 +237,12 @@ def _issue_parent_warnings(tree):
 
 def check_tree(tree, today):
     projects = tree.projects()
-    repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
+    metas = {name: tree.project_meta(name) for name in projects}
+    repos_of = {name: meta["repos"] for name, meta in metas.items()}
+    linkable = {name: _repos_and_uses(meta) for name, meta in metas.items()}
     findings = []
     for issue in tree.issues():
-        errors, warnings = _validate(issue, tree, today, projects, repos_of)
+        errors, warnings = _validate(issue, tree, today, projects, linkable)
         issue.errors, issue.warnings = errors, warnings
         findings += [Finding(issue.path, "error", e) for e in errors]
         findings += [Finding(issue.path, "warning", w) for w in warnings]
@@ -249,7 +256,7 @@ def check_tree(tree, today):
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
-        findings += [Finding(roadmap, "error", problem) for problem in tree.project_meta(name)["problems"]]
+        findings += [Finding(roadmap, "error", problem) for problem in metas[name]["problems"]]
         findings += [
             Finding(roadmap, "warning", f"repo '{repo}' does not start with a host name like github.com")
             for repo in repos_of[name]
@@ -261,5 +268,5 @@ def check_tree(tree, today):
 def validate_issue(issue, tree, today):
     """(errors, warnings) for one issue."""
     projects = tree.projects()
-    repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
+    repos_of = {name: _repos_and_uses(tree.project_meta(name)) for name in projects}
     return _validate(issue, tree, today, projects, repos_of)

@@ -32,7 +32,8 @@ SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if 
 def _write_project_meta(tree, project, meta):
     path = tree.project_dir(project) / "ROADMAP.md"
     _, rest = split_frontmatter(path.read_text())
-    path.write_text(project_frontmatter(meta["description"], meta["repos"], meta["trackers"]) + rest)
+    front = project_frontmatter(meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()))
+    path.write_text(front + rest)
 
 
 def edit_project(tree, project, description):
