@@ -147,7 +147,7 @@ score:
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
 | `complexity`, `risk`, `impact` | 1 to 5 | The scores; see [Priority](#priority) |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
-| `parent` | a path, like `epic.md` | The epic this issue belongs to |
+| `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `github` | an issue URL | Set once the issue is filed on GitHub |
 | `score` | `confident`, `uncertain` | Whether the scores need a second look |
 
@@ -155,15 +155,14 @@ An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
 project belongs in that project's folder, and `muspel check` says so.
 
-An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it name it as
-their `parent`.
+An issue can belong to an epic, named in `parent`; see [Epics](#epics).
 
 Change the frontmatter with commands rather than by hand. Each takes a reference such as `shop:now:1` (see
 [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
 muspel issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
-muspel issue edit shop:now:2 --add-evidence observed --parent shop:next:1
+muspel issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
 muspel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
 muspel issue transfer shop:now:2 app       # move the note to another project
 ```
@@ -319,6 +318,41 @@ due date, then undated ones, then blocked ones with what they wait for.
 The rule of thumb: if a task would score the same as the issue it serves, or its whole value is that issue's
 value, it is a chore. If it produces something people outside the team track, it is an issue.
 
+## Epics
+
+An epic groups the issues and chores that serve one goal, such as "Login rework" or "Release 1.0". It is never
+scored or ranked: its progress is how many of its children are closed. Epics live in `projects/<project>/epics/`,
+next to `issues/` and `chores/`, and a due date is optional.
+
+```sh
+muspel epic new "Login rework" -p shop --due 2027-01-31
+muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
+muspel chore new "Review the login plan" -p shop --parent shop:epics:1
+muspel epic list
+```
+
+```markdown
+---
+status: open             # open | done | wontfix
+since: 2026-12-18
+created: 2026-12-18
+due: 2027-01-31          # optional
+---
+
+# Login rework
+```
+
+The roadmaps list open epics under Epics, after Backlog: dated ones first, by due date, then the rest by title,
+with a Done column such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
+children still open, and closes it anyway.
+
+An issue's `parent` is always an epic. A chore's `parent` is an epic, or the one issue it serves.
+
+Older trees used an issue as the epic. `muspel check` warns about each issue whose parent is an issue, and
+`muspel epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
+rewrites the links to it across the tree, and deletes the issue note. The issue's scores and plan are dropped, so
+move any work of its own into a new issue under the epic first.
+
 ## Linked issues and pull requests
 
 `muspel refresh` reads the state of every URL that an open note links to, in `blocked_by` or `github`, and
@@ -387,6 +421,12 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel chore list [-p P] [--status] [--json]` | Lists chores by due date, with whether each is blocked |
 | `muspel chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
 | `muspel chore close\|reopen <chore> [--wontfix]` | Changes state |
+| `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
+| `muspel epic show [--path] <epic>…` | Prints epic notes |
+| `muspel epic list [-p P] [--status] [--json]` | Lists epics by due date, with their progress |
+| `muspel epic edit <epic> [--due]` | Changes the due date |
+| `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
+| `muspel epic from-issue <issue>` | Turns an issue used as an epic into an epic |
 
 `muspel <command> --help` shows every option.
 
@@ -394,7 +434,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 
 Each roadmap row has a reference, so you can point at an issue in a chat or a message. `shop:now:1` is row 1 of Now
 in the shop roadmap; `now:2` is row 2 of Now in the global roadmap. `shop:chores:1` and `chores:1` point at rows
-of the Chores tables the same way.
+of the Chores tables the same way, and `shop:epics:1` and `epics:1` at rows of the Epics tables.
 
 ```sh
 muspel issue show shop:now:1           # prints the note

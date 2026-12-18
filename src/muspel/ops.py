@@ -8,8 +8,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muspel import upstream
-from muspel.model import SHARED, TYPES, Chore, dump_frontmatter, parse_date, split_frontmatter
-from muspel.render import JSON_VERSION, note_index, open_blockers, resolve_ref
+from muspel.model import SHARED, TYPES, Chore, Epic, dump_frontmatter, parse_date, split_frontmatter
+from muspel.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
     MuspelError,
@@ -153,7 +153,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
-def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=()):
+def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None):
     tree.require_project(project)
     if kind in TYPES:
         kind, subtype = kind, ""
@@ -163,18 +163,15 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
         raise MuspelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
     folder = tree.project_dir(project) / "issues"
     folder.mkdir(parents=True, exist_ok=True)
-    slug = slugify(title)
-    path, n = folder / f"{slug}.md", 1
-    while path.exists():
-        n += 1
-        path = folder / f"{slug}-{n}.md"
+    path = _new_note_path(folder, title)
     meta = {"type": kind, "subtype": subtype}
     if project == SHARED:
         meta["projects"] = []
     meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
     if kind == "bug":
         meta["evidence"] = ["assumed"]
-    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog", "parent": ""})
+    meta.update({"complexity": "", "risk": "", "impact": "", "plan": "backlog"})
+    meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
     meta.update({"github": "", "score": ""})
@@ -270,8 +267,42 @@ def _blocker(tree, arg, base_dir, cwd):
     return arg if "://" in arg else _relative(_note_path(tree, arg, cwd), base_dir)
 
 
+EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
+
+
+def resolve_epic(tree, arg, cwd):
+    """An epic from a reference (`api:epics:1`, `epics:2`) or a note path, relative to cwd."""
+    path = resolve_ref(tree, arg) if EPIC_REF.match(arg) else (Path(cwd) / arg).resolve()
+    for epic in tree.epics():
+        if epic.path.resolve() == path:
+            return epic
+    raise MuspelError(f"'{arg}' is not an epic note in {tree.root}")
+
+
+def _parent_path(tree, arg, cwd):
+    """The note a `parent` names: an epic, or an issue (which check warns about for issues), from a reference or a
+    path relative to cwd."""
+    if EPIC_REF.match(arg):
+        return resolve_epic(tree, arg, cwd).path
+    if REF.match(arg):
+        return resolve_issue(tree, arg, cwd).path
+    path = (Path(cwd) / arg).resolve()
+    if any(n.path.resolve() == path for n in [*tree.epics(), *tree.issues()]):
+        return path
+    raise MuspelError(f"'{arg}' is not an epic or issue note in {tree.root}")
+
+
 def _parent_of_chore(tree, arg, base_dir, cwd):
-    return _relative(resolve_issue(tree, arg, cwd).path, base_dir)
+    return _relative(_parent_path(tree, arg, cwd), base_dir)
+
+
+def _new_note_path(folder, title):
+    slug = slugify(title)
+    path, n = folder / f"{slug}.md", 1
+    while path.exists():
+        n += 1
+        path = folder / f"{slug}-{n}.md"
+    return path
 
 
 def _write_chore_fields(tree, chore, updates):
@@ -293,11 +324,7 @@ def new_chore(tree, project, title, today, due="", parent=None, blocked_by=(), c
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     folder = tree.project_dir(project) / "chores"
-    slug = slugify(title)
-    path, n = folder / f"{slug}.md", 1
-    while path.exists():
-        n += 1
-        path = folder / f"{slug}-{n}.md"
+    path = _new_note_path(folder, title)
     meta = {
         "status": "open",
         "since": today.isoformat(),
@@ -346,6 +373,74 @@ def reopen_chore(chore, today):
     if chore.is_open:
         raise MuspelError(f"{chore.path.name} is already open")
     set_fields(chore.path, {"status": "open", "since": today.isoformat()})
+
+
+def new_epic(tree, project, title, today, due=""):
+    from muspel.check import validate_epic
+
+    tree.require_project(project)
+    folder = tree.project_dir(project) / "epics"
+    path = _new_note_path(folder, title)
+    meta = {"status": "open", "since": today.isoformat(), "created": today.isoformat(), "due": due or ""}
+    errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
+    if errors:
+        raise MuspelError("; ".join(errors))
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Goal\n")
+    return path
+
+
+def edit_epic(epic, due=None):
+    """Change an epic's due date; '' clears it."""
+    from muspel.check import validate_epic
+
+    if due is None:
+        raise MuspelError("nothing to change; see `muspel epic edit --help`")
+    added = [e for e in validate_epic(replace(epic, meta={**epic.meta, "due": due})) if e not in validate_epic(epic)]
+    if added:
+        raise MuspelError("; ".join(added))
+    set_fields(epic.path, {"due": due})
+
+
+def epic_children(tree, epic):
+    """Issues and chores whose parent is the epic."""
+    target = epic.path.resolve()
+    return [n for n in [*tree.issues(), *tree.chores()] if n.parent and (n.path.parent / n.parent).resolve() == target]
+
+
+def epics_json(tree, project=None, status=None):
+    epics = tree.epics()
+    if project:
+        tree.require_project(project)
+        epics = [e for e in epics if e.project == project]
+    if status:
+        epics = [e for e in epics if e.status == status]
+    notes = [*tree.issues(), *tree.chores()]
+    epics.sort(key=lambda e: (e.project, *epic_key(e)))
+    rows = [e.to_json(tree.root, *epic_progress(e, notes)) for e in epics]
+    return json.dumps({"version": JSON_VERSION, "epics": rows}, indent=2)
+
+
+def epic_from_issue(tree, issue, today):
+    """Turn an issue that groups others into an epic: write the epic, repoint the children, rewrite links to the
+    issue, delete it. The issue's scores and plan are dropped."""
+    if issue.parent:
+        raise MuspelError(f"{issue.path.name} has a parent ({issue.parent}); an epic has none. Clear it first")
+    new = (tree.project_dir(issue.project) / "epics" / issue.path.name).resolve()
+    if new.exists():
+        raise MuspelError(f"{new.relative_to(tree.root)} exists")
+    old = issue.path.resolve()
+    status = "open" if issue.is_open else issue.status
+    meta = {
+        "status": status,
+        "since": (today if issue.is_open else issue.since or today).isoformat(),
+        "created": str(issue.meta.get("created") or today.isoformat()),
+        "due": "",
+    }
+    _move_note(tree, old, new)
+    _, rest = split_frontmatter(new.read_text())
+    new.write_text(dump_frontmatter(meta) + rest)
+    return new
 
 
 def chores_json(tree, project=None, status=None):
@@ -422,10 +517,10 @@ def edit_issue(
         current = list(updates.get("evidence", issue.evidence))
         updates["evidence"] = current + [e for e in add_evidence if e not in current]
     if parent is not None:
-        target = resolve_issue(tree, parent, tree.root)
-        if target.path.resolve() == issue.path.resolve():
+        target = _parent_path(tree, parent, cwd or tree.root)
+        if target == issue.path.resolve():
             raise MuspelError("an issue cannot be its own parent")
-        updates["parent"] = _relative(target.path, issue.path.parent)
+        updates["parent"] = _relative(target, issue.path.parent)
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
@@ -451,16 +546,10 @@ def _rewrite_links(text, source_dir, mapping):
     return LINK.sub(swap, text)
 
 
-def transfer_issue(tree, issue, project, projects=None):
-    """Move a note to another project, keeping every link to it and from it working."""
-    tree.require_project(project)
-    if project == issue.project:
-        raise MuspelError(f"{issue.path.name} is already in {project}")
-    old = issue.path.resolve()
-    new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
-    if new.exists():
-        raise MuspelError(f"{new.relative_to(tree.root)} exists")
-
+def _move_note(tree, old, new):
+    """Move the note at old to new: rewrite links to it across the tree, repoint parent and blocked_by fields that
+    name it, and rewrite its own relative links for its new folder. Frontmatter paths of the moved note itself are
+    left to the caller."""
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old:
             continue
@@ -468,14 +557,11 @@ def transfer_issue(tree, issue, project, projects=None):
         rewritten = _rewrite_links(text, md.parent, {old: new})
         if rewritten != text:
             md.write_text(rewritten)
-    for other in tree.issues():
-        if other.parent and other.path.resolve() != old and (other.path.parent / other.parent).resolve() == old:
-            set_fields(other.path, {"parent": _relative(new, other.path.parent)})
     for note in [*tree.issues(), *tree.chores()]:
         if note.path.resolve() == old:
             continue
         updates = {}
-        if isinstance(note, Chore) and note.parent and (note.path.parent / note.parent).resolve() == old:
+        if note.parent and (note.path.parent / note.parent).resolve() == old:
             updates["parent"] = _relative(new, note.path.parent)
         moved = [
             _relative(new, note.path.parent) if "://" not in b and (note.path.parent / b).resolve() == old else b
@@ -487,7 +573,7 @@ def transfer_issue(tree, issue, project, projects=None):
             set_fields(note.path, updates)
 
     # The moved note's own relative links now start from a different folder.
-    text = issue.path.read_text()
+    text = old.read_text()
     text = LINK.sub(
         lambda m: (
             m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
@@ -496,7 +582,20 @@ def transfer_issue(tree, issue, project, projects=None):
     )
     new.parent.mkdir(parents=True, exist_ok=True)
     new.write_text(text)
-    issue.path.unlink()
+    old.unlink()
+
+
+def transfer_issue(tree, issue, project, projects=None):
+    """Move a note to another project, keeping every link to it and from it working."""
+    tree.require_project(project)
+    if project == issue.project:
+        raise MuspelError(f"{issue.path.name} is already in {project}")
+    old = issue.path.resolve()
+    new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
+    if new.exists():
+        raise MuspelError(f"{new.relative_to(tree.root)} exists")
+
+    _move_note(tree, old, new)
 
     updates = {}
     if issue.parent:

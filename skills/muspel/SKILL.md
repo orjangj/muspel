@@ -44,7 +44,7 @@ complexity: 2             # 1-5
 risk: 4                   # 1-5
 impact: 3                 # 1-5
 plan: now                 # now | next | backlog
-parent: epic.md           # optional; path of the epic note, relative to this note
+parent: ../epics/x.md     # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or chores) or URLs this issue waits for
 github:                   # set when filed
 score: confident          # confident | uncertain
@@ -57,7 +57,11 @@ score: confident          # confident | uncertain
   `projects: []` or at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
-- An epic is an issue note with a short noun-phrase title ("Login rework"). Children name it as `parent`.
+- An epic groups the issues and chores that serve one goal (`muspel epic new <title> [--due]`, in
+  `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
+  always an epic; a chore's is an epic or the issue it serves. When `check` warns that a parent is an issue,
+  suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
+  issue's own into a new issue under the epic. Prefer an epic with several small issues to one umbrella issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
   A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
@@ -74,10 +78,10 @@ score: confident          # confident | uncertain
 
 A chore is a task with an optional due date that is never scored, planned or filed: a review, an email to send, a
 cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
-value, write it as a chore (`muspel chore new <title> [--due] [--parent <issue>] [--blocked-by <note|url>]`),
+value, write it as a chore (`muspel chore new <title> [--due] [--parent <issue|epic>] [--blocked-by <note|url>]`),
 not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel refresh` reads it as closed. Change chores with
 `muspel chore edit|close|reopen`, never by hand. Rows of the Chores tables are `<project>:chores:<n>` and
-`chores:<n>`.
+`chores:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
 
 ## Workflows
 

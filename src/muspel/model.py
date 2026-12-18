@@ -30,6 +30,7 @@ KEYS = [
     "score",
 ]
 CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
+EPIC_KEYS = ["status", "since", "created", "due"]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -260,8 +261,8 @@ class Issue:
 
 
 @dataclass
-class Chore:
-    """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
+class DatedNote:
+    """A note outside the ranking, with a status and an optional due date: the base of chores and epics."""
 
     path: Path | None
     project: str
@@ -284,6 +285,26 @@ class Chore:
     @property
     def due(self):
         return parse_date(self.meta.get("due")) if self.meta.get("due") else None
+
+
+@dataclass
+class Epic(DatedNote):
+    """A group of issues and chores that serve one goal: never scored or planned; its progress is its children's."""
+
+    def to_json(self, root, done=0, total=0):
+        return {
+            "path": str(self.path.relative_to(root)) if self.path else None,
+            "project": self.project,
+            "title": self.title,
+            "done": done,
+            "total": total,
+            **{k: self.meta.get(k) for k in EPIC_KEYS if k in self.meta},
+        }
+
+
+@dataclass
+class Chore(DatedNote):
+    """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
 
     @property
     def parent(self):

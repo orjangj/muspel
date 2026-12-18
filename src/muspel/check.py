@@ -6,6 +6,7 @@ from pathlib import Path
 
 from muspel.model import (
     CHORE_KEYS,
+    EPIC_KEYS,
     EVIDENCE,
     KEYS,
     PLANS,
@@ -93,8 +94,12 @@ def _validate(issue, tree, today, projects, repos_of):
             f"one for several projects goes in projects/{SHARED}/issues/"
         )
 
-    if issue.parent and not (issue.path.parent / issue.parent).is_file():
-        errors.append(f"parent '{issue.parent}' is not a file next to this note")
+    if issue.parent:
+        target = (issue.path.parent / issue.parent).resolve()
+        if not target.is_file():
+            errors.append(f"parent '{issue.parent}' is not a file next to this note")
+        elif target.parent.name not in ("issues", "epics"):
+            errors.append(f"parent '{issue.parent}' is not an epic note")
 
     if issue.github:
         match = GITHUB_ISSUE.match(issue.github)
@@ -123,21 +128,31 @@ def is_url(text):
     return str(text).startswith(("https://", "http://"))
 
 
-def validate_chore(chore):
-    m = chore.meta
+def _dated_errors(note, keys):
+    """Errors shared by chores and epics: keys, status, dates."""
+    m = note.meta
     errors = [m["__error__"]] if "__error__" in m else []
-    errors += [f"unknown key '{k}'" for k in m if k not in CHORE_KEYS and k != "__error__"]
-    if chore.status not in STATUSES:
+    errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"]
+    if note.status not in STATUSES:
         errors.append(f"status '{m.get('status')}' not in {STATUSES}")
     for key in ("since", "created"):
         if parse_date(m.get(key)) is None:
             errors.append(f"{key} '{m.get(key, '')}' must be a date, YYYY-MM-DD")
     if m.get("due") not in (None, "") and parse_date(m.get("due")) is None:
         errors.append(f"due '{m.get('due')}' must be a date, YYYY-MM-DD")
+    return errors
+
+
+def validate_epic(epic):
+    return _dated_errors(epic, EPIC_KEYS)
+
+
+def validate_chore(chore):
+    errors = _dated_errors(chore, CHORE_KEYS)
     if chore.parent:
         target = (chore.path.parent / chore.parent).resolve()
-        if not target.is_file() or target.parent.name != "issues":
-            errors.append(f"parent '{chore.parent}' is not an issue note")
+        if not target.is_file() or target.parent.name not in ("issues", "epics"):
+            errors.append(f"parent '{chore.parent}' is not an issue or epic note")
     return errors + _blocker_errors(chore, "chore")
 
 
@@ -173,6 +188,25 @@ def _blocked_by_later_plan(issue):
     return warnings
 
 
+def _issue_parent_warnings(tree):
+    """One warning on each issue that other issues name as parent: an issue's parent is an epic."""
+    children = {}
+    for issue in tree.issues():
+        if issue.parent:
+            target = (issue.path.parent / issue.parent).resolve()
+            if target.is_file() and target.parent.name == "issues":
+                children[target] = children.get(target, 0) + 1
+    return [
+        Finding(
+            path,
+            "warning",
+            f"parent of {count} issue{'s' if count != 1 else ''}; an issue's parent is an epic: "
+            f"run `muspel epic from-issue {path.relative_to(tree.root)}`",
+        )
+        for path, count in sorted(children.items())
+    ]
+
+
 def check_tree(tree, today):
     projects = tree.projects()
     repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
@@ -183,9 +217,13 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "error", e) for e in errors]
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
+    findings += _issue_parent_warnings(tree)
     for chore in tree.chores():
         findings += [Finding(chore.path, "error", e) for e in validate_chore(chore)]
     findings += [Finding(p, "warning", "no frontmatter; not a chore yet") for p in tree.unmigrated_chores()]
+    for epic in tree.epics():
+        findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
+    findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         findings += [Finding(roadmap, "error", problem) for problem in tree.project_meta(name)["problems"]]

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import PROJECT_NAME, SHARED, Chore, Issue, dump_frontmatter, parse_note
+from muspel.model import PROJECT_NAME, SHARED, Chore, Epic, Issue, dump_frontmatter, parse_note
 from muspel.repo import checkout_repo, is_repo_id
 
 CONFIG_FILE = "muspel.toml"
@@ -398,19 +398,29 @@ class Tree:
             return []
         return sorted(p for p in folder.rglob("*.md") if p.name != "README.md")
 
-    def chores(self):
+    def _dated(self, kind, cls):
         result = []
         for name in self.projects():
-            for path in self._notes(name, "chores"):
+            for path in self._notes(name, kind):
                 meta, title, body = parse_note(path.read_text())
                 if meta is not None:
-                    result.append(Chore(path=path, project=name, title=title or path.stem, meta=meta, body=body))
+                    result.append(cls(path=path, project=name, title=title or path.stem, meta=meta, body=body))
         return result
 
+    def _unmigrated(self, kind):
+        return [p for name in self.projects() for p in self._notes(name, kind) if parse_note(p.read_text())[0] is None]
+
+    def chores(self):
+        return self._dated("chores", Chore)
+
     def unmigrated_chores(self):
-        return [
-            p for name in self.projects() for p in self._notes(name, "chores") if parse_note(p.read_text())[0] is None
-        ]
+        return self._unmigrated("chores")
+
+    def epics(self):
+        return self._dated("epics", Epic)
+
+    def unmigrated_epics(self):
+        return self._unmigrated("epics")
 
     def issues(self):
         result = []
