@@ -255,7 +255,7 @@ class NewIssueTest(RepoTestCase):
             (meta["status"], meta["plan"], meta["since"], meta["created"]),
             ("open", "backlog", "2026-12-17", "2026-12-17"),
         )
-        self.assertEqual((meta["job_size"], meta["scored_by"]), ("", ""))
+        self.assertEqual(meta["score"], "")
 
     def test_new_issue_subtype_word_sets_type_and_subtype(self):
         _, meta, _, _ = self.new("api", "investigation", "Why")
@@ -461,6 +461,29 @@ class SetFieldsTest(TreeTestCase):
 
         self.assertEqual(parse_note(path.read_text())[0]["plan"], "now")
 
+    def test_set_fields_block_value_replaces_old_block_and_keeps_next_key(self):
+        from muspel.ops import set_fields
+
+        self.add("api")
+        path = self.write_issue("api", "x", upstream="https://github.com/o/r/issues/1")
+
+        set_fields(path, {"score": {"business_value": 8, "job_size": 1}})
+
+        meta = parse_note(path.read_text())[0]
+        self.assertEqual(meta["score"], {"business_value": 8, "job_size": 1})
+        self.assertEqual(meta["upstream"], "https://github.com/o/r/issues/1")
+
+    def test_set_fields_empty_value_removes_old_block(self):
+        from muspel.ops import set_fields
+
+        self.add("api")
+        path = self.write_issue("api", "x")
+
+        set_fields(path, {"score": ""})
+
+        self.assertNotIn("job_size", path.read_text())
+        self.assertEqual(parse_note(path.read_text())[0]["score"], "")
+
 
 class EditIssueTest(TreeTestCase):
     def setUp(self):
@@ -484,7 +507,9 @@ class EditIssueTest(TreeTestCase):
     def test_edit_issue_sets_all_scores(self):
         meta = self.edit(scores={"business_value": 3, "time_criticality": 1, "risk_reduction": 5, "job_size": 2})
 
-        self.assertEqual((meta["business_value"], meta["risk_reduction"], meta["job_size"]), (3, 5, 2))
+        self.assertEqual(
+            meta["score"], {"business_value": 3, "time_criticality": 1, "risk_reduction": 5, "job_size": 2}
+        )
 
     def test_edit_issue_partial_scores_raise_and_write_nothing(self):
         before = self.path.read_text()
@@ -525,7 +550,7 @@ class EditIssueTest(TreeTestCase):
 
         meta = self.edit(scores={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 1})
 
-        self.assertEqual(meta["job_size"], 1)
+        self.assertEqual(meta["score"]["job_size"], 1)
 
 
 class TransferIssueTest(TreeTestCase):

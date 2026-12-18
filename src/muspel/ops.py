@@ -190,9 +190,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
     meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
-    meta["upstream"] = ""
-    meta.update({key: "" for key in tree.config.model.inputs})
-    meta["scored_by"] = ""
+    meta.update({"upstream": "", "score": ""})
     body = template_body(tree, project, kind, template=template, cwd=cwd)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path
@@ -498,18 +496,30 @@ def chores_json(tree, project=None, status=None):
 
 
 def set_fields(path, updates):
-    """Set frontmatter keys in place, keeping order, comments and the body. Missing keys are appended."""
+    """Set frontmatter keys in place, keeping order, comments and the body. A key's indented block below it is
+    replaced with it. Missing keys are appended."""
     front, rest = split_frontmatter(path.read_text())
     if front is None:
         raise MuspelError(f"{path} has no frontmatter")
-    lines, seen = front.splitlines(), set()
-    for n, line in enumerate(lines):
+    lines, seen, replacing = [], set(), False
+    for line in front.splitlines():
+        if replacing and line[:1].isspace():
+            continue  # the old block of a key being replaced
         key = line.partition(":")[0].strip()
-        if key in updates and ":" in line:
-            lines[n] = dump_frontmatter({key: updates[key]}).splitlines()[1]
+        replacing = key in updates and ":" in line and not line[:1].isspace()
+        if replacing:
+            lines += _field_lines(key, updates[key])
             seen.add(key)
-    lines += [dump_frontmatter({k: v}).splitlines()[1] for k, v in updates.items() if k not in seen]
+        else:
+            lines.append(line)
+    for key, value in updates.items():
+        if key not in seen:
+            lines += _field_lines(key, value)
     path.write_text("---\n" + "\n".join(lines) + "\n---\n" + rest)
+
+
+def _field_lines(key, value):
+    return dump_frontmatter({key: value}).splitlines()[1:-1]
 
 
 def close_issue(issue, today, wontfix=False):
@@ -558,10 +568,14 @@ def edit_issue(
 
     updates = dict(updates or {})
     model = tree.config.model
-    for name, value in (scores or {}).items():
-        if name not in model.inputs:
-            raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
-        updates[name] = value
+    if scores:
+        score = dict(issue.score)
+        for name, value in scores.items():
+            if name not in model.inputs:
+                raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
+            score[name] = value
+        score = {k: score[k] for k in model.inputs if score.get(k) not in (None, "")}
+        updates["score"] = score or ""
     if blocked_by is not None or add_blocked_by:
         current = [] if blocked_by is not None else list(issue.blocked_by)
         for arg in [*(blocked_by or []), *add_blocked_by]:

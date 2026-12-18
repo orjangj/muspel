@@ -18,7 +18,7 @@ from muspel.model import (
     parse_note,
 )
 from muspel.repo import is_repo_id
-from muspel.scoring import OLD_SCORE_KEYS, model_of
+from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES, model_of
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -69,18 +69,25 @@ def _validate(issue, tree, today, projects, repos_of):
 
     model = issue.model
     errors += [f"`{k}` is from the old scoring; this tree scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
-    for key in m:
-        owner = model_of(key)
-        if owner is not None and owner is not model:
-            warnings.append(f"`{key}` belongs to the {owner.name} model; this tree scores with {model.name}")
-    for key in model.inputs:
-        value = m.get(key)
-        if value not in (None, "") and value not in model.inputs[key]:
-            errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
-    if issue.is_open and not any(m.get(k) not in (None, "") for k in model.inputs):
-        warnings.append("not scored")
-    elif issue.is_open and not issue.scored:
-        errors.append(f"{model.together_text()} are set together")
+    raw = m.get("score")
+    score = issue.score
+    owner = model_of(score)
+    if raw in OLD_SCORE_VALUES:
+        errors.append(f"`score: {raw}` is from the old scoring; this tree scores with {model.name}")
+    elif raw not in (None, "") and not isinstance(raw, dict):
+        errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
+    elif owner is not None and owner is not model:
+        warnings.append(f"score has the inputs of the {owner.name} model; this tree scores with {model.name}")
+    else:
+        for key, value in score.items():
+            if key not in model.inputs:
+                errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
+            elif value not in (None, "") and value not in model.inputs[key]:
+                errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
+        if issue.is_open and not any(score.get(k) not in (None, "") for k in model.inputs):
+            warnings.append("not scored")
+        elif issue.is_open and not issue.scored:
+            errors.append(f"{model.together_text()} are set together")
 
     if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")

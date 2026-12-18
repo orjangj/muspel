@@ -658,7 +658,7 @@ class IssueEditTransferSearchTest(CliTestCase):
 
         meta = parse_note(self.path.read_text())[0]
         self.assertEqual(code, 0)
-        self.assertEqual((meta["risk_reduction"], meta["evidence"]), (5, ["assumed", "observed"]))
+        self.assertEqual((meta["score"]["risk_reduction"], meta["evidence"]), (5, ["assumed", "observed"]))
 
     def test_issue_edit_rejects_out_of_range_score(self):
         code, _, err = self.run_cli("issue", "edit", str(self.path), "--score", "risk_reduction=7")

@@ -12,11 +12,9 @@ DEFAULT_META = {
     "since": "2026-12-01",
     "created": "2026-12-01",
     "plan": "now",
-    "business_value": 2,
-    "time_criticality": 2,
-    "risk_reduction": 2,
-    "job_size": 2,
+    "score": {"business_value": 2, "time_criticality": 2, "risk_reduction": 2, "job_size": 2},
 }
+SCORE_INPUTS = ("business_value", "time_criticality", "risk_reduction", "job_size")
 
 
 class TreeTestCase(unittest.TestCase):
@@ -35,7 +33,10 @@ class TreeTestCase(unittest.TestCase):
         add_project(self.tree, name, description)
 
     def write_issue(self, project, slug, title=None, body="", **meta):
-        merged = {**DEFAULT_META, **meta}
+        """Score inputs given as keywords go into the score block; None leaves a field or an input out."""
+        score = dict(DEFAULT_META["score"])
+        score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
+        merged = {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
         merged = {k: v for k, v in merged.items() if v is not None}
         path = self.root / "projects" / project / "issues" / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
