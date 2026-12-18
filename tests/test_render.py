@@ -2,7 +2,7 @@ import datetime
 import json
 import unittest
 
-from milepost.render import generate, history, history_markdown, resolve_ref, write_block
+from milepost.render import generate, history, history_markdown, resolve_ref, text_table, write_block
 from milepost.tree import BEGIN, END, MilepostError
 from tests.helpers import TreeTestCase
 
@@ -318,3 +318,25 @@ class HistoryTest(TreeTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TextTableTest(unittest.TestCase):
+    HEADERS = ("P", "TITLE")
+
+    def test_text_table_no_rows_prints_header_only(self):
+        self.assertEqual(text_table(self.HEADERS, []), "P  TITLE")
+
+    def test_text_table_pads_columns_to_widest_cell(self):
+        text = text_table(self.HEADERS, [["10", "Long"], ["2", "Short"]])
+
+        self.assertEqual(text.splitlines(), ["P   TITLE", "10  Long", "2   Short"])
+
+    def test_text_table_cuts_last_column_to_width(self):
+        text = text_table(self.HEADERS, [["1", "A title that is too long"]], width=12)
+
+        self.assertEqual(text.splitlines()[1], "1  A title \u2026")
+
+    def test_text_table_without_width_keeps_long_cells(self):
+        text = text_table(self.HEADERS, [["1", "A title that is too long"]])
+
+        self.assertEqual(text.splitlines()[1], "1  A title that is too long")

@@ -253,7 +253,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost project list [--json]` | Lists projects with their open-issue counts |
 | `milepost issue new <type> <title> [-p P]` | Writes a new note |
 | `milepost issue show [--path] <issue>…` | Prints notes |
-| `milepost issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--json]` | Lists issues |
+| `milepost issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
 | `milepost issue search <text> [--json]` | Finds issues by title or body |
 | `milepost issue edit <issue> [options]` | Changes frontmatter fields |
 | `milepost issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
