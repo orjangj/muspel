@@ -7,8 +7,9 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from milepost import upstream
 from milepost.model import SHARED, TYPES, Chore, dump_frontmatter, parse_date, split_frontmatter
-from milepost.render import JSON_VERSION, open_blockers, resolve_ref
+from milepost.render import JSON_VERSION, note_index, open_blockers, resolve_ref
 from milepost.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from milepost.tree import (
     MilepostError,
@@ -354,7 +355,7 @@ def chores_json(tree, project=None, status=None):
         chores = [c for c in chores if c.project == project]
     if status:
         chores = [c for c in chores if c.status == status]
-    by_path = {n.path.resolve(): n for n in [*tree.issues(), *tree.chores()]}
+    by_path = note_index(tree, [*tree.issues(), *tree.chores()])
     chores.sort(key=lambda c: (c.project, c.due is None, c.due or datetime.date.min, c.title))
     rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in chores]
     return json.dumps({"version": JSON_VERSION, "chores": rows}, indent=2)
@@ -535,7 +536,7 @@ def github_repos(tree, issue):
 
 
 def issues_json(tree, issues):
-    by_path = {n.path.resolve(): n for n in [*tree.issues(), *tree.chores()]}
+    by_path = note_index(tree, [*tree.issues(), *tree.chores()])
     rows = [
         i.to_json(
             tree.root, file_to=github_repos(tree, i), open_blockers=open_blockers(i, by_path) if i.is_open else []
@@ -564,3 +565,43 @@ def projects_json(tree, config_home=None):
             }
         )
     return json.dumps({"version": JSON_VERSION, "projects": rows}, indent=2)
+
+
+@dataclass
+class Refreshed:
+    read: int = 0
+    changed: list = field(default_factory=list)  # (url, new state)
+    unknown: dict = field(default_factory=dict)  # url -> reason
+    unblocked: list = field(default_factory=list)  # notes
+    closed_upstream: list = field(default_factory=list)  # open issues whose github link is closed
+    closed_blockers: list = field(default_factory=list)  # (note, url) still listed in blocked_by
+    removed: bool = False
+
+
+def refresh(tree, today, remove_closed_blockers=False):
+    """Read the state of every URL that open notes link to (blocked_by, github) into the tree's cache, and report
+    what changed. Upstream is only read. Notes change only with remove_closed_blockers."""
+    notes = [n for n in [*tree.issues(), *tree.chores()] if n.is_open]
+    urls = [b for n in notes for b in n.blocked_by if "://" in b]
+    urls += [i.github for i in notes if getattr(i, "github", "")]
+    cache = upstream.read_cache(tree.root)
+    before = note_index(tree, notes)
+    fetched = upstream.fetch_states(urls)
+    result = Refreshed(read=len(fetched.states), unknown=fetched.unknown)
+    for url, state in fetched.states.items():
+        if cache.get(url, {}).get("state", upstream.OPEN) != state:
+            result.changed.append((url, state))
+        cache[url] = {"state": state, "checked": today.isoformat()}
+    linked = set(urls)
+    cache = {url: entry for url, entry in cache.items() if url in linked}
+    if urls or upstream.read_cache(tree.root):
+        upstream.write_cache(tree.root, cache)
+    after = note_index(tree, notes)
+    result.unblocked = [n for n in notes if open_blockers(n, before) and not open_blockers(n, after)]
+    result.closed_upstream = [n for n in notes if getattr(n, "github", "") in after.closed_urls]
+    result.closed_blockers = [(n, b) for n in notes for b in n.blocked_by if b in after.closed_urls]
+    if remove_closed_blockers:
+        for note in {n.path: n for n, _ in result.closed_blockers}.values():
+            set_fields(note.path, {"blocked_by": [b for b in note.blocked_by if b not in after.closed_urls]})
+        result.removed = True
+    return result

@@ -27,6 +27,7 @@ from milepost.ops import (
     plan_link,
     projects_json,
     prune,
+    refresh,
     reopen_chore,
     reopen_issue,
     resolve_chore,
@@ -114,6 +115,14 @@ def build_parser():
     p = command(top, "generate", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
     p.add_argument("--json", action="store_true")
+    p = command(
+        top,
+        "refresh",
+        "read the state of linked issues and pull requests through gh or twg, report what changed, then generate",
+    )
+    p.add_argument(
+        "--remove-closed-blockers", action="store_true", help="remove blocked_by URLs that are closed upstream"
+    )
     p = command(top, "history", "closed issues, as markdown or JSON")
     p.add_argument("-p", "--project")
     p.add_argument("--since", metavar="YYYY-MM-DD")
@@ -247,6 +256,35 @@ def _print_issues(tree, text, as_json, paths=False):
         headers.append("PATH")
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() and not paths else None
     print(text_table(headers, rows, width=width))
+
+
+def _print_generated(tree, result, check):
+    prefix = "would " if check else ""
+    for path in result.deleted:
+        print(f"{prefix}delete expired {path.relative_to(tree.root)}")
+    for path in result.changed:
+        print(f"{prefix}update {path.relative_to(tree.root)}")
+    for move in result.moves:
+        print(move.format())
+    if not check and not result.changed:
+        print("up to date")
+
+
+def _print_refresh(tree, result):
+    print(f"{result.read} links read")
+    for url, state in result.changed:
+        print(f"{url}: {state}")
+    for url, reason in result.unknown.items():
+        print(f"{url}: unknown ({reason})")
+    for note in result.unblocked:
+        print(f'{note.project}: "{note.title}" unblocked')
+    for note in result.closed_upstream:
+        print(f'{note.project}: "{note.title}" closed upstream ({note.github}), note still open')
+    verb = "closed blocker {url} removed" if result.removed else "still lists closed {url}"
+    for note, url in result.closed_blockers:
+        print(f'{note.project}: "{note.title}" ' + verb.format(url=url))
+    if result.closed_blockers and not result.removed:
+        print("run `milepost refresh --remove-closed-blockers` to remove them")
 
 
 def _print_unblocked(tree, path):
@@ -480,6 +518,10 @@ def _run(args, env, cwd, today):
             counted = f"{count} issues, {chores} chores" if chores else f"{count} issues"
             print(f"{counted}, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
+    if args.command == "refresh":
+        _print_refresh(tree, refresh(tree, today=today, remove_closed_blockers=args.remove_closed_blockers))
+        _print_generated(tree, generate(tree, today=today), check=False)
+        return 0
     if args.command == "generate":
         result = generate(tree, today=today, check=args.check)
         if args.json:
@@ -496,15 +538,7 @@ def _run(args, env, cwd, today):
                 )
             )
         else:
-            prefix = "would " if args.check else ""
-            for path in result.deleted:
-                print(f"{prefix}delete expired {path.relative_to(tree.root)}")
-            for path in result.changed:
-                print(f"{prefix}update {path.relative_to(tree.root)}")
-            for move in result.moves:
-                print(move.format())
-            if not args.check and not result.changed:
-                print("up to date")
+            _print_generated(tree, result, args.check)
         if args.check:
             return 1 if result.changed or result.deleted else 0
     elif args.command == "history":
