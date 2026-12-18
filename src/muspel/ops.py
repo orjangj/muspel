@@ -342,8 +342,16 @@ def search_issues(tree, text):
     return [i for i in tree.issues() if needle in i.title.lower() or needle in i.body.lower()]
 
 
+def github_repos(tree, issue):
+    """The github.com repos of the issue's project, or of the projects a shared issue lists. `gh` files only there."""
+    projects = [p for p in issue.projects if p in tree.projects()] if issue.project == SHARED else [issue.project]
+    repos = [r for p in projects for r in tree.project_meta(p)["repos"] if r.startswith("github.com/")]
+    return list(dict.fromkeys(repos))
+
+
 def issues_json(tree, issues):
-    return json.dumps({"version": JSON_VERSION, "issues": [i.to_json(tree.root) for i in issues]}, indent=2)
+    rows = [i.to_json(tree.root, file_to=github_repos(tree, i)) for i in issues]
+    return json.dumps({"version": JSON_VERSION, "issues": rows}, indent=2)
 
 
 def projects_json(tree, config_home=None):

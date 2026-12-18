@@ -327,6 +327,34 @@ class ListJsonTest(TreeTestCase):
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 2)
 
+    def bug_json(self, repos, project="api", **meta):
+        self.add("api")
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", f"repos: [{', '.join(repos)}]"))
+        self.write_issue(project, "b", type="bug", evidence=["reproduced"], **meta)
+        return json.loads(list_json(self.tree))["issues"][0]
+
+    def test_list_json_bug_in_project_on_github_is_ready_to_file_there(self):
+        issue = self.bug_json(["github.com/acme/api", "gitlab.com/acme/tools"])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
+
+    def test_list_json_bug_in_project_not_on_github_is_not_ready_to_file(self):
+        issue = self.bug_json(["gitlab.com/acme/api"])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
+
+    def test_list_json_bug_in_project_without_repos_is_not_ready_to_file(self):
+        issue = self.bug_json([])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
+
+    def test_list_json_shared_bug_files_to_repos_of_its_projects(self):
+        self.add("web")
+        issue = self.bug_json(["github.com/acme/api"], project="shared", projects=["api", "web"])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
+
 
 if __name__ == "__main__":
     unittest.main()
