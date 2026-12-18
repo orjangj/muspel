@@ -74,8 +74,8 @@ the user in your reply. Never ask about scores you are sure of. `muspel issue li
 
 **Triage review findings.** Search first; add to an existing note rather than writing a duplicate. One note per
 finding, as a bug with evidence set honestly: `assumed` for a hypothesis, `static` for code reading, `observed`
-for seen once, `reproduced` for on demand. Add evidence as it comes in: `--add-evidence observed`. A bug is ready
-to file with `reproduced`, or with `static` and `observed` together. Group related findings under an epic with
+for seen once, `reproduced` for on demand. Add evidence as it comes in: `--add-evidence observed`. A bug's evidence
+is enough to file it with `reproduced`, or with `static` and `observed` together. Group related findings under an epic with
 `--parent`; move a note that belongs elsewhere with `muspel issue transfer`.
 
 **Resolve a reference.** `muspel issue show api:now:1` or `muspel issue show now:2`. A rank is valid only for the
@@ -89,15 +89,19 @@ load and compare it with the time available. Move issues between sections with `
 `muspel issue close <issue> --wontfix` closes without one; write the reason in the note. `muspel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
 
-**File on GitHub.** Only with the user's explicit yes for that issue. Reshape the note to the repo's issue
-template, show the user the title and body, then create it with `gh issue create -R <repo>`, where `<repo>` is
-the project's `repos` entry (`github.com/acme/api`). Then `muspel issue edit <issue> --github <url>`. A bug is
-filed only when it is ready to file (see triage).
+**File on GitHub.** `gh` works only with repos on github.com; never point it at another host. Find the issue in
+`muspel issue list --json`: `file_to` lists the GitHub repos of its project (of the projects it lists, for a
+`shared` issue), and `ready_to_file` is true for a bug whose evidence is enough and that has a repo in `file_to`.
+An empty `file_to` means the project has no repo on GitHub (it is on another host, or linked by path only): say so,
+and leave filing to the user. With several repos, ask which one. File only with the user's explicit yes for that
+issue: reshape the note to the repo's issue template, show the title and body, then run
+`gh issue create -R <repo from file_to>` and `muspel issue edit <issue> --github <url>`. GitHub Enterprise hosts
+are not supported yet.
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
 `muspel history [-p <project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by
 project and epic, lead with outcomes, not issue counts. For a status report, add `muspel issue list --json --plan now`
-for work in progress and `--plan next` for what comes next. `gh` can add merged PRs and release tags.
+for work in progress and `--plan next` for what comes next. For repos on github.com, `gh` can add merged PRs and release tags.
 
 **End of a turn that changed notes.** Run `muspel check`; fix every error. Then `muspel generate`, and tell the
 user when ranks moved (compare `muspel issue list --json --plan now` before and after). The Stop hook sends you back
