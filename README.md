@@ -13,9 +13,8 @@ the plugin always agree on what a tree looks like.
 
 ## Install
 
-muspel needs Python 3.11 or later and installs no Python packages. It runs `git`, when installed, to read a
-checkout's remote for [links](#first-time-setup); without `git`, folders can only be linked by path. The Claude
-Code skill uses the GitHub CLI, `gh`, to file issues.
+muspel needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
+checkout's remote for [links](#first-time-setup). The Claude Code skill uses the GitHub CLI, `gh`, to file issues.
 
 ```sh
 uv tool install git+https://github.com/orjangj/muspel   # or: pipx install git+https://github.com/orjangj/muspel
