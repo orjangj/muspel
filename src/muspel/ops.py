@@ -323,9 +323,18 @@ def _with_status(tree, notes, status, include_closed):
     return notes if include_closed else [n for n in notes if n.is_open]
 
 
-def notes_json(tree, project=None, status=None, include_closed=False):
+SORTS = {
+    "rank": None,
+    "priority": lambda row: (row.get("priority") is None, -(row.get("priority") or 0)),
+    "due": lambda row: (not row.get("due"), str(row.get("due") or "")),
+    "created": lambda row: (not row.get("created"), str(row.get("created") or "")),
+    "title": lambda row: row["title"].casefold(),
+}  # rank: the default order; the others keep it for ties
+
+
+def notes_json(tree, project=None, status=None, include_closed=False, sort="rank"):
     """Epics, issues and chores in one document, each list as its own `list` command gives it, with the issues by
-    project, section and rank."""
+    project, section and rank. sort: a key of SORTS, applied to each list."""
     kwargs = {"project": project, "status": status, "include_closed": include_closed}
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = json.loads(list_json(tree, **kwargs))["issues"]
@@ -336,6 +345,9 @@ def notes_json(tree, project=None, status=None, include_closed=False):
         "issues": issues,
         "chores": json.loads(chores_json(tree, **kwargs))["chores"],
     }
+    if SORTS[sort]:
+        for kind in ("epics", "issues", "chores"):
+            data[kind].sort(key=SORTS[sort])
     return json.dumps(data, indent=2)
 
 

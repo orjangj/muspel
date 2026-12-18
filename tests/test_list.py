@@ -57,5 +57,45 @@ class MuspelListTest(EpicTestCase):
         self.assertEqual(data["version"], 2)
 
 
+class MuspelListSortTest(EpicTestCase):
+    def setUp(self):
+        super().setUp()
+        self.run_cli("project", "add", "web", "Web")
+        self.epic("Epic B", "--due", "2027-03-01")
+        self.cli_ok("issue", "edit", str(self.issue("Low")), *self.scores(1))
+        self.chore("Chore A", "--due", "2027-01-15")
+        path = self.cli_ok("issue", "new", "task", "High", "-p", "web").strip()
+        self.cli_ok("issue", "edit", path, *self.scores(8))
+
+    @staticmethod
+    def scores(value):
+        inputs = ("business_value", "time_criticality", "risk_reduction")
+        return [arg for name in inputs for arg in ("--score", f"{name}={value}")] + ["--score", "job_size=1"]
+
+    def titles(self, *args):
+        return [line.split(None, 4)[4] for line in self.cli_ok("list", *args).splitlines()[1:]]
+
+    def test_list_sort_priority_puts_highest_first_across_projects_and_unscored_kinds_last(self):
+        self.assertEqual(self.titles("--sort", "priority")[:2], ["High", "Low"])
+
+    def test_list_sort_due_puts_soonest_first_and_undated_last(self):
+        self.assertEqual(self.titles("--sort", "due")[:2], ["Chore A", "Epic B"])
+
+    def test_list_sort_title_is_alphabetical(self):
+        self.assertEqual(self.titles("--sort", "title"), ["Chore A", "Epic B", "High", "Low"])
+
+    def test_list_sort_rank_is_the_default_order(self):
+        self.assertEqual(self.titles("--sort", "rank"), self.titles())
+
+    def test_list_sort_unknown_key_is_an_error(self):
+        code, _, err = self.run_cli("list", "--sort", "colour")
+        self.assertEqual(code, 2)
+        self.assertIn("invalid choice", err)
+
+    def test_list_json_sort_orders_each_list(self):
+        data = json.loads(self.cli_ok("list", "--sort", "title", "--json"))
+        self.assertEqual([r["title"] for r in data["issues"]], ["High", "Low"])
+
+
 if __name__ == "__main__":
     unittest.main()
