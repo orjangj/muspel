@@ -1,5 +1,7 @@
 # muspel
 
+*Toss in raw bugs and ideas, fuse the scattered pieces under heat, and keep only what ignites.*
+
 muspel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
 note has a few lines of frontmatter: its type, status, three scores and a plan. The `muspel` command checks the
 notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents.
@@ -584,6 +586,12 @@ claude plugin validate --strict .               # plugin manifest, skill and hoo
 
 CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux. The tests run on macOS (Python 3.14) once a week and on demand,
 since hosted macOS runners can keep a job waiting for an hour.
+
+## Name
+
+In Norse myth, Muspelheim is the realm of fire. Its sparks met the ice of Niflheim in the void Ginnungagap, and the
+world took shape there. muspel does the same for work: raw ideas, bugs and features go in, and come out scored,
+ranked and planned.
 
 ## License
 

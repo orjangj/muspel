@@ -5,6 +5,6 @@
   "author": {
     "name": "Ørjan Gjengedal"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["planning", "issues", "roadmap", "markdown"]
 }
