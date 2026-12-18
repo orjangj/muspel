@@ -285,6 +285,38 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         self.assertEqual(json.loads(out)["issues"][0]["title"], "One")
 
+    def test_list_text_starts_with_header_row(self):
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
+
+        _, out, _ = self.run_cli("issue", "list")
+
+        self.assertEqual(out.splitlines()[0].split(), ["PROJECT", "STATUS", "PLAN", "P", "TYPE", "TITLE"])
+
+    def test_list_text_aligns_titles_across_projects(self):
+        self.run_cli("project", "add", "payments", "Payments")
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
+        self.run_cli("issue", "new", "-p", "payments", "task", "Two")
+
+        _, out, _ = self.run_cli("issue", "list")
+
+        lines = out.splitlines()
+        self.assertEqual(lines[1].index("One"), lines[2].index("Two"))
+
+    def test_list_text_leaves_out_paths(self):
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
+
+        _, out, _ = self.run_cli("issue", "list")
+
+        self.assertNotIn("issues/one.md", out)
+
+    def test_list_paths_adds_path_column(self):
+        self.run_cli("issue", "new", "-p", "api", "task", "One")
+
+        _, out, _ = self.run_cli("issue", "list", "--paths")
+
+        self.assertEqual(out.splitlines()[0].split()[-1], "PATH")
+        self.assertIn("projects/api/issues/one.md", out.splitlines()[1])
+
     def test_list_text_shows_no_plan_for_closed_issue(self):
         path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
         path.write_text(path.read_text().replace("status: open", "status: done"))

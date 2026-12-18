@@ -15,6 +15,21 @@ SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog"}
 ROW = re.compile(r"^\| (\d+) \| \[[^\]]*\]\(([^)]+)\)")
 
 
+def text_table(headers, rows, width=None):
+    """Rows under a header, columns padded to their widest cell, two spaces apart. With width, the last column
+    is cut to fit and ends in an ellipsis."""
+    widths = [max(len(str(cell)) for cell in column) for column in zip(headers, *rows, strict=True)]
+    lines = []
+    for row in [headers, *rows]:
+        cells = [str(cell).ljust(w) for cell, w in zip(row[:-1], widths[:-1], strict=True)]
+        last = str(row[-1])
+        start = sum(w + 2 for w in widths[:-1])
+        if width is not None and start + len(last) > width:
+            last = last[: max(width - start - 1, 0)] + "\u2026"
+        lines.append("  ".join([*cells, last]).rstrip())
+    return "\n".join(lines)
+
+
 def link(path, base):
     return Path(os.path.relpath(path, base)).as_posix()
 

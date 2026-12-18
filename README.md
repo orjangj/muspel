@@ -253,7 +253,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
 | `muspel issue new <type> <title> [-p P]` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--json]` | Lists issues |
+| `muspel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |

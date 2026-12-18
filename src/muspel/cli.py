@@ -4,6 +4,7 @@ import argparse
 import datetime
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from muspel.ops import (
     transfer_issue,
     which_project,
 )
-from muspel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows
+from muspel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows, text_table
 from muspel.tree import (
     CONFIG_FILE,
     MuspelError,
@@ -136,6 +137,7 @@ def build_parser():
     p.add_argument("--status", choices=STATUSES)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--uncertain", action="store_true", help="open issues with score: uncertain")
+    p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
     p = command(sub, "search", "find issues whose title or body contains a text")
     p.add_argument("text")
@@ -182,17 +184,21 @@ def _names(text):
     return [v.strip() for v in text.split(",") if v.strip()]
 
 
-def _print_issues(tree, text, as_json):
+def _print_issues(tree, text, as_json, paths=False):
     if as_json:
         print(text)
         return
+    headers = ["PROJECT", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
+    rows = []
     for item in json.loads(text)["issues"]:
-        priority = "?" if item["priority"] is None else item["priority"]
+        priority = "?" if item["priority"] is None else str(item["priority"])
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
-        print(
-            f"{item['project']:<12} {item.get('status', ''):<8} {plan:<8} P{priority:<3} "
-            f"{item['title']}  ({item['path']})"
-        )
+        row = [item["project"], item.get("status", ""), plan, priority, item.get("type", ""), item["title"]]
+        rows.append([*row, item["path"]] if paths else row)
+    if paths:
+        headers.append("PATH")
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() and not paths else None
+    print(text_table(headers, rows, width=width))
 
 
 def _run_project(args, tree, cwd, config_home):
@@ -243,7 +249,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             unscored=args.unscored,
             uncertain=args.uncertain,
         )
-        _print_issues(tree, text, args.json)
+        _print_issues(tree, text, args.json, paths=args.paths)
     elif args.action == "search":
         _print_issues(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
     elif args.action == "edit":
