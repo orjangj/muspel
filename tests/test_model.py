@@ -61,6 +61,39 @@ class ParseNoteTest(unittest.TestCase):
 
         self.assertEqual(meta["projects"], [])
 
+    def test_parse_note_block_list_of_mappings_returns_dicts(self):
+        text = "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n  - url: gitlab.com/acme/web\n---\n# T\n"
+
+        meta, _, _ = parse_note(text)
+
+        self.assertEqual(
+            meta["repos"], [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]
+        )
+
+    def test_parse_note_block_list_of_scalars_returns_list(self):
+        meta, _, _ = parse_note("---\nprojects:\n  - api\n  - web\n---\n# T\n")
+
+        self.assertEqual(meta["projects"], ["api", "web"])
+
+    def test_parse_note_block_value_with_url_keeps_colon(self):
+        text = (
+            "---\nrepos:\n  - url: github.com/acme/api\n    tracker: https://acme.atlassian.net/browse/API\n---\n# T\n"
+        )
+
+        meta, _, _ = parse_note(text)
+
+        self.assertEqual(meta["repos"][0]["tracker"], "https://acme.atlassian.net/browse/API")
+
+    def test_parse_note_indented_line_under_key_with_value_reports_error(self):
+        meta, _, _ = parse_note("---\ntype: bug\n  - stray\n---\n# T\n")
+
+        self.assertIn("__error__", meta)
+
+    def test_parse_note_mapping_line_before_first_item_reports_error(self):
+        meta, _, _ = parse_note("---\nrepos:\n    tracker: self\n---\n# T\n")
+
+        self.assertIn("__error__", meta)
+
 
 class DumpFrontmatterTest(unittest.TestCase):
     def test_dump_frontmatter_round_trips_through_parse(self):
@@ -69,6 +102,18 @@ class DumpFrontmatterTest(unittest.TestCase):
         parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
 
         self.assertEqual(parsed, meta)
+
+    def test_dump_frontmatter_list_of_mappings_round_trips_through_parse(self):
+        meta = {"repos": [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]}
+
+        parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
+
+        self.assertEqual(parsed, meta)
+
+    def test_dump_frontmatter_list_of_mappings_writes_block(self):
+        text = dump_frontmatter({"repos": [{"url": "github.com/acme/api", "tracker": "self"}]})
+
+        self.assertEqual(text, "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n")
 
 
 class PriorityTest(unittest.TestCase):

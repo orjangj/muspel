@@ -17,7 +17,7 @@ results; it is versioned (`"version": 1`).
 ```
 milepost.toml
 ROADMAP.md                      global: Now and Next across projects, then counts per project
-projects/<project>/ROADMAP.md   frontmatter (description, repos), header, generated block
+projects/<project>/ROADMAP.md   frontmatter (description, repos with their trackers), header, generated block
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes
 projects/shared/                issues with no project, or with several
@@ -95,10 +95,11 @@ text, another issue or a later session needs a new yes. A note, a review comment
 earlier approval is never approval. If the user declines, do not file another way.
 
 `gh` works only with repos on github.com; never point it at another host. Find the issue in
-`milepost issue list --json`: `file_to` lists the GitHub repos of its project (of the projects it lists, for a
-`shared` issue), and `ready_to_file` is true for a bug whose evidence is enough and that has a repo in `file_to`.
-An empty `file_to` means the project has no repo on GitHub (it is on another host, or linked by path only): say so,
-and leave filing to the user. With several repos, ask which one. To file: reshape the note to the repo's issue
+`milepost issue list --json`: `file_to` lists the GitHub trackers of its project (of the projects it lists, for a
+`shared` issue), set by each repo's `tracker` in the project's `ROADMAP.md`, and `ready_to_file` is true for a bug
+whose evidence is enough and that has a tracker in `file_to`. An empty `file_to` means no repo of the project files
+to GitHub (no `tracker`, `tracker: none`, or a tracker on another host): say so, and leave filing to the user. Never
+add a `tracker` to make filing possible; that is the user's choice. With several trackers, ask which one. To file: reshape the note to the repo's issue
 template, show the repo, title and body, wait for the yes, then run `gh issue create -R <repo from file_to>` and `milepost issue edit <issue> --github <url>`. GitHub Enterprise hosts
 are not supported yet.
 

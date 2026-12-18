@@ -85,6 +85,20 @@ class LinkAndWhichTest(RepoTestCase):
 
         self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
+    def test_link_repo_keeps_trackers_of_linked_repos(self):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(
+            roadmap.read_text().replace("repos: []", "repos:\n  - url: github.com/acme/web\n    tracker: self")
+        )
+
+        link_repo(self.tree, "api", self.checkout)
+
+        meta = self.tree.project_meta("api")
+        self.assertEqual(
+            (meta["repos"], meta["trackers"]),
+            (["github.com/acme/web", "github.com/acme/api"], {"github.com/acme/web": "self"}),
+        )
+
     def test_link_repo_owned_by_other_project_raises(self):
         self.add("web")
         link_repo(self.tree, "web", self.checkout)
@@ -328,19 +342,51 @@ class ListJsonTest(TreeTestCase):
         self.assertEqual(data["issues"][0]["priority"], 2)
 
     def bug_json(self, repos, project="api", **meta):
+        """repos: `host/path` names, or (name, tracker) pairs."""
         self.add("api")
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", f"repos: [{', '.join(repos)}]"))
+        items = [{"url": r[0], "tracker": r[1]} if isinstance(r, tuple) else {"url": r} for r in repos]
+        block = "repos:\n" + "".join(
+            f"  - url: {i['url']}\n" + (f"    tracker: {i['tracker']}\n" if "tracker" in i else "") for i in items
+        )
+        roadmap.write_text(roadmap.read_text().replace("repos: []\n", block if items else "repos: []\n"))
         self.write_issue(project, "b", type="bug", evidence=["reproduced"], **meta)
         return json.loads(list_json(self.tree))["issues"][0]
 
-    def test_list_json_bug_in_project_on_github_is_ready_to_file_there(self):
-        issue = self.bug_json(["github.com/acme/api", "gitlab.com/acme/tools"])
+    def test_list_json_bug_in_repo_with_tracker_self_files_to_that_repo(self):
+        issue = self.bug_json([("github.com/acme/api", "self"), ("gitlab.com/acme/tools", "self")])
 
         self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
 
+    def test_list_json_bug_in_repo_without_tracker_is_not_ready_to_file(self):
+        issue = self.bug_json(["github.com/acme/api"])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
+
+    def test_list_json_bug_in_repo_with_tracker_none_is_not_ready_to_file(self):
+        issue = self.bug_json([("github.com/acme/api", "none")])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
+
+    def test_list_json_bug_in_repo_with_github_tracker_files_to_tracker(self):
+        issue = self.bug_json([("github.com/acme/api", "https://github.com/acme/issues/")])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/issues"]))
+
+    def test_list_json_bug_in_repo_with_jira_tracker_is_not_ready_to_file(self):
+        issue = self.bug_json([("github.com/acme/api", "acme.atlassian.net/browse/API")])
+
+        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
+
+    def test_list_json_repos_sharing_one_tracker_list_it_once(self):
+        issue = self.bug_json(
+            [("github.com/acme/api", "github.com/acme/issues"), ("github.com/acme/web", "github.com/acme/issues")]
+        )
+
+        self.assertEqual(issue["file_to"], ["github.com/acme/issues"])
+
     def test_list_json_bug_in_project_not_on_github_is_not_ready_to_file(self):
-        issue = self.bug_json(["gitlab.com/acme/api"])
+        issue = self.bug_json([("gitlab.com/acme/api", "self")])
 
         self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
 
@@ -351,7 +397,7 @@ class ListJsonTest(TreeTestCase):
 
     def test_list_json_shared_bug_files_to_repos_of_its_projects(self):
         self.add("web")
-        issue = self.bug_json(["github.com/acme/api"], project="shared", projects=["api", "web"])
+        issue = self.bug_json([("github.com/acme/api", "self")], project="shared", projects=["api", "web"])
 
         self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
 

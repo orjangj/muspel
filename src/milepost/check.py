@@ -116,6 +116,7 @@ def check_tree(tree, today):
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
+        findings += [Finding(roadmap, "error", problem) for problem in tree.project_meta(name)["problems"]]
         findings += [
             Finding(roadmap, "warning", f"repo '{repo}' does not start with a host name like github.com")
             for repo in repos_of[name]

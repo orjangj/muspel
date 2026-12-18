@@ -64,16 +64,50 @@ def parse_note(text):
     if not text.startswith("---\n") or text.find("\n---\n", 3) < 0:
         meta["__error__"] = "frontmatter has no closing ---"
         return meta, title, ""
+    blocks, key = {}, None
     for line in front.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        key, sep, raw = line.partition(":")
+        if line[0].isspace():
+            if key is None or meta.get(key) != "":
+                meta.setdefault("__error__", f"bad frontmatter line: {line!r}")
+            else:
+                blocks.setdefault(key, []).append(line.strip())
+            continue
+        name, sep, raw = line.partition(":")
         if not sep:
             meta.setdefault("__error__", f"bad frontmatter line: {line!r}")
+            key = None
             continue
-        meta[key.strip()] = _parse_value(raw)
+        key = name.strip()
+        meta[key] = _parse_value(raw)
+    for key, lines in blocks.items():
+        meta[key], error = _parse_block(lines)
+        if error:
+            meta.setdefault("__error__", error)
     body = re.sub(r"^\s*# .+\n?", "", rest, count=1)
     return meta, title, body
+
+
+BLOCK_KEY = re.compile(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$")
+
+
+def _parse_block(lines):
+    """(items, error) of an indented block list: `- value` items, or `- key: value` items with more `key: value`
+    lines below each."""
+    items = []
+    for line in lines:
+        item = line[1:].strip() if line.startswith("-") else None
+        pair = BLOCK_KEY.match(item if item is not None else line)
+        if item is not None and pair is None:
+            items.append(_parse_value(item))
+        elif item is not None:
+            items.append({pair.group(1): _parse_value(pair.group(2) or "")})
+        elif pair is not None and items and isinstance(items[-1], dict):
+            items[-1][pair.group(1)] = _parse_value(pair.group(2) or "")
+        else:
+            return items, f"bad frontmatter line: {line!r}"
+    return items, None
 
 
 def _format_value(value):
@@ -85,6 +119,12 @@ def _format_value(value):
 def dump_frontmatter(meta):
     lines = ["---"]
     for key, value in meta.items():
+        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+            lines.append(f"{key}:")
+            for item in value:
+                for n, (name, field_value) in enumerate(item.items()):
+                    lines.append(f"  {'- ' if n == 0 else '  '}{name}: {_format_value(field_value)}".rstrip())
+            continue
         text = _format_value(value)
         lines.append(f"{key}: {text}" if text else f"{key}:")
     lines.append("---")
