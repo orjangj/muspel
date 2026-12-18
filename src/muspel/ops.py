@@ -9,7 +9,15 @@ from pathlib import Path
 from muspel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
 from muspel.render import JSON_VERSION, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
-from muspel.tree import MuspelError, find_path_link, read_user_config, remove_path_link, set_path_link
+from muspel.tree import (
+    MuspelError,
+    file_target,
+    find_path_link,
+    project_frontmatter,
+    read_user_config,
+    remove_path_link,
+    set_path_link,
+)
 
 BUILTIN_TEMPLATES = {
     "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
@@ -22,7 +30,7 @@ SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if 
 def _write_project_meta(tree, project, meta):
     path = tree.project_dir(project) / "ROADMAP.md"
     _, rest = split_frontmatter(path.read_text())
-    path.write_text(dump_frontmatter(meta) + rest)
+    path.write_text(project_frontmatter(meta["description"], meta["repos"], meta["trackers"]) + rest)
 
 
 @dataclass
@@ -368,10 +376,13 @@ def search_issues(tree, text):
 
 
 def github_repos(tree, issue):
-    """The github.com repos of the issue's project, or of the projects a shared issue lists. `gh` files only there."""
+    """The github.com trackers of the issue's project, or of the projects a shared issue lists: a repo with
+    `tracker: self`, or a tracker on github.com. A repo without `tracker` files nowhere. `gh` files only on
+    github.com."""
     projects = [p for p in issue.projects if p in tree.projects()] if issue.project == SHARED else [issue.project]
-    repos = [r for p in projects for r in tree.project_meta(p)["repos"] if r.startswith("github.com/")]
-    return list(dict.fromkeys(repos))
+    metas = [tree.project_meta(p) for p in projects]
+    targets = [file_target(meta, repo) for meta in metas for repo in meta["repos"]]
+    return list(dict.fromkeys(t for t in targets if t and t.startswith("github.com/")))
 
 
 def issues_json(tree, issues):
@@ -391,6 +402,7 @@ def projects_json(tree, config_home=None):
                 "name": name,
                 "description": meta["description"],
                 "repos": meta["repos"],
+                "trackers": meta["trackers"],
                 "paths": paths.get(name, []),
                 "open": len(own),
                 **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},

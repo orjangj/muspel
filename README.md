@@ -67,6 +67,25 @@ the same on every machine, so it can live in the tree and work for everyone who 
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
 `muspel project link` again: the link moves into the tree.
 
+A linked repo files no issues upstream until you say where its issues go. Give the repo a `tracker` in the
+project's `ROADMAP.md`:
+
+```yaml
+repos:
+  - url: github.com/acme/shop
+    tracker: self                              # the repo's own GitHub issues
+  - url: github.com/acme/shop-admin
+    tracker: acme.atlassian.net/browse/SHOP    # a Jira project, or an issues repo like github.com/acme/issues
+  - url: gitlab.com/acme/shop-tools            # no tracker: nothing is filed upstream
+```
+
+A repo without `tracker`, or with `tracker: none`, files nothing. Several repos may name the same tracker.
+`muspel issue list --json` lists, in `file_to`, the GitHub trackers an issue can be filed to. A list such as
+`repos: [github.com/acme/shop]` still works, with no tracker for any of its repos.
+
+The default is `none` because filing publishes the issue: a forgotten line should file nothing rather than file to
+the wrong place.
+
 The tree then looks like this:
 
 ```

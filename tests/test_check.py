@@ -178,6 +178,55 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual([(f.path, f.level) for f in findings if "acme/api" in f.message], [(roadmap, "warning")])
 
+    def set_repos(self, block):
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text(roadmap.read_text().replace("repos: []", block))
+        return roadmap
+
+    def roadmap_errors(self, roadmap):
+        return [f.message for f in check_tree(self.tree, today=TODAY) if f.path == roadmap and f.level == "error"]
+
+    def test_check_repos_not_a_list_is_error_on_roadmap(self):
+        roadmap = self.set_repos("repos: github.com/acme/api")
+
+        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+
+    def test_check_repos_with_tracker_self_none_and_url_passes(self):
+        self.set_repos(
+            "repos:\n"
+            "  - url: github.com/acme/api\n    tracker: self\n"
+            "  - url: github.com/acme/web\n    tracker: none\n"
+            "  - url: github.com/acme/app\n    tracker: acme.atlassian.net/browse/APP\n"
+            "  - url: gitlab.com/acme/tools"
+        )
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_repos_item_without_url_is_error(self):
+        roadmap = self.set_repos("repos:\n  - tracker: self")
+
+        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+
+    def test_check_repos_item_unknown_key_is_error(self):
+        roadmap = self.set_repos("repos:\n  - url: github.com/acme/api\n    trackr: self")
+
+        self.assertIn("trackr", " ".join(self.roadmap_errors(roadmap)))
+
+    def test_check_tracker_not_self_none_or_host_path_is_error(self):
+        roadmap = self.set_repos("repos:\n  - url: github.com/acme/api\n    tracker: jira")
+
+        self.assertIn("jira", " ".join(self.roadmap_errors(roadmap)))
+
+    def test_check_unknown_project_key_is_error(self):
+        roadmap = self.set_repos("repos: []\nrepo: github.com/acme/api")
+
+        self.assertIn("repo", " ".join(self.roadmap_errors(roadmap)))
+
+    def test_check_project_frontmatter_bad_line_is_error(self):
+        roadmap = self.set_repos("repos:\n    tracker: self")
+
+        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+
     def test_check_note_without_frontmatter_is_warning(self):
         (self.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")
 
