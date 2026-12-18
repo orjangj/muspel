@@ -99,7 +99,8 @@ def _validate(issue, tree, today, projects, repos_of):
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
-        warnings.append(f"closed more than {tree.config.retention_days} days ago (expired); `muspel prune` deletes it")
+        days = tree.config.retention_days
+        warnings.append(f"closed more than {days} days ago (expired); `muspel prune` deletes it")
     return errors, warnings
 
 
