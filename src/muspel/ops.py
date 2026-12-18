@@ -183,7 +183,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
     meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
-    meta.update({"github": "", "score": ""})
+    meta.update({"upstream": "", "score": ""})
     body = template_body(tree, project, kind, template=template, cwd=cwd)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path
@@ -558,11 +558,16 @@ def edit_issue(
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
-    changed = replace(issue, meta={**issue.meta, **updates}, errors=[], warnings=[])
+    meta = {**issue.meta, **updates}
+    if "upstream" in updates:
+        meta.pop("github", None)  # the old name goes when the new one is set
+    changed = replace(issue, meta=meta, errors=[], warnings=[])
     added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
     if added:
         raise MuspelError("; ".join(added))
     set_fields(issue.path, updates)
+    if "upstream" in updates and "github" in issue.meta:
+        remove_fields(issue.path, ["github"])
 
 
 def _rewrite_links(text, source_dir, mapping):
@@ -711,17 +716,17 @@ class Refreshed:
     changed: list = field(default_factory=list)  # (url, new state)
     unknown: dict = field(default_factory=dict)  # url -> reason
     unblocked: list = field(default_factory=list)  # notes
-    closed_upstream: list = field(default_factory=list)  # open issues whose github link is closed
+    closed_upstream: list = field(default_factory=list)  # open issues whose upstream link is closed
     closed_blockers: list = field(default_factory=list)  # (note, url) still listed in blocked_by
     removed: bool = False
 
 
 def refresh(tree, today, remove_closed_blockers=False):
-    """Read the state of every URL that open notes link to (blocked_by, github) into the tree's cache, and report
+    """Read the state of every URL that open notes link to (blocked_by, upstream) into the tree's cache, and report
     what changed. Upstream is only read. Notes change only with remove_closed_blockers."""
     notes = [n for n in [*tree.issues(), *tree.chores()] if n.is_open]
     urls = [b for n in notes for b in n.blocked_by if "://" in b]
-    urls += [i.github for i in notes if getattr(i, "github", "")]
+    urls += [i.upstream for i in notes if getattr(i, "upstream", "")]
     cache = upstream.read_cache(tree.root)
     before = note_index(tree, notes)
     fetched = upstream.fetch_states(urls)
@@ -736,7 +741,7 @@ def refresh(tree, today, remove_closed_blockers=False):
         upstream.write_cache(tree.root, cache)
     after = note_index(tree, notes)
     result.unblocked = [n for n in notes if open_blockers(n, before) and not open_blockers(n, after)]
-    result.closed_upstream = [n for n in notes if getattr(n, "github", "") in after.closed_urls]
+    result.closed_upstream = [n for n in notes if getattr(n, "upstream", "") in after.closed_urls]
     result.closed_blockers = [(n, b) for n in notes for b in n.blocked_by if b in after.closed_urls]
     if remove_closed_blockers:
         for note in {n.path: n for n, _ in result.closed_blockers}.values():

@@ -9,6 +9,7 @@ from muspel.model import (
     EPIC_KEYS,
     EVIDENCE,
     KEYS,
+    LEGACY_KEYS,
     PLANS,
     SCORE_KEYS,
     SCORES,
@@ -38,7 +39,12 @@ def _validate(issue, tree, today, projects, repos_of):
     errors, warnings = [], []
     if "__error__" in m:
         errors.append(m["__error__"])
-    errors += [f"unknown key '{k}'" for k in m if k not in KEYS and k != "__error__"]
+    errors += [f"unknown key '{k}'" for k in m if k not in KEYS and k not in LEGACY_KEYS and k != "__error__"]
+    for old, new in LEGACY_KEYS.items():
+        if old in m and new in m:
+            errors.append(f"both `{old}` and `{new}` are set; keep `{new}`")
+        elif old in m:
+            warnings.append(f"`{old}` is now `{new}`; rename the key")
 
     kind = m.get("type")
     if kind not in TYPES:
@@ -101,17 +107,19 @@ def _validate(issue, tree, today, projects, repos_of):
         elif target.parent.name not in ("issues", "epics"):
             errors.append(f"parent '{issue.parent}' is not an epic note")
 
-    if issue.github:
-        match = GITHUB_ISSUE.match(issue.github)
-        if not match:
-            errors.append(f"github '{issue.github}' is not a GitHub issue or pull request URL")
-        else:
+    if issue.upstream:
+        match = GITHUB_ISSUE.match(issue.upstream)
+        if not is_url(issue.upstream):
+            errors.append(f"upstream '{issue.upstream}' is not a URL")
+        elif issue.upstream.startswith("https://github.com/") and not match:
+            errors.append(f"upstream '{issue.upstream}' is not a GitHub issue or pull request URL")
+        elif match:
             owners = set()
             for name in listed if issue.project == SHARED else [issue.project]:
                 owners |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
             repo = f"github.com/{match.group(1)}"
             if owners and repo not in owners:
-                warnings.append(f"github link to {repo}, not a repo of this project ({sorted(owners)})")
+                warnings.append(f"upstream link to {repo}, not a repo of this project ({sorted(owners)})")
 
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)

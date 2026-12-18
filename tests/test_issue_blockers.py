@@ -74,7 +74,7 @@ class RenderIssueBlockersTest(TreeTestCase):
     def test_roadmap_table_has_blocked_by_column_last(self):
         self.write_issue("api", "x")
 
-        self.assertTrue(self.now_rows()[0].endswith("| GitHub | Blocked by |"))
+        self.assertTrue(self.now_rows()[0].endswith("| Upstream | Blocked by |"))
 
     def test_roadmap_blocked_issue_ranks_after_unblocked_despite_priority(self):
         self.write_issue("api", "gate", title="Gate", complexity=5, risk=1, impact=1)

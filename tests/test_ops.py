@@ -495,7 +495,7 @@ class EditIssueTest(TreeTestCase):
 
     def test_edit_issue_bad_github_url_raises(self):
         with self.assertRaises(MuspelError):
-            self.edit(updates={"github": "not a url"})
+            self.edit(updates={"upstream": "not a url"})
 
     def test_edit_issue_existing_error_does_not_block_edit(self):
         self.path.write_text(self.path.read_text().replace("since: 2026-12-01", "since: soon"))

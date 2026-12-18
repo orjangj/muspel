@@ -105,7 +105,7 @@ class RefreshTest(CliTestCase):
     def test_refresh_issue_closed_upstream_is_reported(self):
         code, out, err = self.run_cli("issue", "new", "task", "Filed", "-p", "api")
         self.assertEqual(code, 0, err)
-        self.run_cli("issue", "edit", out.strip(), "--github", ISSUE)
+        self.run_cli("issue", "edit", out.strip(), "--upstream", ISSUE)
         self.states[gh(ISSUE)] = "closed"
 
         _, out, _ = self.run_refresh()

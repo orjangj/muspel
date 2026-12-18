@@ -83,7 +83,7 @@ class ProjectRoadmapTest(TreeTestCase):
             subtype=None,
             evidence=["static", "observed"],
             parent="epic.md",
-            github="https://github.com/acme/api/issues/7",
+            upstream="https://github.com/acme/api/issues/7",
         )
 
         text = self.roadmap("api")
@@ -277,7 +277,7 @@ class HistoryTest(TreeTestCase):
             type="bug",
             subtype=None,
             evidence=["reproduced"],
-            github="https://github.com/acme/api/issues/9",
+            upstream="https://github.com/acme/api/issues/9",
         )
         self.done("api", "b", "2026-12-02")
 
