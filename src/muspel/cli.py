@@ -35,7 +35,15 @@ from muspel.ops import (
     transfer_issue,
     which_project,
 )
-from muspel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows, text_table
+from muspel.render import (
+    JSON_VERSION,
+    generate,
+    history,
+    history_markdown,
+    roadmap_rows,
+    text_table,
+    unblocked_by,
+)
 from muspel.tree import (
     CONFIG_FILE,
     MuspelError,
@@ -241,6 +249,11 @@ def _print_issues(tree, text, as_json, paths=False):
     print(text_table(headers, rows, width=width))
 
 
+def _print_unblocked(tree, path):
+    for note in unblocked_by(tree, path):
+        print(f'{note.project}: "{note.title}" unblocked')
+
+
 def _run_project(args, tree, cwd, config_home):
     if args.action == "add":
         plans = [plan_link(tree, args.project, Path(cwd) / repo, config_home=config_home) for repo in args.repo]
@@ -335,6 +348,8 @@ def _run_issue(args, tree, cwd, today, config_home):
         else:
             move_issue(issue, args.plan)
         print(issue.path)
+        if args.action == "close":
+            _print_unblocked(tree, issue.path)
     return 0
 
 
@@ -380,6 +395,8 @@ def _run_chore(args, tree, cwd, today, config_home):
         else:
             reopen_chore(chore, today)
         print(chore.path)
+        if args.action == "close":
+            _print_unblocked(tree, chore.path)
     return 0
 
 

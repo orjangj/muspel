@@ -59,7 +59,8 @@ score: confident          # confident | uncertain
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - An epic is an issue note with a short noun-phrase title ("Login rework"). Children name it as `parent`.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
-  A blocked issue ranks last in its section. Never plan an issue for Now while it waits for one in Next or
+  A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
+  (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
   Backlog; `check` warns about that.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
