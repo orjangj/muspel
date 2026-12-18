@@ -10,6 +10,8 @@ from muspel.scoring import DEFAULT_MODEL, Model
 
 TYPES = {"bug": [""], "feature": ["new", "enhancement"], "task": ["maintenance", "investigation"]}
 STATUSES = ["open", "done", "wontfix"]
+BLOCKED = "blocked"  # shown, never stored: an open note with an open blocker
+LIST_STATUSES = [*STATUSES, BLOCKED]
 EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
 KEYS = [

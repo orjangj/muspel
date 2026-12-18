@@ -398,3 +398,50 @@ class EpicChildrenTest(EpicTestCase):
         )
         self.assertIn("issue  Hash passwords", lines[2])
         self.assertIn("chore  Rotate keys", lines[3])
+
+
+class BlockedStatusTest(EpicTestCase):
+    """An open note with an open blocker shows `blocked` as its status in the tables; JSON keeps `open`."""
+
+    def setUp(self):
+        super().setUp()
+        self.gate = self.issue("Gate")
+        self.issue("Waiting", "--blocked-by", str(self.gate))
+        self.chore("Free chore")
+        self.chore("Waiting chore", "--blocked-by", str(self.gate))
+
+    def status_of(self, *args):
+        lines = self.cli_ok(*args).splitlines()
+        return {line.split("  ")[-1].strip(): line.split()[1] for line in lines[1:]}
+
+    def test_issue_list_shows_blocked_status(self):
+        self.assertEqual(self.status_of("issue", "list"), {"Gate": "open", "Waiting": "blocked"})
+
+    def test_issue_list_status_blocked_lists_only_blocked_issues(self):
+        self.assertEqual(list(self.status_of("issue", "list", "--status", "blocked")), ["Waiting"])
+
+    def test_issue_list_status_open_includes_blocked_issues(self):
+        self.assertEqual(sorted(self.status_of("issue", "list", "--status", "open")), ["Gate", "Waiting"])
+
+    def test_issue_list_json_keeps_open_status_and_blocked_flag(self):
+        rows = json.loads(self.cli_ok("issue", "list", "--json"))["issues"]
+        self.assertEqual({r["title"]: (r["status"], r["blocked"]) for r in rows}["Waiting"], ("open", True))
+
+    def test_issue_is_open_again_once_its_blocker_closes(self):
+        self.cli_ok("issue", "close", str(self.gate))
+        self.assertEqual(self.status_of("issue", "list"), {"Waiting": "open"})
+
+    def test_chore_list_shows_blocked_status_without_a_blocked_column(self):
+        out = self.cli_ok("chore", "list")
+        self.assertEqual(out.splitlines()[0].split(), ["PROJECT", "STATUS", "DUE", "TITLE"])
+        self.assertEqual(self.status_of("chore", "list"), {"Free chore": "open", "Waiting chore": "blocked"})
+
+    def test_chore_list_status_blocked_lists_only_blocked_chores(self):
+        self.assertEqual(list(self.status_of("chore", "list", "--status", "blocked")), ["Waiting chore"])
+
+    def test_epic_list_children_shows_blocked_child(self):
+        epic = self.epic("Rework")
+        self.issue("Child", "--parent", str(epic), "--blocked-by", str(self.gate))
+        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+        self.assertEqual([(c["status"], c["blocked"]) for c in row["children"]], [("open", True)])
+        self.assertIn("blocked", self.cli_ok("epic", "list", "--children").splitlines()[2].split())
