@@ -62,7 +62,9 @@ PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="milepost", description="Issue notes in, ranked roadmaps out.")
+    parser = argparse.ArgumentParser(
+        prog="milepost", description="Local-first issue tracking in markdown, with ranked roadmaps."
+    )
     parser.add_argument("--version", action="version", version=f"milepost {__version__}")
     parser.add_argument("--root", help=ROOT_HELP)
     common = argparse.ArgumentParser(add_help=False)

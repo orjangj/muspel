@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "milepost"
 version = "0.1.0"
-description = "Plan work as markdown issue notes; generate ranked roadmaps and history from them"
+description = "Local-first issue tracking in markdown, with ranked roadmaps and a Claude Code plugin"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

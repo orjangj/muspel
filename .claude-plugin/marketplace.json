@@ -1,6 +1,6 @@
 {
   "name": "milepost",
-  "description": "The milepost plugin: issue notes in, ranked roadmaps out",
+  "description": "The milepost plugin: local-first issue tracking in markdown, with ranked roadmaps",
   "owner": {
     "name": "Ørjan Gjengedal"
   },
