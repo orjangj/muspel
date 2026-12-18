@@ -227,6 +227,22 @@ class EpicCommandTest(EpicTestCase):
         row = json.loads(out)["epics"][0]
         self.assertEqual((row["title"], row["done"], row["total"]), ("Login rework", 0, 1))
 
+    def test_epic_list_by_default_hides_closed_epics(self):
+        self.epic("Open one")
+        self.cli_ok("epic", "close", str(self.epic("Closed one")))
+
+        out = self.cli_ok("epic", "list", "--json")
+
+        self.assertEqual([e["title"] for e in json.loads(out)["epics"]], ["Open one"])
+
+    def test_epic_list_all_shows_closed_epics(self):
+        self.epic("Open one")
+        self.cli_ok("epic", "close", str(self.epic("Closed one")))
+
+        out = self.cli_ok("epic", "list", "--all", "--json")
+
+        self.assertEqual(sorted(e["title"] for e in json.loads(out)["epics"]), ["Closed one", "Open one"])
+
     def test_epic_edit_due_changes_due(self):
         epic = self.epic("Login rework")
 

@@ -479,13 +479,16 @@ def epic_children(tree, epic):
     return [n for n in [*tree.issues(), *tree.chores()] if n.parent and (n.path.parent / n.parent).resolve() == target]
 
 
-def epics_json(tree, project=None, status=None):
+def epics_json(tree, project=None, status=None, include_closed=False):
+    """Open epics, or all with include_closed, or those with one status."""
     epics = tree.epics()
     if project:
         tree.require_project(project)
         epics = [e for e in epics if e.project == project]
     if status:
         epics = [e for e in epics if e.status == status]
+    elif not include_closed:
+        epics = [e for e in epics if e.is_open]
     notes = [*tree.issues(), *tree.chores()]
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
     rows = [e.to_json(tree.root, *epic_progress(e, notes)) for e in epics]
@@ -514,13 +517,16 @@ def epic_from_issue(tree, issue, today, touched=None):
     return new
 
 
-def chores_json(tree, project=None, status=None):
+def chores_json(tree, project=None, status=None, include_closed=False):
+    """Open chores, or all with include_closed, or those with one status."""
     chores = tree.chores()
     if project:
         tree.require_project(project)
         chores = [c for c in chores if c.project == project]
     if status:
         chores = [c for c in chores if c.status == status]
+    elif not include_closed:
+        chores = [c for c in chores if c.is_open]
     by_path = note_index(tree, [*tree.issues(), *tree.chores()])
     chores.sort(key=lambda c: (c.project, c.due is None, c.due or datetime.date.min, c.title))
     rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in chores]

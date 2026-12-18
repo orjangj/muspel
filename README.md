@@ -430,12 +430,12 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
 | `muspel chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
 | `muspel chore show [--path] <chore>…` | Prints chore notes |
-| `muspel chore list [-p P] [--status] [--json]` | Lists chores by due date, with whether each is blocked |
+| `muspel chore list [-p P] [--status\|--all] [--json]` | Lists open chores by due date, with whether each is blocked. `--all` adds closed ones |
 | `muspel chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
 | `muspel chore close\|reopen <chore> [--wontfix]` | Changes state |
 | `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
 | `muspel epic show [--path] <epic>…` | Prints epic notes |
-| `muspel epic list [-p P] [--status] [--json]` | Lists epics by due date, with their progress |
+| `muspel epic list [-p P] [--status\|--all] [--json]` | Lists open epics by due date, with their progress. `--all` adds closed ones |
 | `muspel epic edit <epic> [--due]` | Changes the due date |
 | `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
 | `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
