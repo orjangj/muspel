@@ -280,7 +280,8 @@ def prune(tree, today, dry_run=False, touched=None):
     return list(targets.values())
 
 
-def list_json(tree, project=None, plan=None, status=None, unscored=False):
+def list_json(tree, project=None, plan=None, status=None, unscored=False, include_closed=False):
+    """Open issues, or all with include_closed, or those with one status."""
     issues = tree.issues()
     if project:
         tree.require_project(project)
@@ -289,6 +290,8 @@ def list_json(tree, project=None, plan=None, status=None, unscored=False):
         issues = [i for i in issues if i.plan == plan and i.is_open]
     if status:
         issues = [i for i in issues if i.status == status]
+    elif not include_closed:
+        issues = [i for i in issues if i.is_open]
     if unscored:
         issues = [i for i in issues if i.is_open and not i.scored]
     issues.sort(key=lambda i: (i.project, i.sort_key()))

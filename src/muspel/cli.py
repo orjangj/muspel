@@ -181,7 +181,8 @@ def build_parser():
     p = command(sub, "list", "list issues")
     p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=PLANS)
-    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--status", choices=STATUSES, help="only issues with this status")
+    p.add_argument("--all", action="store_true", help="add done and wontfix issues; open issues only by default")
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
@@ -433,6 +434,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             project=args.project,
             plan=args.plan,
             status=args.status,
+            include_closed=args.all,
             unscored=args.unscored,
         )
         _print_issues(tree, text, args.json, paths=args.paths)

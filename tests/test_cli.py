@@ -321,9 +321,18 @@ class NewCheckGenerateShowTest(CliTestCase):
         path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
         path.write_text(path.read_text().replace("status: open", "status: done"))
 
+        _, out, _ = self.run_cli("issue", "list", "--all")
+
+        self.assertIn("Done thing", out)
+        self.assertNotIn("backlog", out)
+
+    def test_list_text_hides_closed_issue_by_default(self):
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
+        path.write_text(path.read_text().replace("status: open", "status: done"))
+
         _, out, _ = self.run_cli("issue", "list")
 
-        self.assertNotIn("backlog", out)
+        self.assertNotIn("Done thing", out)
 
     def test_history_dates_parse_and_filter(self):
         path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())
