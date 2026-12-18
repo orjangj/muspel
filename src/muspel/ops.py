@@ -1,13 +1,14 @@
 """Commands that change the tree: new issues, repo links, pruning; and the JSON list."""
 
+import datetime
 import json
 import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from muspel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
-from muspel.render import JSON_VERSION, resolve_ref
+from muspel.model import SHARED, TYPES, Chore, dump_frontmatter, parse_date, split_frontmatter
+from muspel.render import JSON_VERSION, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
     MuspelError,
@@ -239,6 +240,125 @@ def resolve_issue(tree, arg, cwd):
     raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
 
 
+CHORE_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?chores:\d+$")
+
+
+def resolve_chore(tree, arg, cwd):
+    """A chore from a reference (`api:chores:1`, `chores:2`) or a note path, relative to cwd."""
+    path = resolve_ref(tree, arg) if CHORE_REF.match(arg) else (Path(cwd) / arg).resolve()
+    for chore in tree.chores():
+        if chore.path.resolve() == path:
+            return chore
+    raise MuspelError(f"'{arg}' is not a chore note in {tree.root}")
+
+
+def _note_path(tree, arg, cwd):
+    """The path of an issue or chore note, from a reference or a path relative to cwd."""
+    if CHORE_REF.match(arg):
+        return resolve_chore(tree, arg, cwd).path
+    if REF.match(arg):
+        return resolve_issue(tree, arg, cwd).path
+    path = (Path(cwd) / arg).resolve()
+    if not path.is_file():
+        raise MuspelError(f"'{arg}' is not a note in {tree.root}")
+    return path
+
+
+def _blocker(tree, arg, base_dir, cwd):
+    return arg if "://" in arg else _relative(_note_path(tree, arg, cwd), base_dir)
+
+
+def _parent_of_chore(tree, arg, base_dir, cwd):
+    return _relative(resolve_issue(tree, arg, cwd).path, base_dir)
+
+
+def _write_chore_fields(tree, chore, updates):
+    """Validate a chore with updates applied; write them only when they add no error."""
+    from muspel.check import validate_chore
+
+    before = set(validate_chore(chore))
+    added = [e for e in validate_chore(replace(chore, meta={**chore.meta, **updates})) if e not in before]
+    if added:
+        raise MuspelError("; ".join(added))
+    set_fields(chore.path, updates)
+
+
+def new_chore(tree, project, title, today, due="", parent=None, blocked_by=(), cwd=None):
+    from muspel.check import validate_chore
+
+    tree.require_project(project)
+    cwd = cwd or tree.root
+    if due and parse_date(due) is None:
+        raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
+    folder = tree.project_dir(project) / "chores"
+    slug = slugify(title)
+    path, n = folder / f"{slug}.md", 1
+    while path.exists():
+        n += 1
+        path = folder / f"{slug}-{n}.md"
+    meta = {
+        "status": "open",
+        "since": today.isoformat(),
+        "created": today.isoformat(),
+        "due": due or "",
+        "parent": _parent_of_chore(tree, parent, folder, cwd) if parent else "",
+        "blocked_by": [_blocker(tree, b, folder, cwd) for b in blocked_by],
+    }
+    errors = validate_chore(Chore(path=path, project=project, title=title, meta=meta, body=""))
+    if errors:
+        raise MuspelError("; ".join(errors))
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Done when\n")
+    return path
+
+
+def edit_chore(tree, chore, due=None, parent=None, blocked_by=None, add_blocked_by=(), cwd=None):
+    """Change a chore's due date, parent or blockers. '' clears due and parent; an empty blocked_by clears the
+    list."""
+    cwd = cwd or tree.root
+    base = chore.path.parent
+    updates = {}
+    if due is not None:
+        updates["due"] = due
+    if parent is not None:
+        updates["parent"] = _parent_of_chore(tree, parent, base, cwd) if parent else ""
+    if blocked_by is not None or add_blocked_by:
+        current = [] if blocked_by is not None else list(chore.blocked_by)
+        for arg in [*(blocked_by or []), *add_blocked_by]:
+            blocker = _blocker(tree, arg, base, cwd)
+            if blocker not in current:
+                current.append(blocker)
+        updates["blocked_by"] = current
+    if not updates:
+        raise MuspelError("nothing to change; see `muspel chore edit --help`")
+    _write_chore_fields(tree, chore, updates)
+
+
+def close_chore(chore, today, wontfix=False):
+    if not chore.is_open:
+        raise MuspelError(f"{chore.path.name} is already {chore.status}")
+    set_fields(chore.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
+
+
+def reopen_chore(chore, today):
+    if chore.is_open:
+        raise MuspelError(f"{chore.path.name} is already open")
+    set_fields(chore.path, {"status": "open", "since": today.isoformat()})
+
+
+def chores_json(tree, project=None, status=None):
+    chores = tree.chores()
+    if project:
+        tree.require_project(project)
+        chores = [c for c in chores if c.project == project]
+    if status:
+        chores = [c for c in chores if c.status == status]
+    by_path = {n.path.resolve(): n for n in [*tree.issues(), *tree.chores()]}
+    chores.sort(key=lambda c: (c.project, c.due is None, c.due or datetime.date.min, c.title))
+    rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in chores]
+    return json.dumps({"version": JSON_VERSION, "chores": rows}, indent=2)
+
+
 def set_fields(path, updates):
     """Set frontmatter keys in place, keeping order, comments and the body. Missing keys are appended."""
     front, rest = split_frontmatter(path.read_text())
@@ -339,6 +459,18 @@ def transfer_issue(tree, issue, project, projects=None):
     for other in tree.issues():
         if other.parent and other.path.resolve() != old and (other.path.parent / other.parent).resolve() == old:
             set_fields(other.path, {"parent": _relative(new, other.path.parent)})
+    for chore in tree.chores():
+        updates = {}
+        if chore.parent and (chore.path.parent / chore.parent).resolve() == old:
+            updates["parent"] = _relative(new, chore.path.parent)
+        moved = [
+            _relative(new, chore.path.parent) if "://" not in b and (chore.path.parent / b).resolve() == old else b
+            for b in chore.blocked_by
+        ]
+        if moved != chore.blocked_by:
+            updates["blocked_by"] = moved
+        if updates:
+            set_fields(chore.path, updates)
 
     # The moved note's own relative links now start from a different folder.
     text = issue.path.read_text()

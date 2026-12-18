@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import PROJECT_NAME, SHARED, Issue, dump_frontmatter, parse_note
+from muspel.model import PROJECT_NAME, SHARED, Chore, Issue, dump_frontmatter, parse_note
 from muspel.repo import checkout_repo, is_repo_id
 
 CONFIG_FILE = "muspel.toml"
@@ -392,11 +392,25 @@ class Tree:
         meta["problems"] = problems + repo_problems
         return meta
 
-    def _notes(self, name):
-        folder = self.project_dir(name) / "issues"
+    def _notes(self, name, kind="issues"):
+        folder = self.project_dir(name) / kind
         if not folder.is_dir():
             return []
         return sorted(p for p in folder.rglob("*.md") if p.name != "README.md")
+
+    def chores(self):
+        result = []
+        for name in self.projects():
+            for path in self._notes(name, "chores"):
+                meta, title, body = parse_note(path.read_text())
+                if meta is not None:
+                    result.append(Chore(path=path, project=name, title=title or path.stem, meta=meta, body=body))
+        return result
+
+    def unmigrated_chores(self):
+        return [
+            p for name in self.projects() for p in self._notes(name, "chores") if parse_note(p.read_text())[0] is None
+        ]
 
     def issues(self):
         result = []

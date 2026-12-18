@@ -28,6 +28,7 @@ KEYS = [
     "github",
     "score",
 ]
+CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -246,4 +247,50 @@ class Issue:
             "file_to": list(file_to),
             "outcome": self.outcome,
             **{k: self.meta.get(k) for k in KEYS if k in self.meta},
+        }
+
+
+@dataclass
+class Chore:
+    """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
+
+    path: Path | None
+    project: str
+    title: str
+    meta: dict
+    body: str
+
+    @property
+    def status(self):
+        return str(self.meta.get("status") or "")
+
+    @property
+    def is_open(self):
+        return self.status == "open"
+
+    @property
+    def since(self):
+        return parse_date(self.meta.get("since"))
+
+    @property
+    def due(self):
+        return parse_date(self.meta.get("due")) if self.meta.get("due") else None
+
+    @property
+    def parent(self):
+        return str(self.meta.get("parent") or "")
+
+    @property
+    def blocked_by(self):
+        value = self.meta.get("blocked_by")
+        return value if isinstance(value, list) else []
+
+    def to_json(self, root, open_blockers=()):
+        return {
+            "path": str(self.path.relative_to(root)) if self.path else None,
+            "project": self.project,
+            "title": self.title,
+            "blocked": bool(open_blockers),
+            "open_blockers": list(open_blockers),
+            **{k: self.meta.get(k) for k in CHORE_KEYS if k in self.meta},
         }

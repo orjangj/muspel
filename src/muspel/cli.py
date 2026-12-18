@@ -13,17 +13,23 @@ from muspel.check import check_tree
 from muspel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
 from muspel.ops import (
     apply_link,
+    chores_json,
+    close_chore,
     close_issue,
+    edit_chore,
     edit_issue,
     issues_json,
     link_repo,
     list_json,
     move_issue,
+    new_chore,
     new_issue,
     plan_link,
     projects_json,
     prune,
+    reopen_chore,
     reopen_issue,
+    resolve_chore,
     resolve_issue,
     search_issues,
     transfer_issue,
@@ -59,6 +65,8 @@ ROOT_HELP = (
     "links this checkout, then the default tree; see `muspel tree which`)"
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
+CHORE_HELP = "a reference (<project>:chores:<n> or chores:<n>) or the path of a chore note"
+BLOCKER_HELP = "a note it waits for (issue or chore: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
@@ -166,6 +174,34 @@ def build_parser():
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("project")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
+
+    # Chores.
+    group = command(top, "chore", "create, change and find chores: dated tasks outside the ranking")
+    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
+    p = command(sub, "new", "write a new chore note and print its path")
+    p.add_argument("title")
+    p.add_argument("-p", "--project", help=PROJECT_HELP)
+    p.add_argument("--due", default="", metavar="YYYY-MM-DD")
+    p.add_argument("--parent", metavar="ISSUE", help="the issue it serves: a reference or a note path")
+    p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
+    p = command(sub, "show", "print chore notes")
+    p.add_argument("chores", nargs="+", metavar="chore", help=CHORE_HELP)
+    p.add_argument("--path", action="store_true", help="print only the path")
+    p = command(sub, "list", "list chores, by due date")
+    p.add_argument("-p", "--project")
+    p.add_argument("--status", choices=STATUSES)
+    p.add_argument("--json", action="store_true")
+    p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
+    p.add_argument("chore", help=CHORE_HELP)
+    p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
+    p.add_argument("--parent", metavar="ISSUE", help="a reference or a note path; '' to clear")
+    p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
+    p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
+    p = command(sub, "close", "close a chore: set status and since")
+    p.add_argument("chore", help=CHORE_HELP)
+    p.add_argument("--wontfix", action="store_true", help="close as won't do")
+    p = command(sub, "reopen", "reopen a closed chore")
+    p.add_argument("chore", help=CHORE_HELP)
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
     p.add_argument("event", choices=["session-start", "post-edit", "stop"])
@@ -278,6 +314,51 @@ def _run_issue(args, tree, cwd, today, config_home):
     return 0
 
 
+def _run_chore(args, tree, cwd, today, config_home):
+    if args.action == "new":
+        project = args.project or which_project(tree, cwd, config_home=config_home)
+        if project is None:
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
+        path = new_chore(
+            tree, project, args.title, today, due=args.due, parent=args.parent, blocked_by=args.blocked_by, cwd=cwd
+        )
+        print(path)
+    elif args.action == "show":
+        for arg in args.chores:
+            path = resolve_chore(tree, arg, cwd).path
+            print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "list":
+        text = chores_json(tree, project=args.project, status=args.status)
+        if args.json:
+            print(text)
+        else:
+            rows = [
+                [c["project"], c["status"], c.get("due") or "-", "blocked" if c["blocked"] else "-", c["title"]]
+                for c in json.loads(text)["chores"]
+            ]
+            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+            print(text_table(["PROJECT", "STATUS", "DUE", "BLOCKED", "TITLE"], rows, width=width))
+    else:
+        chore = resolve_chore(tree, args.chore, cwd)
+        if args.action == "edit":
+            blocked_by = None if args.blocked_by is None else [b for b in args.blocked_by if b]
+            edit_chore(
+                tree,
+                chore,
+                due=args.due,
+                parent=args.parent,
+                blocked_by=blocked_by,
+                add_blocked_by=args.add_blocked_by,
+                cwd=cwd,
+            )
+        elif args.action == "close":
+            close_chore(chore, today, wontfix=args.wontfix)
+        else:
+            reopen_chore(chore, today)
+        print(chore.path)
+    return 0
+
+
 def _run_tree(args, env, cwd):
     config_home = default_config_home(env)
     path = Path(cwd) / Path(args.path).expanduser() if getattr(args, "path", None) else None
@@ -329,10 +410,12 @@ def _run(args, env, cwd, today):
         return _run_project(args, tree, cwd, config_home)
     if args.command == "issue":
         return _run_issue(args, tree, cwd, today, config_home)
+    if args.command == "chore":
+        return _run_chore(args, tree, cwd, today, config_home)
     if args.command == "check":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")
-        count = len(tree.issues())
+        count, chores = len(tree.issues()), len(tree.chores())
         if args.json:
             items = [
                 {"path": str(f.path.relative_to(tree.root)), "level": f.level, "message": f.message} for f in findings
@@ -342,6 +425,7 @@ def _run(args, env, cwd, today):
                     {
                         "version": JSON_VERSION,
                         "issues": count,
+                        "chores": chores,
                         "errors": errors,
                         "warnings": len(findings) - errors,
                         "findings": items,
@@ -352,7 +436,8 @@ def _run(args, env, cwd, today):
         else:
             for finding in findings:
                 print(finding.format(tree.root))
-            print(f"{count} issues, {errors} errors, {len(findings) - errors} warnings")
+            counted = f"{count} issues, {chores} chores" if chores else f"{count} issues"
+            print(f"{counted}, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
     if args.command == "generate":
         result = generate(tree, today=today, check=args.check)

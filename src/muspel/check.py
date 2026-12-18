@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from muspel.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
+from muspel.model import CHORE_KEYS, EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
 from muspel.repo import is_repo_id
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
@@ -104,6 +104,39 @@ def _validate(issue, tree, today, projects, repos_of):
     return errors, warnings
 
 
+def is_url(text):
+    return str(text).startswith(("https://", "http://"))
+
+
+def validate_chore(chore):
+    m = chore.meta
+    errors = [m["__error__"]] if "__error__" in m else []
+    errors += [f"unknown key '{k}'" for k in m if k not in CHORE_KEYS and k != "__error__"]
+    if chore.status not in STATUSES:
+        errors.append(f"status '{m.get('status')}' not in {STATUSES}")
+    for key in ("since", "created"):
+        if parse_date(m.get(key)) is None:
+            errors.append(f"{key} '{m.get(key, '')}' must be a date, YYYY-MM-DD")
+    if m.get("due") not in (None, "") and parse_date(m.get("due")) is None:
+        errors.append(f"due '{m.get('due')}' must be a date, YYYY-MM-DD")
+    if chore.parent:
+        target = (chore.path.parent / chore.parent).resolve()
+        if not target.is_file() or target.parent.name != "issues":
+            errors.append(f"parent '{chore.parent}' is not an issue note")
+    blockers = m.get("blocked_by")
+    if blockers not in (None, "") and not isinstance(blockers, list):
+        errors.append("blocked_by must be a list of notes or URLs, like [other-chore.md, ../issues/x.md]")
+    for blocker in chore.blocked_by:
+        if is_url(blocker):
+            continue
+        target = (chore.path.parent / blocker).resolve()
+        if target == chore.path.resolve():
+            errors.append("a chore cannot be blocked by itself")
+        elif not target.is_file():
+            errors.append(f"blocked_by '{blocker}' is not a note next to this chore, or a URL")
+    return errors
+
+
 def check_tree(tree, today):
     projects = tree.projects()
     repos_of = {name: tree.project_meta(name)["repos"] for name in projects}
@@ -114,6 +147,9 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "error", e) for e in errors]
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
+    for chore in tree.chores():
+        findings += [Finding(chore.path, "error", e) for e in validate_chore(chore)]
+    findings += [Finding(p, "warning", "no frontmatter; not a chore yet") for p in tree.unmigrated_chores()]
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         findings += [Finding(roadmap, "error", problem) for problem in tree.project_meta(name)["problems"]]
