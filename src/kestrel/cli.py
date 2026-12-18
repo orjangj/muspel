@@ -11,6 +11,7 @@ from kestrel import __version__
 from kestrel.check import check_tree
 from kestrel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
 from kestrel.ops import (
+    apply_link,
     close_issue,
     edit_issue,
     issues_json,
@@ -18,6 +19,7 @@ from kestrel.ops import (
     list_json,
     move_issue,
     new_issue,
+    plan_link,
     projects_json,
     prune,
     reopen_issue,
@@ -193,9 +195,10 @@ def _print_issues(tree, text, as_json):
 
 def _run_project(args, tree, cwd, config_home):
     if args.action == "add":
+        plans = [plan_link(tree, args.project, Path(cwd) / repo, config_home=config_home) for repo in args.repo]
         add_project(tree, args.project, args.description)
-        for repo in args.repo:
-            link_repo(tree, args.project, Path(cwd) / repo, config_home=config_home)
+        for plan in plans:
+            apply_link(tree, args.project, plan, config_home=config_home)
         print(tree.project_dir(args.project))
     elif args.action == "link":
         print(link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home))
