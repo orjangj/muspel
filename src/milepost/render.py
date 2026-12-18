@@ -125,6 +125,20 @@ def open_blockers(chore, by_path):
     return result
 
 
+def unblocked_by(tree, path):
+    """Open issues and chores that list the note at path in blocked_by and have no open blocker left, sorted by
+    project and title. Call after the note at path is closed."""
+    notes = [*tree.issues(), *tree.chores()]
+    by_path = {n.path.resolve(): n for n in notes}
+    target = Path(path).resolve()
+    waiting = [
+        n
+        for n in notes
+        if n.is_open and any("://" not in b and (n.path.parent / b).resolve() == target for b in n.blocked_by)
+    ]
+    return sorted((n for n in waiting if not open_blockers(n, by_path)), key=lambda n: (n.project, n.title))
+
+
 def _blocker_cell(chore, blockers, by_path, base):
     cells = []
     for blocker in blockers:

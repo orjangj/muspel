@@ -273,7 +273,15 @@ milepost issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pu
 ```
 
 A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
-what it waits for. A URL counts as open until you remove it: milepost does not read its state yet. `milepost check`
+what it waits for. Closing a note prints the issues and chores it unblocks:
+
+```sh
+$ milepost issue close shop:now:2
+/home/you/notes/projects/shop/issues/upgrade-the-database-driver.md
+shop: "Retire the old importer" unblocked
+```
+
+A note is listed only when the closed note was its last open blocker. A URL counts as open until you remove it: milepost does not read its state yet. `milepost check`
 warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
