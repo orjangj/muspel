@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muspel import upstream
-from muspel.model import SHARED, TYPES, Chore, Epic, dump_frontmatter, parse_date, split_frontmatter
+from muspel.model import SHARED, TYPES, Chore, Epic, Issue, dump_frontmatter, parse_date, split_frontmatter
 from muspel.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
@@ -169,7 +169,8 @@ def template_body(tree, project, kind, template=None, cwd=None):
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
-def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None):
+def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None):
+    """scores: inputs of the tree's scoring model, by name. A score the model refuses writes no note."""
     tree.require_project(project)
     if kind in TYPES:
         kind, subtype = kind, ""
@@ -192,8 +193,36 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
     meta.update({"upstream": "", "score": ""})
     body = template_body(tree, project, kind, template=template, cwd=cwd)
+    if scores:
+        _check_new_score(tree, project, title, path, meta, body, today, scores)
+        meta["score"] = _score_block(tree.config.model, {}, scores)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
     return path
+
+
+def _score_block(model, current, scores):
+    """The score block after setting scores over current: the model's non-empty inputs, in its order, or ""."""
+    score = dict(current)
+    for name, value in scores.items():
+        if name not in model.inputs:
+            raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
+        score[name] = value
+    return {k: score[k] for k in model.inputs if score.get(k) not in (None, "")} or ""
+
+
+def _check_new_score(tree, project, title, path, meta, body, today, scores):
+    """Raise on the errors the score adds to the new note, before anything is written."""
+    from muspel.check import validate_issue
+
+    def errors(score):
+        meta_with = {**meta, "score": score}
+        issue = Issue(path=path, project=project, title=title, meta=meta_with, body=body, model=tree.config.model)
+        return validate_issue(issue, tree, today)[0]
+
+    before = set(errors(""))
+    added = [e for e in errors(_score_block(tree.config.model, {}, scores)) if e not in before]
+    if added:
+        raise MuspelError("; ".join(added))
 
 
 @dataclass
@@ -569,13 +598,7 @@ def edit_issue(
     updates = dict(updates or {})
     model = tree.config.model
     if scores:
-        score = dict(issue.score)
-        for name, value in scores.items():
-            if name not in model.inputs:
-                raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
-            score[name] = value
-        score = {k: score[k] for k in model.inputs if score.get(k) not in (None, "")}
-        updates["score"] = score or ""
+        updates["score"] = _score_block(model, issue.score, scores)
     if blocked_by is not None or add_blocked_by:
         current = [] if blocked_by is not None else list(issue.blocked_by)
         for arg in [*(blocked_by or []), *add_blocked_by]:
