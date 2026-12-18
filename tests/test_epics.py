@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from milepost.model import parse_note
+from muspel.model import parse_note
 from tests.test_cli import CliTestCase
 
 
@@ -99,7 +99,7 @@ class EpicParentTest(EpicTestCase):
 
         self.assertEqual(code, 0)
         warnings = [f["message"] for f in result["findings"] if f["level"] == "warning"]
-        self.assertTrue(any("milepost epic from-issue" in w for w in warnings), warnings)
+        self.assertTrue(any("muspel epic from-issue" in w for w in warnings), warnings)
 
     def test_issue_parent_chore_is_error(self):
         chore = self.chore("Some chore")

@@ -1,12 +1,12 @@
 {
-  "description": "Give each session its milepost project, Now list and findings rule; check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date. Does nothing when milepost is not installed",
+  "description": "Give each session its muspel project, Now list and findings rule; check an issue note after each edit; before stopping, send Claude back when the roadmaps are out of date. Does nothing when muspel is not installed",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "command -v milepost >/dev/null 2>&1 || exit 0; exec milepost hook session-start"
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook session-start"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v milepost >/dev/null 2>&1 || exit 0; exec milepost hook post-edit"
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook post-edit"
           }
         ]
       }
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v milepost >/dev/null 2>&1 || exit 0; exec milepost hook stop"
+            "command": "command -v muspel >/dev/null 2>&1 || exit 0; exec muspel hook stop"
           }
         ]
       }

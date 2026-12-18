@@ -3,9 +3,9 @@ import json
 import unittest
 from pathlib import Path
 
-from milepost.check import check_tree
-from milepost.model import dump_frontmatter, parse_note
-from milepost.render import generate, resolve_ref
+from muspel.check import check_tree
+from muspel.model import dump_frontmatter, parse_note
+from muspel.render import generate, resolve_ref
 from tests.helpers import TreeTestCase
 from tests.test_cli import CliTestCase
 

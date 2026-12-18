@@ -1,4 +1,4 @@
-"""Command line: `milepost <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
+"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
 
 import argparse
 import datetime
@@ -8,10 +8,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from milepost import __version__
-from milepost.check import check_tree
-from milepost.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
-from milepost.ops import (
+from muspel import __version__
+from muspel.check import check_tree
+from muspel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
+from muspel.ops import (
     Touched,
     apply_link,
     chores_json,
@@ -44,7 +44,7 @@ from milepost.ops import (
     transfer_issue,
     which_project,
 )
-from milepost.render import (
+from muspel.render import (
     JSON_VERSION,
     generate,
     history,
@@ -53,9 +53,9 @@ from milepost.render import (
     text_table,
     unblocked_by,
 )
-from milepost.tree import (
+from muspel.tree import (
     CONFIG_FILE,
-    MilepostError,
+    MuspelError,
     Tree,
     add_project,
     add_tree,
@@ -74,12 +74,12 @@ def _date(text):
     try:
         return datetime.date.fromisoformat(text)
     except ValueError:
-        raise MilepostError(f"date '{text}' must be YYYY-MM-DD") from None
+        raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
 ROOT_HELP = (
-    "the tree to use (default: MILEPOST_ROOT, a milepost.toml above the working directory, the listed tree that "
-    "links this checkout, then the default tree; see `milepost tree which`)"
+    "the tree to use (default: MUSPEL_ROOT, a muspel.toml above the working directory, the listed tree that "
+    "links this checkout, then the default tree; see `muspel tree which`)"
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
 CHORE_HELP = "a reference (<project>:chores:<n> or chores:<n>) or the path of a chore note"
@@ -91,9 +91,9 @@ PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        prog="milepost", description="Local-first issue tracking in markdown, with ranked roadmaps."
+        prog="muspel", description="Local-first issue tracking in markdown, with ranked roadmaps."
     )
-    parser.add_argument("--version", action="version", version=f"milepost {__version__}")
+    parser.add_argument("--version", action="version", version=f"muspel {__version__}")
     parser.add_argument("--root", help=ROOT_HELP)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", default=argparse.SUPPRESS, help=ROOT_HELP)
@@ -103,7 +103,7 @@ def build_parser():
         return group.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
 
     # Trees.
-    p = command(top, "tree", "create, list and choose milepost trees")
+    p = command(top, "tree", "create, list and choose muspel trees")
     trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(trees, "init", "create a tree and add it to the list of trees")
     p.add_argument("path")
@@ -113,7 +113,7 @@ def build_parser():
     p.add_argument("path")
     p = command(trees, "list", "the listed trees, with the default and missing ones marked")
     p.add_argument("--json", action="store_true")
-    command(trees, "which", "the tree milepost uses here, and why; exit 1 when there is none")
+    command(trees, "which", "the tree muspel uses here, and why; exit 1 when there is none")
     p = command(trees, "default", "show or set the tree used when no other rule matches")
     group = p.add_mutually_exclusive_group()
     group.add_argument("path", nargs="?")
@@ -327,7 +327,7 @@ def _print_refresh(tree, result):
     for note, url in result.closed_blockers:
         print(f'{note.project}: "{note.title}" ' + verb.format(url=url))
     if result.closed_blockers and not result.removed:
-        print("run `milepost refresh --remove-closed-blockers` to remove them")
+        print("run `muspel refresh --remove-closed-blockers` to remove them")
 
 
 def _generated_touched(result, check=False):
@@ -369,7 +369,7 @@ def _run_project(args, tree, cwd, config_home):
         project = which_project(tree, cwd, config_home=config_home)
         if project is None:
             print(
-                "milepost: this folder is not linked to a project; run `milepost project link <project>`",
+                "muspel: this folder is not linked to a project; run `muspel project link <project>`",
                 file=sys.stderr,
             )
             return 1
@@ -389,7 +389,7 @@ def _run_issue(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
-            raise MilepostError("no project given (-p), and this folder is not linked to a project")
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
         path = new_issue(
             tree,
             project,
@@ -463,7 +463,7 @@ def _run_chore(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
-            raise MilepostError("no project given (-p), and this folder is not linked to a project")
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
         path = new_chore(
             tree, project, args.title, today, due=args.due, parent=args.parent, blocked_by=args.blocked_by, cwd=cwd
         )
@@ -510,7 +510,7 @@ def _run_epic(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
-            raise MilepostError("no project given (-p), and this folder is not linked to a project")
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
         print(new_epic(tree, project, args.title, today, due=args.due))
     elif args.action == "show":
         for arg in args.epics:
@@ -570,8 +570,8 @@ def _run_tree(args, env, cwd):
     elif args.action == "which":
         try:
             found = locate(cli_root=getattr(args, "root", None), env=env, cwd=cwd, config_home=config_home)
-        except MilepostError as err:
-            print(f"milepost: {err}", file=sys.stderr)
+        except MuspelError as err:
+            print(f"muspel: {err}", file=sys.stderr)
             return 1
         print(f"{found.root} ({found.reason})")
     elif args.unset:
@@ -581,7 +581,7 @@ def _run_tree(args, env, cwd):
     else:
         default = read_user_config(config_home).default
         if default is None:
-            print("milepost: no default tree; set one with `milepost tree default <path>`", file=sys.stderr)
+            print("muspel: no default tree; set one with `muspel tree default <path>`", file=sys.stderr)
             return 1
         print(default)
     return 0
@@ -690,11 +690,11 @@ def _run(args, env, cwd, today):
 
 
 CAPTURE_RULES = {
-    "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a milepost "
+    "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a muspel "
     "issue note, and each decision to the note it concerns; search the tree for an existing note first, and say in "
     "the reply where it was written. Never leave a finding only in the chat.",
     "ask": "Findings: at the end of a turn, list the findings (defects, risks, open questions) that are not in a "
-    "milepost issue note yet, and offer to write them.",
+    "muspel issue note yet, and offer to write them.",
     "off": "",
 }
 NOW_LIMIT = 5
@@ -705,15 +705,15 @@ def _session_start(payload, env):
     try:
         tree = Tree(find_root(env=env, cwd=cwd, config_home=default_config_home(env)))
         capture = tree.config.capture
-    except MilepostError:
+    except MuspelError:
         return 0
-    lines = [f"milepost: the issue tree is {tree.root}. Use the milepost skill to plan, record or report work."]
+    lines = [f"muspel: the issue tree is {tree.root}. Use the muspel skill to plan, record or report work."]
     project = which_project(tree, cwd, config_home=default_config_home(env))
     if project:
         lines.append(f"This repo is project `{project}`.")
         try:
             rows = roadmap_rows(tree, project, "now")
-        except MilepostError:
+        except MuspelError:
             rows = None
         if rows is not None:
             lines.append("Now:" if rows else "Now: nothing planned.")
@@ -745,32 +745,32 @@ def _hook(event, stdin, env, today):
         if path.name in ("ROADMAP.md", "HISTORY.md"):
             try:
                 stale = path.resolve() in [p.resolve() for p in generate(tree, today=today, check=True).changed]
-            except MilepostError:
+            except MuspelError:
                 return 0
             if stale:
                 print(
-                    f"milepost: {path.relative_to(tree.root)} differs from what `milepost generate` writes. The tables "
-                    "and HISTORY.md are generated: edit the issue notes (or use `milepost issue ...`), then run "
-                    "`milepost generate`.",
+                    f"muspel: {path.relative_to(tree.root)} differs from what `muspel generate` writes. The tables "
+                    "and HISTORY.md are generated: edit the issue notes (or use `muspel issue ...`), then run "
+                    "`muspel generate`.",
                     file=sys.stderr,
                 )
                 return 2
             return 0
         errors = [f for f in check_tree(tree, today=today) if f.level == "error" and f.path.resolve() == path.resolve()]
         for finding in errors:
-            print(f"milepost check: {finding.format(tree.root)}", file=sys.stderr)
+            print(f"muspel check: {finding.format(tree.root)}", file=sys.stderr)
         return 2 if errors else 0
     if payload.get("stop_hook_active"):
         return 0
     try:
         tree = Tree(find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)))
         result = generate(tree, today=today, check=True)
-    except MilepostError:
+    except MuspelError:
         return 0
     if result.changed or result.deleted:
         files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
         print(
-            f"milepost: roadmaps in {tree.root} are out of date ({files}). Run `milepost generate`, "
+            f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel generate`, "
             "and tell the user the rank changes it prints.",
             file=sys.stderr,
         )
@@ -791,6 +791,6 @@ def main(argv=None, env=None, cwd=None, today=None, stdin=None):
         return _hook(args.event, stdin or sys.stdin, env, today)
     try:
         return _run(args, env, cwd, today)
-    except MilepostError as err:
-        print(f"milepost: {err}", file=sys.stderr)
+    except MuspelError as err:
+        print(f"muspel: {err}", file=sys.stderr)
         return 2

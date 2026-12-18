@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from milepost.model import Issue, dump_frontmatter, parse_note
+from muspel.model import Issue, dump_frontmatter, parse_note
 
 NOTE = """---
 type: bug

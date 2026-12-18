@@ -22,7 +22,7 @@ Bugs mostly score on risk, features on impact.
 
 ## Priority
 
-milepost computes the priority; it is not stored:
+muspel computes the priority; it is not stored:
 
 ```
 priority = round_half_up((impact + risk) / complexity)

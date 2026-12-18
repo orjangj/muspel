@@ -1,14 +1,14 @@
 {
-  "name": "milepost",
-  "description": "The milepost plugin: local-first issue tracking in markdown, with ranked roadmaps",
+  "name": "muspel",
+  "description": "The muspel plugin: local-first issue tracking in markdown, with ranked roadmaps",
   "owner": {
     "name": "Ørjan Gjengedal"
   },
   "plugins": [
     {
-      "name": "milepost",
+      "name": "muspel",
       "source": "./",
-      "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the milepost CLI"
+      "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the muspel CLI"
     }
   ]
 }

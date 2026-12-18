@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from milepost.cli import main
-from milepost.model import parse_note
+from muspel.cli import main
+from muspel.model import parse_note
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -51,7 +51,7 @@ class InitAddTest(CliTestCase):
         code, _, err = self.run_cli("check")
 
         self.assertEqual(code, 2)
-        self.assertIn("milepost tree init", err)
+        self.assertIn("muspel tree init", err)
 
 
 class TreeCommandTest(CliTestCase):
@@ -71,7 +71,7 @@ class TreeCommandTest(CliTestCase):
         code, _, _ = self.run_cli("tree", "init", "notes")
 
         self.assertEqual(code, 0)
-        self.assertTrue((self.root / "milepost.toml").is_file())
+        self.assertTrue((self.root / "muspel.toml").is_file())
 
     def test_tree_list_empty_prints_nothing(self):
         self.assertEqual(self.run_cli("tree", "list"), (0, "", ""))
@@ -80,7 +80,7 @@ class TreeCommandTest(CliTestCase):
         other = self.tmp / "other"
         self.run_cli("tree", "init", str(self.root))
         self.run_cli("tree", "init", str(other))
-        (other / "milepost.toml").unlink()
+        (other / "muspel.toml").unlink()
 
         lines = self.run_cli("tree", "list")[1].splitlines()
 
@@ -101,7 +101,7 @@ class TreeCommandTest(CliTestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual(self.run_cli("tree", "list")[1], "")
-        self.assertTrue((self.root / "milepost.toml").is_file())
+        self.assertTrue((self.root / "muspel.toml").is_file())
 
     def test_tree_add_folder_without_toml_exits_two(self):
         self.assertEqual(self.run_cli("tree", "add", str(self.tmp))[0], 2)
@@ -398,7 +398,7 @@ class HookTest(CliTestCase):
         code, err = self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": False})
 
         self.assertEqual(code, 2)
-        self.assertIn("milepost generate", err)
+        self.assertIn("muspel generate", err)
 
     def test_hook_stop_already_continuing_exits_zero(self):
         self.run_cli("issue", "new", "-p", "api", "task", "New")
@@ -465,7 +465,7 @@ class SessionStartHookTest(CliTestCase):
 
     def test_session_start_capture_ask_offers_instead(self):
         self.setup_tree()
-        (self.root / "milepost.toml").write_text('[findings]\ncapture = "ask"\n')
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "ask"\n')
 
         _, out = self.session_start(self.tmp)
 
@@ -474,7 +474,7 @@ class SessionStartHookTest(CliTestCase):
 
     def test_session_start_capture_off_has_no_rule(self):
         self.setup_tree()
-        (self.root / "milepost.toml").write_text('[findings]\ncapture = "off"\n')
+        (self.root / "muspel.toml").write_text('[findings]\ncapture = "off"\n')
 
         _, out = self.session_start(self.tmp)
 
@@ -482,7 +482,7 @@ class SessionStartHookTest(CliTestCase):
 
     def test_session_start_broken_config_prints_nothing(self):
         self.setup_tree()
-        (self.root / "milepost.toml").write_text("[findings\n")
+        (self.root / "muspel.toml").write_text("[findings\n")
 
         self.assertEqual(self.session_start(self.tmp), (0, ""))
 

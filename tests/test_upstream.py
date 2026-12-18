@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from milepost.upstream import CLOSED, OPEN, fetch_states, kind_of
+from muspel.upstream import CLOSED, OPEN, fetch_states, kind_of
 
 GH_ISSUE = "https://github.com/acme/api/issues/12"
 GH_PR = "https://github.com/acme/api/pull/7"

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from milepost.model import parse_note
+from muspel.model import parse_note
 from tests.test_cli import CliTestCase
 
 PR = "https://github.com/acme/api/pull/7"
@@ -27,7 +27,7 @@ class RefreshTest(CliTestCase):
             state = self.states.get(tuple(args))
             return None if state is None else (0, state + "\n")
 
-        with mock.patch("milepost.upstream.run_command", run):
+        with mock.patch("muspel.upstream.run_command", run):
             return self.run_cli("refresh", *extra)
 
     def chore(self, title, *extra):

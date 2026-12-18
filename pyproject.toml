@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "milepost"
+name = "muspel"
 version = "0.1.0"
 description = "Local-first issue tracking in markdown, with ranked roadmaps and a Claude Code plugin"
 readme = "README.md"
@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
-milepost = "milepost.cli:main"
+muspel = "muspel.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -2,7 +2,7 @@ import datetime
 import json
 import unittest
 
-from milepost.render import generate
+from muspel.render import generate
 from tests.helpers import TreeTestCase
 from tests.test_cli import CliTestCase
 

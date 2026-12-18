@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from milepost.model import (
+from muspel.model import (
     CHORE_KEYS,
     EPIC_KEYS,
     EVIDENCE,
@@ -19,7 +19,7 @@ from milepost.model import (
     parse_date,
     parse_note,
 )
-from milepost.repo import is_repo_id
+from muspel.repo import is_repo_id
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -128,7 +128,7 @@ def _validate(issue, tree, today, projects, repos_of):
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
         days = tree.config.retention_days
-        warnings.append(f"closed more than {days} days ago (expired); `milepost prune` deletes it")
+        warnings.append(f"closed more than {days} days ago (expired); `muspel prune` deletes it")
     return errors, warnings
 
 
@@ -209,7 +209,7 @@ def _issue_parent_warnings(tree):
             path,
             "warning",
             f"parent of {count} issue{'s' if count != 1 else ''}; an issue's parent is an epic: "
-            f"run `milepost epic from-issue {path.relative_to(tree.root)}`",
+            f"run `muspel epic from-issue {path.relative_to(tree.root)}`",
         )
         for path, count in sorted(children.items())
     ]

@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from milepost.check import check_tree
+from muspel.check import check_tree
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
@@ -134,7 +134,7 @@ class CheckTest(TreeTestCase):
         self.write_issue("api", "epic")
         self.write_issue("api", "x", parent="epic.md")
 
-        self.assertWarning("milepost epic from-issue projects/api/issues/epic.md")
+        self.assertWarning("muspel epic from-issue projects/api/issues/epic.md")
 
     def test_check_parent_epic_passes(self):
         epic = self.root / "projects" / "api" / "epics" / "login.md"

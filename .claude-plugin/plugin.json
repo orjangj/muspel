@@ -1,10 +1,10 @@
 {
-  "name": "milepost",
+  "name": "muspel",
   "version": "0.1.0",
-  "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the milepost CLI",
+  "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the muspel CLI",
   "author": {
     "name": "Ørjan Gjengedal"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": ["planning", "issues", "roadmap", "markdown"]
 }

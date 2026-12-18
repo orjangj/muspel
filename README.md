@@ -1,24 +1,26 @@
-# milepost
+# muspel
 
-milepost keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
-note has a few lines of frontmatter: its type, status, three scores and a plan. The `milepost` command checks the
+*Toss in raw bugs and ideas, fuse the scattered pieces under heat, and keep only what ignites.*
+
+muspel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
+note has a few lines of frontmatter: its type, status, three scores and a plan. The `muspel` command checks the
 notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents.
 
-The notes are plain markdown in a folder you own, so they work with any editor and with git. milepost also ships as
+The notes are plain markdown in a folder you own, so they work with any editor and with git. muspel also ships as
 a Claude Code plugin. With the plugin, Claude writes and scores issue notes, triages findings, plans a quarter and
 writes reports of the work you finished.
 
-milepost is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
+muspel is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
 the plugin always agree on what a tree looks like.
 
 ## Install
 
-milepost needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
+muspel needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
 checkout's remote for [links](#first-time-setup). The Claude Code skill uses the GitHub CLI, `gh`, to file issues.
 
 ```sh
-uv tool install git+https://github.com/orjangj/milepost   # or: pipx install git+https://github.com/orjangj/milepost
-milepost --version
+uv tool install git+https://github.com/orjangj/muspel   # or: pipx install git+https://github.com/orjangj/muspel
+muspel --version
 ```
 
 For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
@@ -28,29 +30,29 @@ For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
 Create a tree, the folder that holds your projects and their issues:
 
 ```sh
-milepost tree init ~/notes
+muspel tree init ~/notes
 ```
 
-This writes `~/notes/milepost.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/notes` to the list of trees in `~/.config/milepost/config.toml`. The first tree you add becomes the default, so
-`milepost` finds it from any folder.
+This writes `~/notes/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
+`~/notes` to the list of trees in `~/.config/muspel/config.toml`. The first tree you add becomes the default, so
+`muspel` finds it from any folder.
 
-With more than one tree, link your checkouts to projects (below): in a linked checkout, milepost uses the tree that
-links it, whatever the default. `milepost tree default <path>` changes the default.
+With more than one tree, link your checkouts to projects (below): in a linked checkout, muspel uses the tree that
+links it, whatever the default. `muspel tree default <path>` changes the default.
 
-With no tree found, every command stops with an error that lists what it tried. `milepost tree which` shows which
-tree milepost uses in the current folder, and why.
+With no tree found, every command stops with an error that lists what it tried. `muspel tree which` shows which
+tree muspel uses in the current folder, and why.
 
 Add a project for each product, service or area you plan work for:
 
 ```sh
-milepost project add shop "Web shop" --repo ~/src/shop
-milepost project add app "Phone app"
+muspel project add shop "Web shop" --repo ~/src/shop
+muspel project add app "Phone app"
 ```
 
 Project names use lowercase letters, digits, `_` and `-`. `--repo` links a folder to the project; you can also link
-one later with `milepost project link <project> <path>`. Inside a linked folder, milepost knows the project, so
-`milepost issue new bug "…"` needs no project name there.
+one later with `muspel project link <project> <path>`. Inside a linked folder, muspel knows the project, so
+`muspel issue new bug "…"` needs no project name there.
 
 What a link stores depends on the folder:
 
@@ -59,14 +61,14 @@ What a link stores depends on the folder:
 | git checkout with a remote | `github.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
-milepost reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
+muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
 SSH and HTTPS clones of a repo match. The host is taken as written: a remote through an SSH alias, such as
-`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `milepost check` warns about it. Point
+`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `muspel check` warns about it. Point
 `origin` at the real host, or link the checkout by path. A host that serves only SSH is stored as its web host:
 `git@ssh.bitbucket.org:acme/shop.git` is stored as `bitbucket.org/acme/shop`, the same as an HTTPS clone. A remote name, unlike a path, is
 the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
-`milepost project link` again: the link moves into the tree.
+`muspel project link` again: the link moves into the tree.
 
 A linked repo files no issues upstream until you say where its issues go. Give the repo a `tracker` in the
 project's `ROADMAP.md`:
@@ -81,7 +83,7 @@ repos:
 ```
 
 A repo without `tracker`, or with `tracker: none`, files nothing. Several repos may name the same tracker.
-`milepost issue list --json` lists, in `file_to`, the GitHub trackers an issue can be filed to. A list such as
+`muspel issue list --json` lists, in `file_to`, the GitHub trackers an issue can be filed to. A list such as
 `repos: [github.com/acme/shop]` still works, with no tracker for any of its repos.
 
 The default is `none` because filing publishes the issue: a forgotten line should file nothing rather than file to
@@ -91,7 +93,7 @@ The tree then looks like this:
 
 ```
 ~/notes/
-  milepost.toml
+  muspel.toml
   ROADMAP.md                    Now and Next across all projects
   projects/
     shop/
@@ -104,16 +106,16 @@ The tree then looks like this:
 
 ## Issue notes
 
-Create a note with `milepost issue new`. `-p` names the project; inside a linked checkout you can leave it out. The
+Create a note with `muspel issue new`. `-p` names the project; inside a linked checkout you can leave it out. The
 command prints the path of the new file:
 
 ```sh
-$ milepost issue new bug "Password reset link never expires" -p shop
+$ muspel issue new bug "Password reset link never expires" -p shop
 /home/you/notes/projects/shop/issues/password-reset-link-never-expires.md
 ```
 
 The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `enhancement`, `maintenance`,
-`investigation`), and milepost sets both. The note starts like this:
+`investigation`), and muspel sets both. The note starts like this:
 
 ```markdown
 ---
@@ -154,7 +156,7 @@ score:
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
-project belongs in that project's folder, and `milepost check` says so.
+project belongs in that project's folder, and `muspel check` says so.
 
 An issue can belong to an epic, named in `parent`; see [Epics](#epics).
 
@@ -162,10 +164,10 @@ Change the frontmatter with commands rather than by hand. Each takes a reference
 [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
-milepost issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
-milepost issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
-milepost issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
-milepost issue transfer shop:now:2 app       # move the note to another project
+muspel issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
+muspel issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
+muspel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
+muspel issue transfer shop:now:2 app       # move the note to another project
 ```
 
 `--parent` takes an issue and writes the path relative to the note, which is easy to get wrong by hand.
@@ -175,10 +177,10 @@ milepost issue transfer shop:now:2 app       # move the note to another project
 Three more commands change an issue's state:
 
 ```sh
-milepost issue move shop:backlog:3 now                       # plan it for now
-milepost issue close shop:now:1                              # done
-milepost issue close projects/shop/issues/old-idea.md --wontfix
-milepost issue reopen projects/shop/issues/old-idea.md
+muspel issue move shop:backlog:3 now                       # plan it for now
+muspel issue close shop:now:1                              # done
+muspel issue close projects/shop/issues/old-idea.md --wontfix
+muspel issue reopen projects/shop/issues/old-idea.md
 ```
 
 `close` and `reopen` set `status`, and set `since` to today. `close` also adds an empty `## Outcome` section. Fill
@@ -186,7 +188,7 @@ it with one or two lines on what changed: the outcome is what [history](#history
 `wontfix`, write the reason in the note instead. `move` changes only `plan`, and refuses a closed issue.
 
 The default sections come from the first of these that exists: the file given with `--template`, the linked
-repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `milepost.toml`, or milepost's built-in sections.
+repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or muspel's built-in sections.
 
 ## Priority
 
@@ -196,7 +198,7 @@ Each issue has three scores from 1 to 5:
 - **Risk**: the harm expected while the issue is *not* done.
 - **Impact**: the value the issue adds once it is done.
 
-milepost computes a priority from 0 to 10 from them, with halves rounded up:
+muspel computes a priority from 0 to 10 from them, with halves rounded up:
 
 ```
 priority = (impact + risk) / complexity
@@ -207,7 +209,7 @@ rounded up to 5. A month-long feature with complexity 5, risk 1 and impact 4 get
 priorities, the higher risk comes first, then the higher impact.
 
 The priority sorts a roadmap section; it does not move issues between sections. You decide what goes in Now and
-Next. [skills/milepost/scoring.md](skills/milepost/scoring.md) gives the anchors for each score.
+Next. [skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each score.
 
 ## Daily use
 
@@ -215,7 +217,7 @@ Check the notes after editing them. Errors make the command exit with 1; warning
 not:
 
 ```sh
-$ milepost check
+$ muspel check
 projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain; the note says why
 4 issues, 0 errors, 1 warnings
 ```
@@ -223,7 +225,7 @@ projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain
 Then regenerate the roadmaps:
 
 ```sh
-$ milepost generate
+$ muspel generate
 update projects/shop/ROADMAP.md
 update ROADMAP.md
 …
@@ -232,7 +234,7 @@ update ROADMAP.md
 After the files it rewrote, `generate` prints the rank changes in each project roadmap:
 
 ```sh
-$ milepost generate
+$ muspel generate
 update projects/shop/ROADMAP.md
 update ROADMAP.md
 shop: "Upgrade the database driver" next:1 -> now:2
@@ -246,7 +248,7 @@ not listed. `--json` gives the same as data.
 
 `generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
 text you write above or below them stays. `HISTORY.md` is fully generated. A hand edit inside either is lost at
-the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `milepost generate --check` changes
+the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `muspel generate --check` changes
 nothing and exits with 1 when a file is out of date.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
@@ -268,22 +270,22 @@ An issue can wait for other work. `blocked_by` lists notes (issues or chores, as
 URLs, and the issue is blocked while any of them is open:
 
 ```sh
-milepost issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
-milepost issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
+muspel issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
+muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
 ```
 
 A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
 what it waits for. Closing a note prints the issues and chores it unblocks:
 
 ```sh
-$ milepost issue close shop:now:2
+$ muspel issue close shop:now:2
 /home/you/notes/projects/shop/issues/upgrade-the-database-driver.md
 shop: "Retire the old importer" unblocked
 ```
 
 A note is listed only when the closed note was its last open blocker. A URL counts as open until
-`milepost refresh` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
-`milepost check` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
+`muspel refresh` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
+`muspel check` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
 ## Chores
@@ -293,10 +295,10 @@ recording the answers, deleting a draft once a PR merges. Chores are never score
 live in `projects/<project>/chores/`, next to `issues/`.
 
 ```sh
-milepost chore new "Review PR 17" -p shop --due 2026-12-20 --parent shop:now:1
-milepost chore new "Delete the first-PR drafts" -p shop --blocked-by https://github.com/acme/shop/pull/1
-milepost chore list
-milepost chore close shop:chores:1
+muspel chore new "Review PR 17" -p shop --due 2026-12-20 --parent shop:now:1
+muspel chore new "Delete the first-PR drafts" -p shop --blocked-by https://github.com/acme/shop/pull/1
+muspel chore list
+muspel chore close shop:chores:1
 ```
 
 ```markdown
@@ -312,7 +314,7 @@ blocked_by: [other-chore.md, https://github.com/acme/shop/pull/1]   # optional
 # Review PR 17
 ```
 
-A chore is blocked while any note in `blocked_by` is open. A URL counts as open until `milepost refresh` reads it
+A chore is blocked while any note in `blocked_by` is open. A URL counts as open until `muspel refresh` reads it
 as closed. The roadmaps list open chores under Chores, after the issues: unblocked chores first, by
 due date, then undated ones, then blocked ones with what they wait for.
 
@@ -326,10 +328,10 @@ scored or ranked: its progress is how many of its children are closed. Epics liv
 next to `issues/` and `chores/`, and a due date is optional.
 
 ```sh
-milepost epic new "Login rework" -p shop --due 2027-01-31
-milepost issue new task "Hash passwords" -p shop --parent shop:epics:1
-milepost chore new "Review the login plan" -p shop --parent shop:epics:1
-milepost epic list
+muspel epic new "Login rework" -p shop --due 2027-01-31
+muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
+muspel chore new "Review the login plan" -p shop --parent shop:epics:1
+muspel epic list
 ```
 
 ```markdown
@@ -344,34 +346,34 @@ due: 2027-01-31          # optional
 ```
 
 The roadmaps list open epics under Epics, after Backlog: dated ones first, by due date, then the rest by title,
-with a Done column such as `1/3`. `milepost history` groups closed issues by epic. Closing an epic lists the
+with a Done column such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
 children still open, and closes it anyway.
 
 An issue's `parent` is always an epic. A chore's `parent` is an epic, or the one issue it serves.
 
-Older trees used an issue as the epic. `milepost check` warns about each issue whose parent is an issue, and
-`milepost epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
+Older trees used an issue as the epic. `muspel check` warns about each issue whose parent is an issue, and
+`muspel epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
 rewrites the links to it across the tree, and deletes the issue note. The issue's scores and plan are dropped, so
 move any work of its own into a new issue under the epic first.
 
 ## Linked issues and pull requests
 
-`milepost refresh` reads the state of every URL that an open note links to, in `blocked_by` or `upstream`, and
+`muspel refresh` reads the state of every URL that an open note links to, in `blocked_by` or `upstream`, and
 reports what changed since the last refresh. Then it runs `generate`, so a note whose last blocker closed moves up
 in the roadmap:
 
 ```sh
-$ milepost refresh
+$ muspel refresh
 2 links read
 https://github.com/acme/shop/pull/12: closed
 shop: "Retire the old importer" unblocked
 shop: "Retire the old importer" still lists closed https://github.com/acme/shop/pull/12
-run `milepost refresh --remove-closed-blockers` to remove them
+run `muspel refresh --remove-closed-blockers` to remove them
 update projects/shop/ROADMAP.md
 shop: "Retire the old importer" next:2 -> next:1
 ```
 
-milepost reads each tracker through its own command-line tool, which must be installed and signed in. Nothing is
+muspel reads each tracker through its own command-line tool, which must be installed and signed in. Nothing is
 written upstream.
 
 | Tracker | URL | Tool | Closed when |
@@ -380,7 +382,7 @@ written upstream.
 | Jira Cloud | `https://<site>.atlassian.net/browse/<KEY-n>` | `twg` | the status is in the Done category |
 | Bitbucket Cloud | `https://bitbucket.org/<workspace>/<repo>/pull-requests/<n>` | `twg` (after `twg setup bitbucket`) | the pull request is merged, declined or superseded |
 
-A URL milepost cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
+A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
 only for the site `twg` is signed in to.
 
 The states are kept in `.cache/upstream.json` in the tree. `check`, `generate` and the roadmaps read that cache and
@@ -388,56 +390,56 @@ never go online. The folder holds its own `.gitignore`, so git ignores it wherev
 missing or fails, the last state read stays in the cache.
 
 Refresh changes your notes only when you ask. `--remove-closed-blockers` removes closed URLs from `blocked_by`. An
-issue whose `upstream` link is closed is reported, and you close it with `milepost issue close`.
+issue whose `upstream` link is closed is reported, and you close it with `muspel issue close`.
 
 ## Commands
 
-Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `milepost tree …`,
-`milepost project …`, `milepost issue …` and `milepost chore …`.
+Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `muspel tree …`,
+`muspel project …`, `muspel issue …` and `muspel chore …`.
 
 | Command | Does |
 |---|---|
-| `milepost tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
-| `milepost tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
-| `milepost tree list [--json]` | Lists the trees, marking the default and any that are missing |
-| `milepost tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
-| `milepost tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
-| `milepost check [--json]` | Validates the notes; exits with 1 on errors |
-| `milepost generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
-| `milepost refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
-| `milepost history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
-| `milepost prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
-| `milepost project add <name> <description> [--repo PATH]` | Adds a project |
-| `milepost project edit <name> --description <text>` | Changes a project's description; its repos stay |
-| `milepost project link <name> [path]` | Links a checkout or folder to a project |
-| `milepost project which` | Prints the project of the current folder; exits with 1 when it is not linked |
-| `milepost project list [--json]` | Lists projects with their open-issue counts |
-| `milepost issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]…` | Writes a new note |
-| `milepost issue show [--path] <issue>…` | Prints notes |
-| `milepost issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
-| `milepost issue search <text> [--json]` | Finds issues by title or body |
-| `milepost issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
-| `milepost issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
-| `milepost chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
-| `milepost chore show [--path] <chore>…` | Prints chore notes |
-| `milepost chore list [-p P] [--status] [--json]` | Lists chores by due date, with whether each is blocked |
-| `milepost chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
-| `milepost chore close\|reopen <chore> [--wontfix]` | Changes state |
-| `milepost epic new <title> [-p P] [--due]` | Writes a new epic note |
-| `milepost epic show [--path] <epic>…` | Prints epic notes |
-| `milepost epic list [-p P] [--status] [--json]` | Lists epics by due date, with their progress |
-| `milepost epic edit <epic> [--due]` | Changes the due date |
-| `milepost epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
-| `milepost epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
+| `muspel tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
+| `muspel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
+| `muspel tree list [--json]` | Lists the trees, marking the default and any that are missing |
+| `muspel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
+| `muspel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
+| `muspel check [--json]` | Validates the notes; exits with 1 on errors |
+| `muspel generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
+| `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
+| `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
+| `muspel prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
+| `muspel project add <name> <description> [--repo PATH]` | Adds a project |
+| `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
+| `muspel project link <name> [path]` | Links a checkout or folder to a project |
+| `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
+| `muspel project list [--json]` | Lists projects with their open-issue counts |
+| `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]…` | Writes a new note |
+| `muspel issue show [--path] <issue>…` | Prints notes |
+| `muspel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--paths] [--json]` | Lists issues as a table; on a terminal, long titles are cut to fit. `--paths` adds each note's path |
+| `muspel issue search <text> [--json]` | Finds issues by title or body |
+| `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
+| `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
+| `muspel chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
+| `muspel chore show [--path] <chore>…` | Prints chore notes |
+| `muspel chore list [-p P] [--status] [--json]` | Lists chores by due date, with whether each is blocked |
+| `muspel chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
+| `muspel chore close\|reopen <chore> [--wontfix]` | Changes state |
+| `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
+| `muspel epic show [--path] <epic>…` | Prints epic notes |
+| `muspel epic list [-p P] [--status] [--json]` | Lists epics by due date, with their progress |
+| `muspel epic edit <epic> [--due]` | Changes the due date |
+| `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
+| `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
 
-`milepost <command> --help` shows every option.
+`muspel <command> --help` shows every option.
 
 When the tree sits inside a larger git repository, commit only the files a command changed. `generate`, `prune`,
 `issue transfer` and `epic from-issue` take `--json` and list them as absolute paths, in `written` and `removed`,
 ready to name after `git commit --`:
 
 ```sh
-$ milepost epic from-issue shop:backlog:4 --json
+$ muspel epic from-issue shop:backlog:4 --json
 {
   "version": 1,
   "path": "/home/you/notes/projects/shop/epics/login-rework.md",
@@ -453,8 +455,8 @@ in the shop roadmap; `now:2` is row 2 of Now in the global roadmap. `shop:chores
 of the Chores tables the same way, and `shop:epics:1` and `epics:1` at rows of the Epics tables.
 
 ```sh
-milepost issue show shop:now:1           # prints the note
-milepost issue show --path now:2        # prints only its path
+muspel issue show shop:now:1           # prints the note
+muspel issue show --path now:2        # prints only its path
 ```
 
 A reference reads the roadmap as last generated. When scores change, ranks move, so a reference is for the
@@ -462,10 +464,10 @@ conversation at hand, not for links in notes. Link to the note's file instead.
 
 ## History and reports
 
-`milepost history` lists closed issues, newest first, grouped by project and then by epic:
+`muspel history` lists closed issues, newest first, grouped by project and then by epic:
 
 ```sh
-$ milepost history --since 2026-10-01 --until 2026-12-31
+$ muspel history --since 2026-10-01 --until 2026-12-31
 # History
 
 2026-10-01 to 2026-12-31. 1 done: 1 feature.
@@ -483,28 +485,28 @@ The output is markdown, so it pastes into a document or a chat. Name a project t
 the same output for the last `retention_days`.
 
 With the Claude Code plugin, ask "what did I finish last quarter?" or "write a status report".
-Claude turns the period into dates, reads `milepost history --json` and `milepost issue list --json`, and writes the report
+Claude turns the period into dates, reads `muspel history --json` and `muspel issue list --json`, and writes the report
 from the outcomes.
 
 ## Configuration
 
-`milepost.toml` holds the only settings:
+`muspel.toml` holds the only settings:
 
 ```toml
 [history]
 retention_days = 365   # closed issues older than this leave HISTORY.md
-on_expiry = "drop"     # "drop": the note stays; "delete": `milepost generate` also deletes it
+on_expiry = "drop"     # "drop": the note stays; "delete": `muspel generate` also deletes it
 
 [findings]
 capture = "always"     # "always" | "ask" | "off"
 
-[templates]            # optional; paths relative to milepost.toml
+[templates]            # optional; paths relative to muspel.toml
 bug = "templates/bug.md"
 ```
 
 `[findings] capture` decides what an AI agent does with findings: the defects, risks and open questions that come
 up while it works on anything, not only while planning. A finding mentioned only in a chat is lost when the chat
-ends, and that is the problem milepost was made for.
+ends, and that is the problem muspel was made for.
 
 | Value | What the agent does |
 |---|---|
@@ -512,11 +514,11 @@ ends, and that is the problem milepost was made for.
 | `ask` | At the end of the turn, it lists the findings not yet in a note and offers to write them |
 | `off` | Nothing; findings are written down only when you ask |
 
-With `on_expiry = "drop"`, an expired note stays until you run `milepost prune`, and `history` can still report on
-it. `milepost check` lists expired notes as warnings.
+With `on_expiry = "drop"`, an expired note stays until you run `muspel prune`, and `history` can still report on
+it. `muspel check` lists expired notes as warnings.
 
-Each tree has its own `milepost.toml`, committed with the tree. The list of trees is per machine, in
-`~/.config/milepost/config.toml` (or under `$XDG_CONFIG_HOME`). The `milepost tree` commands write it; you can also
+Each tree has its own `muspel.toml`, committed with the tree. The list of trees is per machine, in
+`~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel tree` commands write it; you can also
 edit it by hand:
 
 ```toml
@@ -526,31 +528,31 @@ trees = [
 ]
 default = "~/notes"
 
-# folders with no remote, linked to a project with `milepost project link`
+# folders with no remote, linked to a project with `muspel project link`
 [links]
 "~/scratch/prototype" = { tree = "~/notes", project = "app" }
 ```
 
-milepost finds the tree in this order, and uses the first match:
+muspel finds the tree in this order, and uses the first match:
 
 1. `--root <path>`
-2. the `MILEPOST_ROOT` environment variable
-3. a `milepost.toml` in the working directory or a folder above it
+2. the `MUSPEL_ROOT` environment variable
+3. a `muspel.toml` in the working directory or a folder above it
 4. the listed tree with a project that links the current checkout's remote
 5. a folder linked in `[links]`, the working directory or the closest one above it
 6. `default`
 
-A repo linked in two listed trees is an error, because milepost cannot tell which one you mean. A listed tree whose
+A repo linked in two listed trees is an error, because muspel cannot tell which one you mean. A listed tree whose
 folder is gone is skipped.
 
 ## Claude Code plugin
 
-The repo is also a Claude Code plugin. It holds the `milepost` skill, which teaches Claude the note format and the
+The repo is also a Claude Code plugin. It holds the `muspel` skill, which teaches Claude the note format and the
 workflows, and two hooks. Install the command first; the plugin calls it. Then add the plugin:
 
 ```sh
-claude plugin marketplace add orjangj/milepost
-claude plugin install milepost@milepost
+claude plugin marketplace add orjangj/muspel
+claude plugin install muspel@muspel
 ```
 
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
@@ -558,21 +560,21 @@ filing on GitHub and reports. Claude scores the issues itself, and asks you only
 `uncertain`. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 
-That rule is an instruction in the skill, so it is a safety net, not a guarantee: milepost does not stop a
+That rule is an instruction in the skill, so it is a safety net, not a guarantee: muspel does not stop a
 `gh issue create` that Claude runs anyway. What does stop it is Claude Code's permission settings. Leave
 `gh issue create` and `gh api` out of your allowed commands, and Claude Code asks you before each one.
 
 The hooks connect every session to your tree, whichever repo you start Claude in:
 
-- When a session starts, `milepost hook session-start` tells Claude where the tree is and which project the
+- When a session starts, `muspel hook session-start` tells Claude where the tree is and which project the
   current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
   that is not linked, Claude gets the tree and the rule only.
-- After each edit, `milepost hook post-edit` checks the note that changed and shows Claude any error. An edit
+- After each edit, `muspel hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
-- Before Claude stops, `milepost hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
-  `milepost generate` and tells you the rank changes it prints.
+- Before Claude stops, `muspel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
+  `muspel generate` and tells you the rank changes it prints.
 
-The hooks do nothing outside a milepost tree, and nothing when the `milepost` command is not installed.
+The hooks do nothing outside a muspel tree, and nothing when the `muspel` command is not installed.
 
 ## Development
 
@@ -584,6 +586,12 @@ claude plugin validate --strict .               # plugin manifest, skill and hoo
 
 CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux. The tests run on macOS (Python 3.14) once a week and on demand,
 since hosted macOS runners can keep a job waiting for an hour.
+
+## Name
+
+In Norse myth, Muspelheim is the realm of fire. Its sparks met the ice of Niflheim in the void Ginnungagap, and the
+world took shape there. muspel does the same for work: raw ideas, bugs and features go in, and come out scored,
+ranked and planned.
 
 ## License
 

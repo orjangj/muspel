@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from milepost.errors import MilepostError
+from muspel.errors import MuspelError
 
 # git@host:path, or scheme://[user@]host[:port]/path
 SCP_REMOTE = re.compile(r"^[^@/\s]+@([^:/\s]+):(.+)$")
@@ -29,7 +29,7 @@ def _git(path, *args):
 
 
 def remote_id(url):
-    """The name milepost stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
+    """The name muspel stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
     The host is taken as written, so an SSH alias stays the alias; only a host that serves SSH alone
     (`ssh.bitbucket.org`) is read as its web host."""
     url = url.strip()
@@ -62,12 +62,12 @@ def checkout_top(path):
 
 
 def checkout_remote(top):
-    """The URL milepost reads: `origin`, else the only remote; None without remotes. Several and no origin: error."""
+    """The URL muspel reads: `origin`, else the only remote; None without remotes. Several and no origin: error."""
     names = (_git(top, "remote") or "").split()
     if not names:
         return None
     if "origin" not in names and len(names) > 1:
-        raise MilepostError(f"{top} has several remotes ({', '.join(names)}) and no `origin`; milepost reads `origin`")
+        raise MuspelError(f"{top} has several remotes ({', '.join(names)}) and no `origin`; muspel reads `origin`")
     return _git(top, "remote", "get-url", "origin" if "origin" in names else names[0])
 
 
@@ -78,6 +78,6 @@ def checkout_repo(path):
         return None, None
     try:
         url = checkout_remote(top)
-    except MilepostError:
+    except MuspelError:
         return top, None
     return top, remote_id(url) if url else None

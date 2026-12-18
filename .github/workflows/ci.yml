@@ -56,9 +56,9 @@ jobs:
         run: python -m unittest -v
       - name: CLI smoke test
         run: |
-          milepost --version
-          milepost tree init "$RUNNER_TEMP/tree"
-          milepost --root "$RUNNER_TEMP/tree" project add demo "Demo project"
-          milepost issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
-          milepost --root "$RUNNER_TEMP/tree" generate
-          milepost --root "$RUNNER_TEMP/tree" check
+          muspel --version
+          muspel tree init "$RUNNER_TEMP/tree"
+          muspel --root "$RUNNER_TEMP/tree" project add demo "Demo project"
+          muspel issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
+          muspel --root "$RUNNER_TEMP/tree" generate
+          muspel --root "$RUNNER_TEMP/tree" check

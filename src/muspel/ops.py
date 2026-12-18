@@ -7,12 +7,12 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from milepost import upstream
-from milepost.model import SHARED, TYPES, Chore, Epic, dump_frontmatter, parse_date, split_frontmatter
-from milepost.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
-from milepost.repo import checkout_remote, checkout_repo, checkout_top, remote_id
-from milepost.tree import (
-    MilepostError,
+from muspel import upstream
+from muspel.model import SHARED, TYPES, Chore, Epic, dump_frontmatter, parse_date, split_frontmatter
+from muspel.render import JSON_VERSION, epic_key, epic_progress, note_index, open_blockers, resolve_ref
+from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from muspel.tree import (
+    MuspelError,
     file_target,
     find_path_link,
     project_frontmatter,
@@ -39,7 +39,7 @@ def edit_project(tree, project, description):
     """Replace a project's description; its repos, trackers and the roadmap text stay."""
     tree.require_project(project)
     if not description.strip():
-        raise MilepostError("the description must not be empty")
+        raise MuspelError("the description must not be empty")
     meta = tree.project_meta(project)
     _write_project_meta(tree, project, {**meta, "description": description.strip()})
 
@@ -54,26 +54,26 @@ class LinkPlan:
 
 
 def plan_link(tree, project, target, config_home=None):
-    """Check a link without writing anything; raises MilepostError for a link that cannot be made."""
+    """Check a link without writing anything; raises MuspelError for a link that cannot be made."""
     target = Path(target).expanduser().resolve()
     if not target.is_dir():
-        raise MilepostError(f"{target} is not a folder")
+        raise MuspelError(f"{target} is not a folder")
     top = checkout_top(target)
     url = checkout_remote(top) if top else None
     if url is None:
         if config_home is None:
-            raise MilepostError(f"{target} has no remote; a link by path needs the user config")
+            raise MuspelError(f"{target} has no remote; a link by path needs the user config")
         folder = top or target
         current = read_user_config(config_home).links.get(folder)
         if current and current != (tree.root, project):
-            raise MilepostError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
+            raise MuspelError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
         return LinkPlan(folder=folder)
     repo = remote_id(url)
     if repo is None:
-        raise MilepostError(f"remote '{url}' of {top} is a local path, not a repository host")
+        raise MuspelError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():
         if other != project and repo in tree.project_meta(other)["repos"]:
-            raise MilepostError(f"{repo} is already linked to project '{other}'")
+            raise MuspelError(f"{repo} is already linked to project '{other}'")
     return LinkPlan(repo=repo, top=top)
 
 
@@ -147,7 +147,7 @@ def _repo_template(tree, project, kind, cwd):
 
 
 def template_body(tree, project, kind, template=None, cwd=None):
-    """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in milepost.toml, then built-in."""
+    """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in muspel.toml, then built-in."""
     if template is not None:
         return _strip_template(Path(template).read_text())
     repo_template = _repo_template(tree, project, kind, cwd)
@@ -157,7 +157,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
     if configured:
         path = tree.root / configured
         if not path.is_file():
-            raise MilepostError(f"milepost.toml: template {configured} does not exist")
+            raise MuspelError(f"muspel.toml: template {configured} does not exist")
         return _strip_template(path.read_text())
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
@@ -169,7 +169,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
     elif kind in SUBTYPE_TO_TYPE:
         kind, subtype = SUBTYPE_TO_TYPE[kind], kind
     else:
-        raise MilepostError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
+        raise MuspelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
     folder = tree.project_dir(project) / "issues"
     folder.mkdir(parents=True, exist_ok=True)
     path = _new_note_path(folder, title)
@@ -270,7 +270,7 @@ def resolve_issue(tree, arg, cwd):
     for issue in tree.issues():
         if issue.path.resolve() == path:
             return issue
-    raise MilepostError(f"'{arg}' is not an issue note in {tree.root}")
+    raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
 
 
 CHORE_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?chores:\d+$")
@@ -282,7 +282,7 @@ def resolve_chore(tree, arg, cwd):
     for chore in tree.chores():
         if chore.path.resolve() == path:
             return chore
-    raise MilepostError(f"'{arg}' is not a chore note in {tree.root}")
+    raise MuspelError(f"'{arg}' is not a chore note in {tree.root}")
 
 
 def _note_path(tree, arg, cwd):
@@ -293,7 +293,7 @@ def _note_path(tree, arg, cwd):
         return resolve_issue(tree, arg, cwd).path
     path = (Path(cwd) / arg).resolve()
     if not path.is_file():
-        raise MilepostError(f"'{arg}' is not a note in {tree.root}")
+        raise MuspelError(f"'{arg}' is not a note in {tree.root}")
     return path
 
 
@@ -310,7 +310,7 @@ def resolve_epic(tree, arg, cwd):
     for epic in tree.epics():
         if epic.path.resolve() == path:
             return epic
-    raise MilepostError(f"'{arg}' is not an epic note in {tree.root}")
+    raise MuspelError(f"'{arg}' is not an epic note in {tree.root}")
 
 
 def _parent_path(tree, arg, cwd):
@@ -323,7 +323,7 @@ def _parent_path(tree, arg, cwd):
     path = (Path(cwd) / arg).resolve()
     if any(n.path.resolve() == path for n in [*tree.epics(), *tree.issues()]):
         return path
-    raise MilepostError(f"'{arg}' is not an epic or issue note in {tree.root}")
+    raise MuspelError(f"'{arg}' is not an epic or issue note in {tree.root}")
 
 
 def _parent_of_chore(tree, arg, base_dir, cwd):
@@ -341,22 +341,22 @@ def _new_note_path(folder, title):
 
 def _write_chore_fields(tree, chore, updates):
     """Validate a chore with updates applied; write them only when they add no error."""
-    from milepost.check import validate_chore
+    from muspel.check import validate_chore
 
     before = set(validate_chore(chore))
     added = [e for e in validate_chore(replace(chore, meta={**chore.meta, **updates})) if e not in before]
     if added:
-        raise MilepostError("; ".join(added))
+        raise MuspelError("; ".join(added))
     set_fields(chore.path, updates)
 
 
 def new_chore(tree, project, title, today, due="", parent=None, blocked_by=(), cwd=None):
-    from milepost.check import validate_chore
+    from muspel.check import validate_chore
 
     tree.require_project(project)
     cwd = cwd or tree.root
     if due and parse_date(due) is None:
-        raise MilepostError(f"due '{due}' must be a date, YYYY-MM-DD")
+        raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     folder = tree.project_dir(project) / "chores"
     path = _new_note_path(folder, title)
     meta = {
@@ -369,7 +369,7 @@ def new_chore(tree, project, title, today, due="", parent=None, blocked_by=(), c
     }
     errors = validate_chore(Chore(path=path, project=project, title=title, meta=meta, body=""))
     if errors:
-        raise MilepostError("; ".join(errors))
+        raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Done when\n")
     return path
@@ -393,24 +393,24 @@ def edit_chore(tree, chore, due=None, parent=None, blocked_by=None, add_blocked_
                 current.append(blocker)
         updates["blocked_by"] = current
     if not updates:
-        raise MilepostError("nothing to change; see `milepost chore edit --help`")
+        raise MuspelError("nothing to change; see `muspel chore edit --help`")
     _write_chore_fields(tree, chore, updates)
 
 
 def close_chore(chore, today, wontfix=False):
     if not chore.is_open:
-        raise MilepostError(f"{chore.path.name} is already {chore.status}")
+        raise MuspelError(f"{chore.path.name} is already {chore.status}")
     set_fields(chore.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
 
 
 def reopen_chore(chore, today):
     if chore.is_open:
-        raise MilepostError(f"{chore.path.name} is already open")
+        raise MuspelError(f"{chore.path.name} is already open")
     set_fields(chore.path, {"status": "open", "since": today.isoformat()})
 
 
 def new_epic(tree, project, title, today, due=""):
-    from milepost.check import validate_epic
+    from muspel.check import validate_epic
 
     tree.require_project(project)
     folder = tree.project_dir(project) / "epics"
@@ -418,7 +418,7 @@ def new_epic(tree, project, title, today, due=""):
     meta = {"status": "open", "since": today.isoformat(), "created": today.isoformat(), "due": due or ""}
     errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
     if errors:
-        raise MilepostError("; ".join(errors))
+        raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Goal\n")
     return path
@@ -426,13 +426,13 @@ def new_epic(tree, project, title, today, due=""):
 
 def edit_epic(epic, due=None):
     """Change an epic's due date; '' clears it."""
-    from milepost.check import validate_epic
+    from muspel.check import validate_epic
 
     if due is None:
-        raise MilepostError("nothing to change; see `milepost epic edit --help`")
+        raise MuspelError("nothing to change; see `muspel epic edit --help`")
     added = [e for e in validate_epic(replace(epic, meta={**epic.meta, "due": due})) if e not in validate_epic(epic)]
     if added:
-        raise MilepostError("; ".join(added))
+        raise MuspelError("; ".join(added))
     set_fields(epic.path, {"due": due})
 
 
@@ -459,10 +459,10 @@ def epic_from_issue(tree, issue, today, touched=None):
     """Turn an issue that groups others into an epic: write the epic, repoint the children, rewrite links to the
     issue, delete it. The issue's scores and plan are dropped."""
     if issue.parent:
-        raise MilepostError(f"{issue.path.name} has a parent ({issue.parent}); an epic has none. Clear it first")
+        raise MuspelError(f"{issue.path.name} has a parent ({issue.parent}); an epic has none. Clear it first")
     new = (tree.project_dir(issue.project) / "epics" / issue.path.name).resolve()
     if new.exists():
-        raise MilepostError(f"{new.relative_to(tree.root)} exists")
+        raise MuspelError(f"{new.relative_to(tree.root)} exists")
     old = issue.path.resolve()
     status = "open" if issue.is_open else issue.status
     meta = {
@@ -494,7 +494,7 @@ def set_fields(path, updates):
     """Set frontmatter keys in place, keeping order, comments and the body. Missing keys are appended."""
     front, rest = split_frontmatter(path.read_text())
     if front is None:
-        raise MilepostError(f"{path} has no frontmatter")
+        raise MuspelError(f"{path} has no frontmatter")
     lines, seen = front.splitlines(), set()
     for n, line in enumerate(lines):
         key = line.partition(":")[0].strip()
@@ -507,7 +507,7 @@ def set_fields(path, updates):
 
 def close_issue(issue, today, wontfix=False):
     if not issue.is_open:
-        raise MilepostError(f"{issue.path.name} is already {issue.status}")
+        raise MuspelError(f"{issue.path.name} is already {issue.status}")
     set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
     if not wontfix and not re.search(r"^## Outcome\s*$", issue.path.read_text(), re.M):
         issue.path.write_text(issue.path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
@@ -515,7 +515,7 @@ def close_issue(issue, today, wontfix=False):
 
 def reopen_issue(issue, today):
     if issue.is_open:
-        raise MilepostError(f"{issue.path.name} is already open")
+        raise MuspelError(f"{issue.path.name} is already open")
     updates = {"status": "open", "since": today.isoformat()}
     if issue.plan not in ("now", "next", "backlog"):
         updates["plan"] = "backlog"
@@ -524,7 +524,7 @@ def reopen_issue(issue, today):
 
 def move_issue(issue, plan):
     if not issue.is_open:
-        raise MilepostError(f"{issue.path.name} is {issue.status}; reopen it first")
+        raise MuspelError(f"{issue.path.name} is {issue.status}; reopen it first")
     set_fields(issue.path, {"plan": plan})
 
 
@@ -537,7 +537,7 @@ def edit_issue(
 ):
     """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error.
     blocked_by replaces the list (empty clears it); add_blocked_by appends."""
-    from milepost.check import validate_issue
+    from muspel.check import validate_issue
 
     updates = dict(updates or {})
     if blocked_by is not None or add_blocked_by:
@@ -553,10 +553,10 @@ def edit_issue(
     if parent is not None:
         target = _parent_path(tree, parent, cwd or tree.root)
         if target == issue.path.resolve():
-            raise MilepostError("an issue cannot be its own parent")
+            raise MuspelError("an issue cannot be its own parent")
         updates["parent"] = _relative(target, issue.path.parent)
     if not updates:
-        raise MilepostError("nothing to change; see `milepost issue edit --help`")
+        raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
     meta = {**issue.meta, **updates}
     if "upstream" in updates:
@@ -564,7 +564,7 @@ def edit_issue(
     changed = replace(issue, meta=meta, errors=[], warnings=[])
     added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
     if added:
-        raise MilepostError("; ".join(added))
+        raise MuspelError("; ".join(added))
     set_fields(issue.path, updates)
     if "upstream" in updates and "github" in issue.meta:
         remove_fields(issue.path, ["github"])
@@ -633,11 +633,11 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     """Move a note to another project, keeping every link to it and from it working."""
     tree.require_project(project)
     if project == issue.project:
-        raise MilepostError(f"{issue.path.name} is already in {project}")
+        raise MuspelError(f"{issue.path.name} is already in {project}")
     old = issue.path.resolve()
     new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
     if new.exists():
-        raise MilepostError(f"{new.relative_to(tree.root)} exists")
+        raise MuspelError(f"{new.relative_to(tree.root)} exists")
 
     _move_note(tree, old, new, touched)
 
