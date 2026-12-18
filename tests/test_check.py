@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from kestrel.check import check_tree
+from milepost.check import check_tree
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)

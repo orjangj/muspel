@@ -4,8 +4,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from kestrel.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
-from kestrel.repo import is_repo_id
+from milepost.model import EVIDENCE, KEYS, PLANS, SCORE_KEYS, SCORES, SHARED, STATUSES, TYPES, parse_date
+from milepost.repo import is_repo_id
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -99,7 +99,8 @@ def _validate(issue, tree, today, projects, repos_of):
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
-        warnings.append(f"closed more than {tree.config.retention_days} days ago (expired); `kestrel prune` deletes it")
+        days = tree.config.retention_days
+        warnings.append(f"closed more than {days} days ago (expired); `milepost prune` deletes it")
     return errors, warnings
 
 

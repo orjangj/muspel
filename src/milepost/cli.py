@@ -1,4 +1,4 @@
-"""Command line: `kestrel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
+"""Command line: `milepost <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
 
 import argparse
 import datetime
@@ -7,10 +7,10 @@ import os
 import sys
 from pathlib import Path
 
-from kestrel import __version__
-from kestrel.check import check_tree
-from kestrel.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
-from kestrel.ops import (
+from milepost import __version__
+from milepost.check import check_tree
+from milepost.model import EVIDENCE, PLANS, SCORE_KEYS, SCORES, STATUSES, TYPES, parse_note
+from milepost.ops import (
     apply_link,
     close_issue,
     edit_issue,
@@ -28,10 +28,10 @@ from kestrel.ops import (
     transfer_issue,
     which_project,
 )
-from kestrel.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows
-from kestrel.tree import (
+from milepost.render import JSON_VERSION, generate, history, history_markdown, roadmap_rows
+from milepost.tree import (
     CONFIG_FILE,
-    KestrelError,
+    MilepostError,
     Tree,
     add_project,
     add_tree,
@@ -50,20 +50,20 @@ def _date(text):
     try:
         return datetime.date.fromisoformat(text)
     except ValueError:
-        raise KestrelError(f"date '{text}' must be YYYY-MM-DD") from None
+        raise MilepostError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
 ROOT_HELP = (
-    "the tree to use (default: KESTREL_ROOT, a kestrel.toml above the working directory, the listed tree that "
-    "links this checkout, then the default tree; see `kestrel tree which`)"
+    "the tree to use (default: MILEPOST_ROOT, a milepost.toml above the working directory, the listed tree that "
+    "links this checkout, then the default tree; see `milepost tree which`)"
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="kestrel", description="Issue notes in, ranked roadmaps out.")
-    parser.add_argument("--version", action="version", version=f"kestrel {__version__}")
+    parser = argparse.ArgumentParser(prog="milepost", description="Issue notes in, ranked roadmaps out.")
+    parser.add_argument("--version", action="version", version=f"milepost {__version__}")
     parser.add_argument("--root", help=ROOT_HELP)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--root", default=argparse.SUPPRESS, help=ROOT_HELP)
@@ -73,7 +73,7 @@ def build_parser():
         return group.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
 
     # Trees.
-    p = command(top, "tree", "create, list and choose kestrel trees")
+    p = command(top, "tree", "create, list and choose milepost trees")
     trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(trees, "init", "create a tree and add it to the list of trees")
     p.add_argument("path")
@@ -83,7 +83,7 @@ def build_parser():
     p.add_argument("path")
     p = command(trees, "list", "the listed trees, with the default and missing ones marked")
     p.add_argument("--json", action="store_true")
-    command(trees, "which", "the tree kestrel uses here, and why; exit 1 when there is none")
+    command(trees, "which", "the tree milepost uses here, and why; exit 1 when there is none")
     p = command(trees, "default", "show or set the tree used when no other rule matches")
     group = p.add_mutually_exclusive_group()
     group.add_argument("path", nargs="?")
@@ -206,7 +206,7 @@ def _run_project(args, tree, cwd, config_home):
         project = which_project(tree, cwd, config_home=config_home)
         if project is None:
             print(
-                "kestrel: this folder is not linked to a project; run `kestrel project link <project>`",
+                "milepost: this folder is not linked to a project; run `milepost project link <project>`",
                 file=sys.stderr,
             )
             return 1
@@ -226,7 +226,7 @@ def _run_issue(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
-            raise KestrelError("no project given (-p), and this folder is not linked to a project")
+            raise MilepostError("no project given (-p), and this folder is not linked to a project")
         print(new_issue(tree, project, args.type, args.title, today=today, template=args.template, cwd=cwd))
     elif args.action == "show":
         for arg in args.issues:
@@ -293,8 +293,8 @@ def _run_tree(args, env, cwd):
     elif args.action == "which":
         try:
             found = locate(cli_root=getattr(args, "root", None), env=env, cwd=cwd, config_home=config_home)
-        except KestrelError as err:
-            print(f"kestrel: {err}", file=sys.stderr)
+        except MilepostError as err:
+            print(f"milepost: {err}", file=sys.stderr)
             return 1
         print(f"{found.root} ({found.reason})")
     elif args.unset:
@@ -304,7 +304,7 @@ def _run_tree(args, env, cwd):
     else:
         default = read_user_config(config_home).default
         if default is None:
-            print("kestrel: no default tree; set one with `kestrel tree default <path>`", file=sys.stderr)
+            print("milepost: no default tree; set one with `milepost tree default <path>`", file=sys.stderr)
             return 1
         print(default)
     return 0
@@ -381,11 +381,11 @@ def _run(args, env, cwd, today):
 
 
 CAPTURE_RULES = {
-    "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a kestrel "
+    "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a milepost "
     "issue note, and each decision to the note it concerns; search the tree for an existing note first, and say in "
     "the reply where it was written. Never leave a finding only in the chat.",
     "ask": "Findings: at the end of a turn, list the findings (defects, risks, open questions) that are not in a "
-    "kestrel issue note yet, and offer to write them.",
+    "milepost issue note yet, and offer to write them.",
     "off": "",
 }
 NOW_LIMIT = 5
@@ -396,15 +396,15 @@ def _session_start(payload, env):
     try:
         tree = Tree(find_root(env=env, cwd=cwd, config_home=default_config_home(env)))
         capture = tree.config.capture
-    except KestrelError:
+    except MilepostError:
         return 0
-    lines = [f"kestrel: the issue tree is {tree.root}. Use the kestrel skill to plan, record or report work."]
+    lines = [f"milepost: the issue tree is {tree.root}. Use the milepost skill to plan, record or report work."]
     project = which_project(tree, cwd, config_home=default_config_home(env))
     if project:
         lines.append(f"This repo is project `{project}`.")
         try:
             rows = roadmap_rows(tree, project, "now")
-        except KestrelError:
+        except MilepostError:
             rows = None
         if rows is not None:
             lines.append("Now:" if rows else "Now: nothing planned.")
@@ -436,32 +436,32 @@ def _hook(event, stdin, env, today):
         if path.name in ("ROADMAP.md", "HISTORY.md"):
             try:
                 stale = path.resolve() in [p.resolve() for p in generate(tree, today=today, check=True).changed]
-            except KestrelError:
+            except MilepostError:
                 return 0
             if stale:
                 print(
-                    f"kestrel: {path.relative_to(tree.root)} differs from what `kestrel generate` writes. The tables "
-                    "and HISTORY.md are generated: edit the issue notes (or use `kestrel issue ...`), then run "
-                    "`kestrel generate`.",
+                    f"milepost: {path.relative_to(tree.root)} differs from what `milepost generate` writes. The tables "
+                    "and HISTORY.md are generated: edit the issue notes (or use `milepost issue ...`), then run "
+                    "`milepost generate`.",
                     file=sys.stderr,
                 )
                 return 2
             return 0
         errors = [f for f in check_tree(tree, today=today) if f.level == "error" and f.path.resolve() == path.resolve()]
         for finding in errors:
-            print(f"kestrel check: {finding.format(tree.root)}", file=sys.stderr)
+            print(f"milepost check: {finding.format(tree.root)}", file=sys.stderr)
         return 2 if errors else 0
     if payload.get("stop_hook_active"):
         return 0
     try:
         tree = Tree(find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)))
         result = generate(tree, today=today, check=True)
-    except KestrelError:
+    except MilepostError:
         return 0
     if result.changed or result.deleted:
         files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
         print(
-            f"kestrel: roadmaps in {tree.root} are out of date ({files}). Run `kestrel generate`, "
+            f"milepost: roadmaps in {tree.root} are out of date ({files}). Run `milepost generate`, "
             "and say which ranks moved.",
             file=sys.stderr,
         )
@@ -482,6 +482,6 @@ def main(argv=None, env=None, cwd=None, today=None, stdin=None):
         return _hook(args.event, stdin or sys.stdin, env, today)
     try:
         return _run(args, env, cwd, today)
-    except KestrelError as err:
-        print(f"kestrel: {err}", file=sys.stderr)
+    except MilepostError as err:
+        print(f"milepost: {err}", file=sys.stderr)
         return 2

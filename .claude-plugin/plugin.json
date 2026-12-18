@@ -1,7 +1,7 @@
 {
-  "name": "kestrel",
+  "name": "milepost",
   "version": "0.1.0",
-  "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the kestrel CLI",
+  "description": "Plan work as markdown issue notes: score, rank, triage, file to GitHub and report done work with the milepost CLI",
   "author": {
     "name": "Ørjan Gjengedal"
   },

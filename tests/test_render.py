@@ -2,8 +2,8 @@ import datetime
 import json
 import unittest
 
-from kestrel.render import generate, history, history_markdown, resolve_ref, write_block
-from kestrel.tree import BEGIN, END, KestrelError
+from milepost.render import generate, history, history_markdown, resolve_ref, write_block
+from milepost.tree import BEGIN, END, MilepostError
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
@@ -160,7 +160,7 @@ class GenerateCheckTest(TreeTestCase):
         self.assertEqual(generate(self.tree, today=TODAY, check=True).changed, [])
 
     def test_generate_check_does_not_delete_expired_notes(self):
-        (self.root / "kestrel.toml").write_text('[history]\non_expiry = "delete"\n')
+        (self.root / "milepost.toml").write_text('[history]\non_expiry = "delete"\n')
         self.tree._config = None
         path = self.write_issue("api", "old", status="done", since="2024-01-01")
 
@@ -190,12 +190,12 @@ class ResolveRefTest(TreeTestCase):
         self.assertEqual(resolve_ref(self.tree, "api:now:1"), self.high)
 
     def test_resolve_ref_rank_past_end_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             resolve_ref(self.tree, "api:now:3")
 
     def test_resolve_ref_bad_forms_raise(self):
         for ref in ["api", "api:later:1", "api:now:x", "ghost:now:1", "backlog:1"]:
-            with self.subTest(ref=ref), self.assertRaises(KestrelError):
+            with self.subTest(ref=ref), self.assertRaises(MilepostError):
                 resolve_ref(self.tree, ref)
 
 
@@ -307,7 +307,7 @@ class HistoryTest(TreeTestCase):
         self.assertTrue(self.root.joinpath("projects", "api", "issues", "ancient.md").exists())
 
     def test_generate_on_expiry_delete_removes_expired_notes(self):
-        (self.root / "kestrel.toml").write_text('[history]\non_expiry = "delete"\n')
+        (self.root / "milepost.toml").write_text('[history]\non_expiry = "delete"\n')
         self.tree._config = None
         path = self.done("api", "ancient", "2025-06-01")
 

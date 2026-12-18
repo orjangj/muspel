@@ -55,9 +55,9 @@ jobs:
         run: python -m unittest -v
       - name: CLI smoke test
         run: |
-          kestrel --version
-          kestrel tree init "$RUNNER_TEMP/tree"
-          kestrel --root "$RUNNER_TEMP/tree" project add demo "Demo project"
-          kestrel issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
-          kestrel --root "$RUNNER_TEMP/tree" generate
-          kestrel --root "$RUNNER_TEMP/tree" check
+          milepost --version
+          milepost tree init "$RUNNER_TEMP/tree"
+          milepost --root "$RUNNER_TEMP/tree" project add demo "Demo project"
+          milepost issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
+          milepost --root "$RUNNER_TEMP/tree" generate
+          milepost --root "$RUNNER_TEMP/tree" check

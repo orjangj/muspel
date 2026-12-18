@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kestrel.tree import (
-    KestrelError,
+from milepost.tree import (
+    MilepostError,
     Tree,
     add_project,
     add_tree,
@@ -40,7 +40,7 @@ class InitTreeTest(RegistryTestCase):
     def test_init_tree_empty_folder_creates_layout(self):
         root = self.make("notes")
 
-        self.assertTrue((root / "kestrel.toml").is_file())
+        self.assertTrue((root / "milepost.toml").is_file())
         self.assertTrue((root / "ROADMAP.md").is_file())
         self.assertTrue((root / "projects" / "shared" / "issues").is_dir())
         self.assertTrue((root / "projects" / "shared" / "ROADMAP.md").is_file())
@@ -66,7 +66,7 @@ class InitTreeTest(RegistryTestCase):
     def test_init_tree_existing_tree_raises(self):
         self.make("notes")
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.make("notes")
 
 
@@ -89,7 +89,7 @@ class RegistryTest(RegistryTestCase):
     def test_add_tree_folder_without_toml_raises(self):
         (self.tmp / "plain").mkdir()
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             add_tree(self.tmp / "plain", config_home=self.config_home)
 
     def test_remove_tree_unlists_and_keeps_files(self):
@@ -98,7 +98,7 @@ class RegistryTest(RegistryTestCase):
         remove_tree(root, config_home=self.config_home)
 
         self.assertEqual(self.config().trees, [])
-        self.assertTrue((root / "kestrel.toml").is_file())
+        self.assertTrue((root / "milepost.toml").is_file())
 
     def test_remove_tree_default_does_not_promote_another_tree(self):
         root = self.make("notes")
@@ -117,7 +117,7 @@ class RegistryTest(RegistryTestCase):
         self.assertIsNone(self.config().default)
 
     def test_remove_tree_unlisted_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             remove_tree(self.tmp / "ghost", config_home=self.config_home)
 
     def test_set_default_unlisted_tree_lists_it(self):
@@ -172,20 +172,20 @@ class LocateTest(RegistryTestCase):
         roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
 
     def test_locate_explicit_root_wins(self):
-        found = self.locate(self.a, env={"KESTREL_ROOT": str(self.b)}, cli_root=self.b)
+        found = self.locate(self.a, env={"MILEPOST_ROOT": str(self.b)}, cli_root=self.b)
 
         self.assertEqual((found.root, found.reason), (self.b, "--root"))
 
     def test_locate_env_beats_working_directory(self):
-        found = self.locate(self.a, env={"KESTREL_ROOT": str(self.b)})
+        found = self.locate(self.a, env={"MILEPOST_ROOT": str(self.b)})
 
-        self.assertEqual((found.root, found.reason), (self.b, "KESTREL_ROOT"))
+        self.assertEqual((found.root, found.reason), (self.b, "MILEPOST_ROOT"))
 
     def test_locate_inside_tree_walks_up(self):
         found = self.locate(self.a / "projects" / "shared")
 
         self.assertEqual(found.root, self.a)
-        self.assertIn("kestrel.toml", found.reason)
+        self.assertIn("milepost.toml", found.reason)
 
     def test_locate_linked_checkout_picks_its_tree(self):
         self.link(self.b)
@@ -205,7 +205,7 @@ class LocateTest(RegistryTestCase):
         self.link(self.a)
         self.link(self.b)
 
-        with self.assertRaises(KestrelError) as ctx:
+        with self.assertRaises(MilepostError) as ctx:
             self.locate(self.checkout)
 
         self.assertIn(str(self.a), str(ctx.exception))
@@ -219,7 +219,7 @@ class LocateTest(RegistryTestCase):
         self.assertEqual((found.root, found.reason), (self.a, "default"))
 
     def test_locate_nothing_matches_raises_with_report(self):
-        with self.assertRaises(KestrelError) as ctx:
+        with self.assertRaises(MilepostError) as ctx:
             self.locate(self.checkout)
 
         message = str(ctx.exception)
@@ -279,13 +279,13 @@ class LocateTest(RegistryTestCase):
         self.assertEqual(self.config().links, {})
 
     def test_locate_path_without_toml_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.locate(self.tmp, cli_root=self.tmp)
 
 
 class ConfigTest(TreeTestCase):
     def test_config_defaults_when_toml_is_empty(self):
-        (self.root / "kestrel.toml").write_text("")
+        (self.root / "milepost.toml").write_text("")
 
         config = Tree(self.root).config
 
@@ -293,7 +293,7 @@ class ConfigTest(TreeTestCase):
         self.assertEqual(config.on_expiry, "drop")
 
     def test_config_reads_history_section(self):
-        (self.root / "kestrel.toml").write_text('[history]\nretention_days = 30\non_expiry = "delete"\n')
+        (self.root / "milepost.toml").write_text('[history]\nretention_days = 30\non_expiry = "delete"\n')
 
         config = Tree(self.root).config
 
@@ -303,20 +303,20 @@ class ConfigTest(TreeTestCase):
         self.assertEqual(Tree(self.root).config.capture, "always")
 
     def test_config_reads_findings_capture(self):
-        (self.root / "kestrel.toml").write_text('[findings]\ncapture = "ask"\n')
+        (self.root / "milepost.toml").write_text('[findings]\ncapture = "ask"\n')
 
         self.assertEqual(Tree(self.root).config.capture, "ask")
 
     def test_config_bad_capture_raises(self):
-        (self.root / "kestrel.toml").write_text('[findings]\ncapture = "sometimes"\n')
+        (self.root / "milepost.toml").write_text('[findings]\ncapture = "sometimes"\n')
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             _ = Tree(self.root).config
 
     def test_config_bad_on_expiry_raises(self):
-        (self.root / "kestrel.toml").write_text('[history]\non_expiry = "burn"\n')
+        (self.root / "milepost.toml").write_text('[history]\non_expiry = "burn"\n')
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             _ = Tree(self.root).config
 
 
@@ -329,18 +329,18 @@ class AddProjectTest(TreeTestCase):
         self.assertEqual(self.tree.project_meta("api")["repos"], [])
 
     def test_add_project_reserved_name_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             add_project(self.tree, "shared", "x")
 
     def test_add_project_existing_name_raises(self):
         add_project(self.tree, "api", "x")
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             add_project(self.tree, "api", "x")
 
     def test_add_project_invalid_names_raise(self):
         for name in ["Api", "my project", "-api", "_alba", "a/b", ""]:
-            with self.subTest(name=name), self.assertRaises(KestrelError):
+            with self.subTest(name=name), self.assertRaises(MilepostError):
                 add_project(self.tree, name, "x")
 
     def test_add_project_valid_names_pass(self):

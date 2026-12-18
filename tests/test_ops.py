@@ -4,11 +4,11 @@ import subprocess
 import unittest
 from unittest import mock
 
-from kestrel.model import parse_note
-from kestrel.ops import link_repo, list_json, new_issue, prune, which_project
-from kestrel.render import generate
-from kestrel.repo import checkout_repo, remote_id
-from kestrel.tree import KestrelError, Tree, add_project, init_tree, read_user_config
+from milepost.model import parse_note
+from milepost.ops import link_repo, list_json, new_issue, prune, which_project
+from milepost.render import generate
+from milepost.repo import checkout_repo, remote_id
+from milepost.tree import MilepostError, Tree, add_project, init_tree, read_user_config
 from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
@@ -46,7 +46,7 @@ class RemoteIdTest(unittest.TestCase):
 
 class NoGitTest(unittest.TestCase):
     def test_checkout_repo_without_git_installed_returns_none(self):
-        with mock.patch("kestrel.repo.subprocess.run", side_effect=FileNotFoundError("git")):
+        with mock.patch("milepost.repo.subprocess.run", side_effect=FileNotFoundError("git")):
             self.assertEqual(checkout_repo("."), (None, None))
 
 
@@ -89,7 +89,7 @@ class LinkAndWhichTest(RepoTestCase):
         self.add("web")
         link_repo(self.tree, "web", self.checkout)
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             link_repo(self.tree, "api", self.checkout)
 
     def test_which_project_inside_linked_checkout_returns_project(self):
@@ -133,7 +133,7 @@ class LinkOtherHostsAndPathsTest(RepoTestCase):
         checkout = self.make_checkout("two", "git@github.com:acme/api.git", remote_name="a")
         subprocess.run(["git", "-C", str(checkout), "remote", "add", "b", "git@github.com:x/api.git"], check=True)
 
-        with self.assertRaises(KestrelError) as ctx:
+        with self.assertRaises(MilepostError) as ctx:
             self.link("api", checkout)
 
         self.assertIn("origin", str(ctx.exception))
@@ -162,11 +162,11 @@ class LinkOtherHostsAndPathsTest(RepoTestCase):
         folder.mkdir()
         self.link("web", folder)
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.link("api", folder)
 
     def test_link_repo_missing_folder_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.link("api", self.tmp / "nope")
 
     def test_link_repo_remote_added_later_moves_link_into_tree(self):
@@ -236,11 +236,11 @@ class NewIssueTest(RepoTestCase):
         self.assertEqual(path.name, "same-2.md")
 
     def test_new_issue_unknown_type_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.new("api", "story", "x")
 
     def test_new_issue_unknown_project_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.new("ghost", "task", "x")
 
     def test_new_issue_explicit_template_wins(self):
@@ -258,7 +258,7 @@ class NewIssueTest(RepoTestCase):
         (checkout / ".github" / "ISSUE_TEMPLATE" / "bug_report.md").write_text(
             "---\nname: Bug report\n---\n## From repo\n"
         )
-        (self.root / "kestrel.toml").write_text('[templates]\nbug = "bug.md"\n')
+        (self.root / "milepost.toml").write_text('[templates]\nbug = "bug.md"\n')
         (self.root / "bug.md").write_text("## From toml\n")
         self.tree._config = None
 
@@ -268,7 +268,7 @@ class NewIssueTest(RepoTestCase):
         self.assertNotIn("name: Bug report", body)
 
     def test_new_issue_toml_template_beats_builtin(self):
-        (self.root / "kestrel.toml").write_text('[templates]\ntask = "task.md"\n')
+        (self.root / "milepost.toml").write_text('[templates]\ntask = "task.md"\n')
         (self.root / "task.md").write_text("## From toml\n")
         self.tree._config = None
 
@@ -277,7 +277,7 @@ class NewIssueTest(RepoTestCase):
         self.assertIn("## From toml", body)
 
     def test_new_issue_passes_check(self):
-        from kestrel.check import check_tree
+        from milepost.check import check_tree
 
         self.new("api", "maintenance", "x")
 
@@ -362,7 +362,7 @@ if __name__ == "__main__":
 
 class SetFieldsTest(TreeTestCase):
     def test_set_fields_changes_values_and_keeps_order_and_body(self):
-        from kestrel.ops import set_fields
+        from milepost.ops import set_fields
 
         self.add("api")
         path = self.write_issue("api", "x", body="Body stays.\n")
@@ -375,7 +375,7 @@ class SetFieldsTest(TreeTestCase):
         self.assertIn("Body stays.", body)
 
     def test_set_fields_missing_key_is_added(self):
-        from kestrel.ops import set_fields
+        from milepost.ops import set_fields
 
         self.add("api")
         path = self.write_issue("api", "x", plan=None)
@@ -392,13 +392,13 @@ class EditIssueTest(TreeTestCase):
         self.path = self.write_issue("api", "x", complexity=None, risk=None, impact=None, score=None)
 
     def edit(self, **kwargs):
-        from kestrel.ops import edit_issue
+        from milepost.ops import edit_issue
 
         edit_issue(self.tree, self.issue(), today=TODAY, **kwargs)
         return parse_note(self.path.read_text())[0]
 
     def issue(self, path=None):
-        from kestrel.ops import resolve_issue
+        from milepost.ops import resolve_issue
 
         return resolve_issue(self.tree, str(path or self.path), self.root)
 
@@ -410,18 +410,18 @@ class EditIssueTest(TreeTestCase):
     def test_edit_issue_partial_scores_raise_and_write_nothing(self):
         before = self.path.read_text()
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.edit(updates={"risk": 4})
 
         self.assertEqual(self.path.read_text(), before)
 
     def test_edit_issue_evidence_on_task_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.edit(updates={"evidence": ["static"]})
 
     def test_edit_issue_add_evidence_appends_once(self):
         bug = self.write_issue("api", "bug", type="bug", subtype=None, evidence=["static"])
-        from kestrel.ops import edit_issue
+        from milepost.ops import edit_issue
 
         edit_issue(self.tree, self.issue(bug), today=TODAY, add_evidence=["observed", "static"])
 
@@ -431,14 +431,14 @@ class EditIssueTest(TreeTestCase):
         self.add("web")
         epic = self.write_issue("web", "epic")
         shared = self.write_issue("shared", "both", projects=["api", "web"])
-        from kestrel.ops import edit_issue
+        from milepost.ops import edit_issue
 
         edit_issue(self.tree, self.issue(shared), today=TODAY, parent=str(epic))
 
         self.assertEqual(parse_note(shared.read_text())[0]["parent"], "../../web/issues/epic.md")
 
     def test_edit_issue_bad_github_url_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.edit(updates={"github": "not a url"})
 
     def test_edit_issue_existing_error_does_not_block_edit(self):
@@ -459,7 +459,7 @@ class TransferIssueTest(TreeTestCase):
         self.child = self.write_issue("api", "child", parent="x.md")
 
     def transfer(self, project, projects=None):
-        from kestrel.ops import resolve_issue, transfer_issue
+        from milepost.ops import resolve_issue, transfer_issue
 
         issue = resolve_issue(self.tree, str(self.note), self.root)
         return transfer_issue(self.tree, issue, project, projects=projects)
@@ -488,26 +488,26 @@ class TransferIssueTest(TreeTestCase):
 
     def test_transfer_out_of_shared_drops_projects(self):
         new = self.transfer("shared", projects=["api", "web"])
-        from kestrel.ops import resolve_issue, transfer_issue
+        from milepost.ops import resolve_issue, transfer_issue
 
         back = transfer_issue(self.tree, resolve_issue(self.tree, str(new), self.root), "web")
 
         self.assertNotIn("projects", parse_note(back.read_text())[0])
 
     def test_transfer_same_project_raises(self):
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.transfer("api")
 
     def test_transfer_name_taken_raises(self):
         self.write_issue("web", "x")
 
-        with self.assertRaises(KestrelError):
+        with self.assertRaises(MilepostError):
             self.transfer("web")
 
 
 class SearchTest(TreeTestCase):
     def test_search_matches_title_and_body_case_insensitive(self):
-        from kestrel.ops import search_issues
+        from milepost.ops import search_issues
 
         self.add("api")
         self.write_issue("api", "a", title="Login times out")

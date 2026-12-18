@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kestrel.model import dump_frontmatter
-from kestrel.tree import Tree, add_project, init_tree
+from milepost.model import dump_frontmatter
+from milepost.tree import Tree, add_project, init_tree
 
 DEFAULT_META = {
     "type": "task",

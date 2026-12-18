@@ -6,10 +6,10 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from kestrel.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
-from kestrel.render import JSON_VERSION, resolve_ref
-from kestrel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
-from kestrel.tree import KestrelError, find_path_link, read_user_config, remove_path_link, set_path_link
+from milepost.model import SHARED, TYPES, dump_frontmatter, split_frontmatter
+from milepost.render import JSON_VERSION, resolve_ref
+from milepost.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from milepost.tree import MilepostError, find_path_link, read_user_config, remove_path_link, set_path_link
 
 BUILTIN_TEMPLATES = {
     "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
@@ -35,26 +35,26 @@ class LinkPlan:
 
 
 def plan_link(tree, project, target, config_home=None):
-    """Check a link without writing anything; raises KestrelError for a link that cannot be made."""
+    """Check a link without writing anything; raises MilepostError for a link that cannot be made."""
     target = Path(target).expanduser().resolve()
     if not target.is_dir():
-        raise KestrelError(f"{target} is not a folder")
+        raise MilepostError(f"{target} is not a folder")
     top = checkout_top(target)
     url = checkout_remote(top) if top else None
     if url is None:
         if config_home is None:
-            raise KestrelError(f"{target} has no remote; a link by path needs the user config")
+            raise MilepostError(f"{target} has no remote; a link by path needs the user config")
         folder = top or target
         current = read_user_config(config_home).links.get(folder)
         if current and current != (tree.root, project):
-            raise KestrelError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
+            raise MilepostError(f"{folder} is already linked to project '{current[1]}' in {current[0]}")
         return LinkPlan(folder=folder)
     repo = remote_id(url)
     if repo is None:
-        raise KestrelError(f"remote '{url}' of {top} is a local path, not a repository host")
+        raise MilepostError(f"remote '{url}' of {top} is a local path, not a repository host")
     for other in tree.projects():
         if other != project and repo in tree.project_meta(other)["repos"]:
-            raise KestrelError(f"{repo} is already linked to project '{other}'")
+            raise MilepostError(f"{repo} is already linked to project '{other}'")
     return LinkPlan(repo=repo, top=top)
 
 
@@ -128,7 +128,7 @@ def _repo_template(tree, project, kind, cwd):
 
 
 def template_body(tree, project, kind, template=None, cwd=None):
-    """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in kestrel.toml, then built-in."""
+    """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in milepost.toml, then built-in."""
     if template is not None:
         return _strip_template(Path(template).read_text())
     repo_template = _repo_template(tree, project, kind, cwd)
@@ -138,7 +138,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
     if configured:
         path = tree.root / configured
         if not path.is_file():
-            raise KestrelError(f"kestrel.toml: template {configured} does not exist")
+            raise MilepostError(f"milepost.toml: template {configured} does not exist")
         return _strip_template(path.read_text())
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
@@ -150,7 +150,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None):
     elif kind in SUBTYPE_TO_TYPE:
         kind, subtype = SUBTYPE_TO_TYPE[kind], kind
     else:
-        raise KestrelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
+        raise MilepostError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
     folder = tree.project_dir(project) / "issues"
     folder.mkdir(parents=True, exist_ok=True)
     slug = slugify(title)
@@ -228,14 +228,14 @@ def resolve_issue(tree, arg, cwd):
     for issue in tree.issues():
         if issue.path.resolve() == path:
             return issue
-    raise KestrelError(f"'{arg}' is not an issue note in {tree.root}")
+    raise MilepostError(f"'{arg}' is not an issue note in {tree.root}")
 
 
 def set_fields(path, updates):
     """Set frontmatter keys in place, keeping order, comments and the body. Missing keys are appended."""
     front, rest = split_frontmatter(path.read_text())
     if front is None:
-        raise KestrelError(f"{path} has no frontmatter")
+        raise MilepostError(f"{path} has no frontmatter")
     lines, seen = front.splitlines(), set()
     for n, line in enumerate(lines):
         key = line.partition(":")[0].strip()
@@ -248,7 +248,7 @@ def set_fields(path, updates):
 
 def close_issue(issue, today, wontfix=False):
     if not issue.is_open:
-        raise KestrelError(f"{issue.path.name} is already {issue.status}")
+        raise MilepostError(f"{issue.path.name} is already {issue.status}")
     set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
     if not wontfix and not re.search(r"^## Outcome\s*$", issue.path.read_text(), re.M):
         issue.path.write_text(issue.path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
@@ -256,7 +256,7 @@ def close_issue(issue, today, wontfix=False):
 
 def reopen_issue(issue, today):
     if issue.is_open:
-        raise KestrelError(f"{issue.path.name} is already open")
+        raise MilepostError(f"{issue.path.name} is already open")
     updates = {"status": "open", "since": today.isoformat()}
     if issue.plan not in ("now", "next", "backlog"):
         updates["plan"] = "backlog"
@@ -265,7 +265,7 @@ def reopen_issue(issue, today):
 
 def move_issue(issue, plan):
     if not issue.is_open:
-        raise KestrelError(f"{issue.path.name} is {issue.status}; reopen it first")
+        raise MilepostError(f"{issue.path.name} is {issue.status}; reopen it first")
     set_fields(issue.path, {"plan": plan})
 
 
@@ -275,7 +275,7 @@ def _relative(target, base_dir):
 
 def edit_issue(tree, issue, today, updates=None, add_evidence=(), parent=None):
     """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error."""
-    from kestrel.check import validate_issue
+    from milepost.check import validate_issue
 
     updates = dict(updates or {})
     if add_evidence:
@@ -284,15 +284,15 @@ def edit_issue(tree, issue, today, updates=None, add_evidence=(), parent=None):
     if parent is not None:
         target = resolve_issue(tree, parent, tree.root)
         if target.path.resolve() == issue.path.resolve():
-            raise KestrelError("an issue cannot be its own parent")
+            raise MilepostError("an issue cannot be its own parent")
         updates["parent"] = _relative(target.path, issue.path.parent)
     if not updates:
-        raise KestrelError("nothing to change; see `kestrel issue edit --help`")
+        raise MilepostError("nothing to change; see `milepost issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
     changed = replace(issue, meta={**issue.meta, **updates}, errors=[], warnings=[])
     added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
     if added:
-        raise KestrelError("; ".join(added))
+        raise MilepostError("; ".join(added))
     set_fields(issue.path, updates)
 
 
@@ -315,11 +315,11 @@ def transfer_issue(tree, issue, project, projects=None):
     """Move a note to another project, keeping every link to it and from it working."""
     tree.require_project(project)
     if project == issue.project:
-        raise KestrelError(f"{issue.path.name} is already in {project}")
+        raise MilepostError(f"{issue.path.name} is already in {project}")
     old = issue.path.resolve()
     new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
     if new.exists():
-        raise KestrelError(f"{new.relative_to(tree.root)} exists")
+        raise MilepostError(f"{new.relative_to(tree.root)} exists")
 
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old:

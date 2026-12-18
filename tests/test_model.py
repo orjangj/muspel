@@ -1,7 +1,7 @@
 import datetime
 import unittest
 
-from kestrel.model import Issue, dump_frontmatter, parse_note
+from milepost.model import Issue, dump_frontmatter, parse_note
 
 NOTE = """---
 type: bug

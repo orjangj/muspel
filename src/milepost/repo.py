@@ -4,7 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from kestrel.errors import KestrelError
+from milepost.errors import MilepostError
 
 # git@host:path, or scheme://[user@]host[:port]/path
 SCP_REMOTE = re.compile(r"^[^@/\s]+@([^:/\s]+):(.+)$")
@@ -22,7 +22,7 @@ def _git(path, *args):
 
 
 def remote_id(url):
-    """The name kestrel stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
+    """The name milepost stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
     The host is taken as written: an SSH alias stays the alias."""
     url = url.strip()
     match = SCP_REMOTE.match(url) or URL_REMOTE.match(url)
@@ -47,12 +47,12 @@ def checkout_top(path):
 
 
 def checkout_remote(top):
-    """The URL kestrel reads: `origin`, else the only remote; None without remotes. Several and no origin: error."""
+    """The URL milepost reads: `origin`, else the only remote; None without remotes. Several and no origin: error."""
     names = (_git(top, "remote") or "").split()
     if not names:
         return None
     if "origin" not in names and len(names) > 1:
-        raise KestrelError(f"{top} has several remotes ({', '.join(names)}) and no `origin`; kestrel reads `origin`")
+        raise MilepostError(f"{top} has several remotes ({', '.join(names)}) and no `origin`; milepost reads `origin`")
     return _git(top, "remote", "get-url", "origin" if "origin" in names else names[0])
 
 
@@ -63,6 +63,6 @@ def checkout_repo(path):
         return None, None
     try:
         url = checkout_remote(top)
-    except KestrelError:
+    except MilepostError:
         return top, None
     return top, remote_id(url) if url else None

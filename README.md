@@ -1,24 +1,24 @@
-# kestrel
+# milepost
 
-kestrel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
-note has a few lines of frontmatter: its type, status, three scores and a plan. The `kestrel` command checks the
+milepost keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
+note has a few lines of frontmatter: its type, status, three scores and a plan. The `milepost` command checks the
 notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents.
 
-The notes are plain markdown in a folder you own, so they work with any editor and with git. kestrel also ships as
+The notes are plain markdown in a folder you own, so they work with any editor and with git. milepost also ships as
 a Claude Code plugin. With the plugin, Claude writes and scores issue notes, triages findings, plans a quarter and
 writes reports of the work you finished.
 
-kestrel is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
+milepost is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
 the plugin always agree on what a tree looks like.
 
 ## Install
 
-kestrel needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
+milepost needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
 checkout's remote for [links](#first-time-setup). The Claude Code skill uses the GitHub CLI, `gh`, to file issues.
 
 ```sh
-uv tool install git+https://github.com/orjangj/kestrel   # or: pipx install git+https://github.com/orjangj/kestrel
-kestrel --version
+uv tool install git+https://github.com/orjangj/milepost   # or: pipx install git+https://github.com/orjangj/milepost
+milepost --version
 ```
 
 For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
@@ -28,29 +28,29 @@ For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
 Create a tree, the folder that holds your projects and their issues:
 
 ```sh
-kestrel tree init ~/notes
+milepost tree init ~/notes
 ```
 
-This writes `~/notes/kestrel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/notes` to the list of trees in `~/.config/kestrel/config.toml`. The first tree you add becomes the default, so
-`kestrel` finds it from any folder.
+This writes `~/notes/milepost.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
+`~/notes` to the list of trees in `~/.config/milepost/config.toml`. The first tree you add becomes the default, so
+`milepost` finds it from any folder.
 
-With more than one tree, link your checkouts to projects (below): in a linked checkout, kestrel uses the tree that
-links it, whatever the default. `kestrel tree default <path>` changes the default.
+With more than one tree, link your checkouts to projects (below): in a linked checkout, milepost uses the tree that
+links it, whatever the default. `milepost tree default <path>` changes the default.
 
-With no tree found, every command stops with an error that lists what it tried. `kestrel tree which` shows which
-tree kestrel uses in the current folder, and why.
+With no tree found, every command stops with an error that lists what it tried. `milepost tree which` shows which
+tree milepost uses in the current folder, and why.
 
 Add a project for each product, service or area you plan work for:
 
 ```sh
-kestrel project add shop "Web shop" --repo ~/src/shop
-kestrel project add app "Phone app"
+milepost project add shop "Web shop" --repo ~/src/shop
+milepost project add app "Phone app"
 ```
 
 Project names use lowercase letters, digits, `_` and `-`. `--repo` links a folder to the project; you can also link
-one later with `kestrel project link <project> <path>`. Inside a linked folder, kestrel knows the project, so
-`kestrel issue new bug "…"` needs no project name there.
+one later with `milepost project link <project> <path>`. Inside a linked folder, milepost knows the project, so
+`milepost issue new bug "…"` needs no project name there.
 
 What a link stores depends on the folder:
 
@@ -59,19 +59,19 @@ What a link stores depends on the folder:
 | git checkout with a remote | `github.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
-kestrel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
+milepost reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
 SSH and HTTPS clones of a repo match. The host is taken as written: a remote through an SSH alias, such as
-`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `kestrel check` warns about it. Point
+`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `milepost check` warns about it. Point
 `origin` at the real host, or link the checkout by path. A remote name, unlike a path, is
 the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
-`kestrel project link` again: the link moves into the tree.
+`milepost project link` again: the link moves into the tree.
 
 The tree then looks like this:
 
 ```
 ~/notes/
-  kestrel.toml
+  milepost.toml
   ROADMAP.md                    Now and Next across all projects
   projects/
     shop/
@@ -84,16 +84,16 @@ The tree then looks like this:
 
 ## Issue notes
 
-Create a note with `kestrel issue new`. `-p` names the project; inside a linked checkout you can leave it out. The
+Create a note with `milepost issue new`. `-p` names the project; inside a linked checkout you can leave it out. The
 command prints the path of the new file:
 
 ```sh
-$ kestrel issue new bug "Password reset link never expires" -p shop
+$ milepost issue new bug "Password reset link never expires" -p shop
 /home/you/notes/projects/shop/issues/password-reset-link-never-expires.md
 ```
 
 The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `enhancement`, `maintenance`,
-`investigation`), and kestrel sets both. The note starts like this:
+`investigation`), and milepost sets both. The note starts like this:
 
 ```markdown
 ---
@@ -134,7 +134,7 @@ score:
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
-project belongs in that project's folder, and `kestrel check` says so.
+project belongs in that project's folder, and `milepost check` says so.
 
 An epic is an ordinary issue note with a short title, such as "Login rework". The issues under it name it as
 their `parent`.
@@ -143,10 +143,10 @@ Change the frontmatter with commands rather than by hand. Each takes a reference
 [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
-kestrel issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
-kestrel issue edit shop:now:2 --add-evidence observed --parent shop:next:1
-kestrel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
-kestrel issue transfer shop:now:2 app       # move the note to another project
+milepost issue edit shop:now:2 --complexity 2 --risk 4 --impact 3 --score confident
+milepost issue edit shop:now:2 --add-evidence observed --parent shop:next:1
+milepost issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
+milepost issue transfer shop:now:2 app       # move the note to another project
 ```
 
 `--parent` takes an issue and writes the path relative to the note, which is easy to get wrong by hand.
@@ -156,10 +156,10 @@ kestrel issue transfer shop:now:2 app       # move the note to another project
 Three more commands change an issue's state:
 
 ```sh
-kestrel issue move shop:backlog:3 now                       # plan it for now
-kestrel issue close shop:now:1                              # done
-kestrel issue close projects/shop/issues/old-idea.md --wontfix
-kestrel issue reopen projects/shop/issues/old-idea.md
+milepost issue move shop:backlog:3 now                       # plan it for now
+milepost issue close shop:now:1                              # done
+milepost issue close projects/shop/issues/old-idea.md --wontfix
+milepost issue reopen projects/shop/issues/old-idea.md
 ```
 
 `close` and `reopen` set `status`, and set `since` to today. `close` also adds an empty `## Outcome` section. Fill
@@ -167,7 +167,7 @@ it with one or two lines on what changed: the outcome is what [history](#history
 `wontfix`, write the reason in the note instead. `move` changes only `plan`, and refuses a closed issue.
 
 The default sections come from the first of these that exists: the file given with `--template`, the linked
-repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `kestrel.toml`, or kestrel's built-in sections.
+repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `milepost.toml`, or milepost's built-in sections.
 
 ## Priority
 
@@ -177,7 +177,7 @@ Each issue has three scores from 1 to 5:
 - **Risk**: the harm expected while the issue is *not* done.
 - **Impact**: the value the issue adds once it is done.
 
-kestrel computes a priority from 0 to 10 from them, with halves rounded up:
+milepost computes a priority from 0 to 10 from them, with halves rounded up:
 
 ```
 priority = (impact + risk) / complexity
@@ -188,7 +188,7 @@ rounded up to 5. A month-long feature with complexity 5, risk 1 and impact 4 get
 priorities, the higher risk comes first, then the higher impact.
 
 The priority sorts a roadmap section; it does not move issues between sections. You decide what goes in Now and
-Next. [skills/kestrel/scoring.md](skills/kestrel/scoring.md) gives the anchors for each score.
+Next. [skills/milepost/scoring.md](skills/milepost/scoring.md) gives the anchors for each score.
 
 ## Daily use
 
@@ -196,7 +196,7 @@ Check the notes after editing them. Errors make the command exit with 1; warning
 not:
 
 ```sh
-$ kestrel check
+$ milepost check
 projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain; the note says why
 4 issues, 0 errors, 1 warnings
 ```
@@ -204,7 +204,7 @@ projects/shop/issues/upgrade-the-database-driver.md: warning: score is uncertain
 Then regenerate the roadmaps:
 
 ```sh
-$ kestrel generate
+$ milepost generate
 update projects/shop/ROADMAP.md
 update ROADMAP.md
 …
@@ -212,7 +212,7 @@ update ROADMAP.md
 
 `generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
 text you write above or below them stays. `HISTORY.md` is fully generated. A hand edit inside either is lost at
-the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `kestrel generate --check` changes
+the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `milepost generate --check` changes
 nothing and exits with 1 when a file is out of date.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
@@ -233,32 +233,32 @@ counts each project's open issues.
 
 ## Commands
 
-Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `kestrel tree …`,
-`kestrel project …` and `kestrel issue …`.
+Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `milepost tree …`,
+`milepost project …` and `milepost issue …`.
 
 | Command | Does |
 |---|---|
-| `kestrel tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
-| `kestrel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
-| `kestrel tree list [--json]` | Lists the trees, marking the default and any that are missing |
-| `kestrel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
-| `kestrel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
-| `kestrel check [--json]` | Validates the notes; exits with 1 on errors |
-| `kestrel generate [--check]` | Writes the roadmaps and `HISTORY.md` files |
-| `kestrel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
-| `kestrel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
-| `kestrel project add <name> <description> [--repo PATH]` | Adds a project |
-| `kestrel project link <name> [path]` | Links a checkout or folder to a project |
-| `kestrel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
-| `kestrel project list [--json]` | Lists projects with their open-issue counts |
-| `kestrel issue new <type> <title> [-p P]` | Writes a new note |
-| `kestrel issue show [--path] <issue>…` | Prints notes |
-| `kestrel issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--json]` | Lists issues |
-| `kestrel issue search <text> [--json]` | Finds issues by title or body |
-| `kestrel issue edit <issue> [options]` | Changes frontmatter fields |
-| `kestrel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
+| `milepost tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
+| `milepost tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
+| `milepost tree list [--json]` | Lists the trees, marking the default and any that are missing |
+| `milepost tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
+| `milepost tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
+| `milepost check [--json]` | Validates the notes; exits with 1 on errors |
+| `milepost generate [--check]` | Writes the roadmaps and `HISTORY.md` files |
+| `milepost history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
+| `milepost prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
+| `milepost project add <name> <description> [--repo PATH]` | Adds a project |
+| `milepost project link <name> [path]` | Links a checkout or folder to a project |
+| `milepost project which` | Prints the project of the current folder; exits with 1 when it is not linked |
+| `milepost project list [--json]` | Lists projects with their open-issue counts |
+| `milepost issue new <type> <title> [-p P]` | Writes a new note |
+| `milepost issue show [--path] <issue>…` | Prints notes |
+| `milepost issue list [-p P] [--plan] [--status] [--unscored] [--uncertain] [--json]` | Lists issues |
+| `milepost issue search <text> [--json]` | Finds issues by title or body |
+| `milepost issue edit <issue> [options]` | Changes frontmatter fields |
+| `milepost issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
 
-`kestrel <command> --help` shows every option.
+`milepost <command> --help` shows every option.
 
 ## References
 
@@ -266,8 +266,8 @@ Each roadmap row has a reference, so you can point at an issue in a chat or a me
 in the shop roadmap; `now:2` is row 2 of Now in the global roadmap.
 
 ```sh
-kestrel issue show shop:now:1           # prints the note
-kestrel issue show --path now:2        # prints only its path
+milepost issue show shop:now:1           # prints the note
+milepost issue show --path now:2        # prints only its path
 ```
 
 A reference reads the roadmap as last generated. When scores change, ranks move, so a reference is for the
@@ -275,10 +275,10 @@ conversation at hand, not for links in notes. Link to the note's file instead.
 
 ## History and reports
 
-`kestrel history` lists closed issues, newest first, grouped by project and then by epic:
+`milepost history` lists closed issues, newest first, grouped by project and then by epic:
 
 ```sh
-$ kestrel history --since 2026-10-01 --until 2026-12-31
+$ milepost history --since 2026-10-01 --until 2026-12-31
 # History
 
 2026-10-01 to 2026-12-31. 1 done: 1 feature.
@@ -296,28 +296,28 @@ The output is markdown, so it pastes into a document or a chat. Name a project t
 the same output for the last `retention_days`.
 
 With the Claude Code plugin, ask "what did I finish last quarter?" or "write a status report".
-Claude turns the period into dates, reads `kestrel history --json` and `kestrel issue list --json`, and writes the report
+Claude turns the period into dates, reads `milepost history --json` and `milepost issue list --json`, and writes the report
 from the outcomes.
 
 ## Configuration
 
-`kestrel.toml` holds the only settings:
+`milepost.toml` holds the only settings:
 
 ```toml
 [history]
 retention_days = 365   # closed issues older than this leave HISTORY.md
-on_expiry = "drop"     # "drop": the note stays; "delete": `kestrel generate` also deletes it
+on_expiry = "drop"     # "drop": the note stays; "delete": `milepost generate` also deletes it
 
 [findings]
 capture = "always"     # "always" | "ask" | "off"
 
-[templates]            # optional; paths relative to kestrel.toml
+[templates]            # optional; paths relative to milepost.toml
 bug = "templates/bug.md"
 ```
 
 `[findings] capture` decides what an AI agent does with findings: the defects, risks and open questions that come
 up while it works on anything, not only while planning. A finding mentioned only in a chat is lost when the chat
-ends, and that is the problem kestrel was made for.
+ends, and that is the problem milepost was made for.
 
 | Value | What the agent does |
 |---|---|
@@ -325,11 +325,11 @@ ends, and that is the problem kestrel was made for.
 | `ask` | At the end of the turn, it lists the findings not yet in a note and offers to write them |
 | `off` | Nothing; findings are written down only when you ask |
 
-With `on_expiry = "drop"`, an expired note stays until you run `kestrel prune`, and `history` can still report on
-it. `kestrel check` lists expired notes as warnings.
+With `on_expiry = "drop"`, an expired note stays until you run `milepost prune`, and `history` can still report on
+it. `milepost check` lists expired notes as warnings.
 
-Each tree has its own `kestrel.toml`, committed with the tree. The list of trees is per machine, in
-`~/.config/kestrel/config.toml` (or under `$XDG_CONFIG_HOME`). The `kestrel tree` commands write it; you can also
+Each tree has its own `milepost.toml`, committed with the tree. The list of trees is per machine, in
+`~/.config/milepost/config.toml` (or under `$XDG_CONFIG_HOME`). The `milepost tree` commands write it; you can also
 edit it by hand:
 
 ```toml
@@ -339,31 +339,31 @@ trees = [
 ]
 default = "~/notes"
 
-# folders with no remote, linked to a project with `kestrel project link`
+# folders with no remote, linked to a project with `milepost project link`
 [links]
 "~/scratch/prototype" = { tree = "~/notes", project = "app" }
 ```
 
-kestrel finds the tree in this order, and uses the first match:
+milepost finds the tree in this order, and uses the first match:
 
 1. `--root <path>`
-2. the `KESTREL_ROOT` environment variable
-3. a `kestrel.toml` in the working directory or a folder above it
+2. the `MILEPOST_ROOT` environment variable
+3. a `milepost.toml` in the working directory or a folder above it
 4. the listed tree with a project that links the current checkout's remote
 5. a folder linked in `[links]`, the working directory or the closest one above it
 6. `default`
 
-A repo linked in two listed trees is an error, because kestrel cannot tell which one you mean. A listed tree whose
+A repo linked in two listed trees is an error, because milepost cannot tell which one you mean. A listed tree whose
 folder is gone is skipped.
 
 ## Claude Code plugin
 
-The repo is also a Claude Code plugin. It holds the `kestrel` skill, which teaches Claude the note format and the
+The repo is also a Claude Code plugin. It holds the `milepost` skill, which teaches Claude the note format and the
 workflows, and two hooks. Install the command first; the plugin calls it. Then add the plugin:
 
 ```sh
-claude plugin marketplace add orjangj/kestrel
-claude plugin install kestrel@kestrel
+claude plugin marketplace add orjangj/milepost
+claude plugin install milepost@milepost
 ```
 
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
@@ -371,21 +371,21 @@ filing on GitHub and reports. Claude scores the issues itself, and asks you only
 `uncertain`. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 
-That rule is an instruction in the skill, so it is a safety net, not a guarantee: kestrel does not stop a
+That rule is an instruction in the skill, so it is a safety net, not a guarantee: milepost does not stop a
 `gh issue create` that Claude runs anyway. What does stop it is Claude Code's permission settings. Leave
 `gh issue create` and `gh api` out of your allowed commands, and Claude Code asks you before each one.
 
 The hooks connect every session to your tree, whichever repo you start Claude in:
 
-- When a session starts, `kestrel hook session-start` tells Claude where the tree is and which project the
+- When a session starts, `milepost hook session-start` tells Claude where the tree is and which project the
   current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
   that is not linked, Claude gets the tree and the rule only.
-- After each edit, `kestrel hook post-edit` checks the note that changed and shows Claude any error. An edit
+- After each edit, `milepost hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
-- Before Claude stops, `kestrel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
-  `kestrel generate` and tells you which ranks moved.
+- Before Claude stops, `milepost hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
+  `milepost generate` and tells you which ranks moved.
 
-The hooks do nothing outside a kestrel tree, and nothing when the `kestrel` command is not installed.
+The hooks do nothing outside a milepost tree, and nothing when the `milepost` command is not installed.
 
 ## Development
 
