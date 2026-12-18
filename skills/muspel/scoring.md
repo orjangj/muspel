@@ -48,9 +48,9 @@ time_criticality is new; it lets a deadline lift an issue that would otherwise w
 | 5 | A core feature works, or the team's workflow is unblocked | Needed soon, or blocks planned work | Many users affected, or data is lost | A few weeks, or several codebases |
 | 8 | Needed to win or keep a customer, required by law, or the team's build or release is broken | A hard deadline, or blocks current work | An outage that does not recover, an exploitable security hole, or a legal blocker | Over a month, or needs other teams |
 
-Above the table:
+Beyond the 8 row:
 
-- **13**: about a quarter of work, or a value, deadline or harm clearly beyond the 8 row.
+- **13**: about a quarter of work, or a value, deadline or harm clearly past the 8 row.
 - **20**: off the chart; use it to mark that an input dwarfs every other issue in the tree.
 
 A job_size of 13 or 20 means the issue should be split into issues that each deliver a result of their own.
