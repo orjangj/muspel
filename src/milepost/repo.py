@@ -9,6 +9,13 @@ from milepost.errors import MilepostError
 # git@host:path, or scheme://[user@]host[:port]/path
 SCP_REMOTE = re.compile(r"^[^@/\s]+@([^:/\s]+):(.+)$")
 URL_REMOTE = re.compile(r"^(?:ssh|https?|git)://(?:[^@/]+@)?([^:/]+)(?::\d+)?/(.+)$")
+# Hosts that serve only SSH, mapped to the web host that names the same repos over HTTPS.
+SSH_HOSTS = {
+    "ssh.bitbucket.org": "bitbucket.org",
+    "altssh.bitbucket.org": "bitbucket.org",
+    "ssh.github.com": "github.com",
+    "altssh.gitlab.com": "gitlab.com",
+}
 REPO_ID = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+/[^/\s]+(?:/[^/\s]+)*$")
 
 
@@ -23,16 +30,24 @@ def _git(path, *args):
 
 def remote_id(url):
     """The name milepost stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
-    The host is taken as written: an SSH alias stays the alias."""
+    The host is taken as written, so an SSH alias stays the alias; only a host that serves SSH alone
+    (`ssh.bitbucket.org`) is read as its web host."""
     url = url.strip()
     match = SCP_REMOTE.match(url) or URL_REMOTE.match(url)
     if not match:
         return None
-    host, path = match.group(1).lower(), match.group(2).strip("/")
+    host, path = SSH_HOSTS.get(match.group(1).lower(), match.group(1).lower()), match.group(2).strip("/")
     path = path.removesuffix(".git").strip("/")
     if not path:
         return None
     return f"{host}/{path}"
+
+
+def canonical_id(repo):
+    """A stored `host/path` with an SSH-only host replaced by its web host: `ssh.bitbucket.org/a/b` reads as
+    `bitbucket.org/a/b`, so a repo linked over SSH matches an HTTPS clone."""
+    host, sep, path = str(repo).partition("/")
+    return f"{SSH_HOSTS.get(host.lower(), host)}{sep}{path}"
 
 
 def is_repo_id(repo):
