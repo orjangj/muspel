@@ -250,10 +250,43 @@ An uncertain score shows its three scores next to the priority (complexity/risk/
 `?` and ranks last. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
+## Chores
+
+A chore is a task that needs doing but does not need a rank: reviewing a pull request, sending questions and
+recording the answers, deleting a draft once a PR merges. Chores are never scored, planned or filed upstream. They
+live in `projects/<project>/chores/`, next to `issues/`.
+
+```sh
+milepost chore new "Review PR 17" -p shop --due 2026-12-20 --parent shop:now:1
+milepost chore new "Delete the first-PR drafts" -p shop --blocked-by https://github.com/acme/shop/pull/1
+milepost chore list
+milepost chore close shop:chores:1
+```
+
+```markdown
+---
+status: open             # open | done | wontfix
+since: 2026-12-18        # date the chore entered its status
+created: 2026-12-18
+due: 2026-12-20          # optional
+parent: ../issues/login-rework.md            # optional; the issue it serves
+blocked_by: [other-chore.md, https://github.com/acme/shop/pull/1]   # optional
+---
+
+# Review PR 17
+```
+
+A chore is blocked while any note in `blocked_by` is open. A URL counts as open until you remove it: milepost does
+not read its state yet. The roadmaps list open chores under Chores, after the issues: unblocked chores first, by
+due date, then undated ones, then blocked ones with what they wait for.
+
+The rule of thumb: if a task would score the same as the issue it serves, or its whole value is that issue's
+value, it is a chore. If it produces something people outside the team track, it is an issue.
+
 ## Commands
 
 Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `milepost tree …`,
-`milepost project …` and `milepost issue …`.
+`milepost project …`, `milepost issue …` and `milepost chore …`.
 
 | Command | Does |
 |---|---|
@@ -276,13 +309,19 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `milepost issue search <text> [--json]` | Finds issues by title or body |
 | `milepost issue edit <issue> [options]` | Changes frontmatter fields |
 | `milepost issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
+| `milepost chore new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new chore note |
+| `milepost chore show [--path] <chore>…` | Prints chore notes |
+| `milepost chore list [-p P] [--status] [--json]` | Lists chores by due date, with whether each is blocked |
+| `milepost chore edit <chore> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
+| `milepost chore close\|reopen <chore> [--wontfix]` | Changes state |
 
 `milepost <command> --help` shows every option.
 
 ## References
 
 Each roadmap row has a reference, so you can point at an issue in a chat or a message. `shop:now:1` is row 1 of Now
-in the shop roadmap; `now:2` is row 2 of Now in the global roadmap.
+in the shop roadmap; `now:2` is row 2 of Now in the global roadmap. `shop:chores:1` and `chores:1` point at rows
+of the Chores tables the same way.
 
 ```sh
 milepost issue show shop:now:1           # prints the note

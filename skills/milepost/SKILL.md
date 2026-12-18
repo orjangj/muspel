@@ -20,6 +20,7 @@ ROADMAP.md                      global: Now and Next across projects, then count
 projects/<project>/ROADMAP.md   frontmatter (description, repos with their trackers), header, generated block
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes
+projects/<project>/chores/*.md  the chore notes: dated tasks outside the ranking
 projects/shared/                issues with no project, or with several
 ```
 
@@ -59,6 +60,15 @@ score: confident          # confident | uncertain
 - Change frontmatter with `milepost issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
   Never edit a generated block or `HISTORY.md`.
+
+## Chores
+
+A chore is a task with an optional due date that is never scored, planned or filed: a review, an email to send, a
+cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
+value, write it as a chore (`milepost chore new <title> [--due] [--parent <issue>] [--blocked-by <note|url>]`),
+not as an issue. `blocked_by` takes notes or URLs; a URL stays open until the user removes it. Change chores with
+`milepost chore edit|close|reopen`, never by hand. Rows of the Chores tables are `<project>:chores:<n>` and
+`chores:<n>`.
 
 ## Workflows
 
