@@ -9,6 +9,7 @@ from pathlib import Path
 
 from muspel.model import PLANS, SHARED, TYPES
 from muspel.tree import BEGIN, END, MuspelError
+from muspel.upstream import closed_urls
 
 JSON_VERSION = 1
 SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog", "chores": "Chores"}
@@ -111,13 +112,26 @@ def _belongs_to(issue, project):
     return issue.project == project or (issue.project == SHARED and project in issue.projects)
 
 
+class NoteIndex(dict):
+    """Notes by resolved path, with the URLs that `muspel refresh` last read as closed."""
+
+    def __init__(self, notes, closed=frozenset()):
+        super().__init__((n.path.resolve(), n) for n in notes)
+        self.closed_urls = closed
+
+
+def note_index(tree, notes):
+    return NoteIndex(notes, closed_urls(tree.root))
+
+
 def open_blockers(chore, by_path):
-    """The blockers of an issue or chore that are still open: a URL always (its state is not read), a note while it
-    is open or missing."""
+    """The blockers of an issue or chore that are still open: a URL unless the cache read it as closed, a note while
+    it is open or missing."""
     result = []
     for blocker in chore.blocked_by:
         if "://" in blocker:
-            result.append(blocker)
+            if blocker not in by_path.closed_urls:
+                result.append(blocker)
             continue
         note = by_path.get((chore.path.parent / blocker).resolve())
         if note is None or note.is_open:
@@ -129,7 +143,7 @@ def unblocked_by(tree, path):
     """Open issues and chores that list the note at path in blocked_by and have no open blocker left, sorted by
     project and title. Call after the note at path is closed."""
     notes = [*tree.issues(), *tree.chores()]
-    by_path = {n.path.resolve(): n for n in notes}
+    by_path = note_index(tree, notes)
     target = Path(path).resolve()
     waiting = [
         n
@@ -438,7 +452,7 @@ def generate(tree, today, check=False):
         deleted = [i.path for i in issues if i.expired(today, tree.config.retention_days)]
         issues = [i for i in issues if i.path not in deleted]
     chores = tree.chores()
-    by_path = {n.path.resolve(): n for n in [*issues, *chores]}
+    by_path = note_index(tree, [*issues, *chores])
     since = today - datetime.timedelta(days=tree.config.retention_days)
 
     def current(path):

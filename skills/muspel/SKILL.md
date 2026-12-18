@@ -62,6 +62,10 @@ score: confident          # confident | uncertain
   A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
   Backlog; `check` warns about that.
+- A URL in `blocked_by` or `github` counts as open until `muspel refresh` reads it as closed through `gh` or
+  `twg`. Run `refresh` when the user asks what is unblocked or whether linked work merged; tell the user what it
+  reports, including unknown URLs and issues closed upstream. Run `refresh --remove-closed-blockers` or
+  `issue close` only after the user agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
   Never edit a generated block or `HISTORY.md`.
@@ -71,7 +75,7 @@ score: confident          # confident | uncertain
 A chore is a task with an optional due date that is never scored, planned or filed: a review, an email to send, a
 cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
 value, write it as a chore (`muspel chore new <title> [--due] [--parent <issue>] [--blocked-by <note|url>]`),
-not as an issue. `blocked_by` takes notes or URLs; a URL stays open until the user removes it. Change chores with
+not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel refresh` reads it as closed. Change chores with
 `muspel chore edit|close|reopen`, never by hand. Rows of the Chores tables are `<project>:chores:<n>` and
 `chores:<n>`.
 

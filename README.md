@@ -281,8 +281,9 @@ $ muspel issue close shop:now:2
 shop: "Retire the old importer" unblocked
 ```
 
-A note is listed only when the closed note was its last open blocker. A URL counts as open until you remove it: muspel does not read its state yet. `muspel check`
-warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
+A note is listed only when the closed note was its last open blocker. A URL counts as open until
+`muspel refresh` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
+`muspel check` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
 ## Chores
@@ -311,12 +312,48 @@ blocked_by: [other-chore.md, https://github.com/acme/shop/pull/1]   # optional
 # Review PR 17
 ```
 
-A chore is blocked while any note in `blocked_by` is open. A URL counts as open until you remove it: muspel does
-not read its state yet. The roadmaps list open chores under Chores, after the issues: unblocked chores first, by
+A chore is blocked while any note in `blocked_by` is open. A URL counts as open until `muspel refresh` reads it
+as closed. The roadmaps list open chores under Chores, after the issues: unblocked chores first, by
 due date, then undated ones, then blocked ones with what they wait for.
 
 The rule of thumb: if a task would score the same as the issue it serves, or its whole value is that issue's
 value, it is a chore. If it produces something people outside the team track, it is an issue.
+
+## Linked issues and pull requests
+
+`muspel refresh` reads the state of every URL that an open note links to, in `blocked_by` or `github`, and
+reports what changed since the last refresh. Then it runs `generate`, so a note whose last blocker closed moves up
+in the roadmap:
+
+```sh
+$ muspel refresh
+2 links read
+https://github.com/acme/shop/pull/12: closed
+shop: "Retire the old importer" unblocked
+shop: "Retire the old importer" still lists closed https://github.com/acme/shop/pull/12
+run `muspel refresh --remove-closed-blockers` to remove them
+update projects/shop/ROADMAP.md
+shop: "Retire the old importer" next:2 -> next:1
+```
+
+muspel reads each tracker through its own command-line tool, which must be installed and signed in. Nothing is
+written upstream.
+
+| Tracker | URL | Tool | Closed when |
+|---|---|---|---|
+| GitHub | `https://github.com/<owner>/<repo>/issues/<n>` or `/pull/<n>` | `gh` | the issue or pull request is closed or merged |
+| Jira Cloud | `https://<site>.atlassian.net/browse/<KEY-n>` | `twg` | the status is in the Done category |
+| Bitbucket Cloud | `https://bitbucket.org/<workspace>/<repo>/pull-requests/<n>` | `twg` (after `twg setup bitbucket`) | the pull request is merged, declined or superseded |
+
+A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
+only for the site `twg` is signed in to.
+
+The states are kept in `.cache/upstream.json` in the tree. `check`, `generate` and the roadmaps read that cache and
+never go online. The folder holds its own `.gitignore`, so git ignores it wherever the tree lives. When a tool is
+missing or fails, the last state read stays in the cache.
+
+Refresh changes your notes only when you ask. `--remove-closed-blockers` removes closed URLs from `blocked_by`. An
+issue whose `github` link is closed upstream is reported, and you close it with `muspel issue close`.
 
 ## Commands
 
@@ -332,6 +369,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
 | `muspel check [--json]` | Validates the notes; exits with 1 on errors |
 | `muspel generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
+| `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel prune [--dry-run]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
