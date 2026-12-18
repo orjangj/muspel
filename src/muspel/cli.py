@@ -10,7 +10,7 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
-from muspel.model import EVIDENCE, PLANS, STATUSES, TYPES, parse_note
+from muspel.model import BLOCKED, EVIDENCE, LIST_STATUSES, PLANS, STATUSES, TYPES, parse_note
 from muspel.ops import (
     Touched,
     apply_link,
@@ -77,6 +77,7 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+STATUS_FILTER_HELP = "only notes with this status; blocked: open with an open blocker, and open includes those"
 PARENT_FILTER_HELP = "only the children of this epic: a reference like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
@@ -183,7 +184,7 @@ def build_parser():
     p = command(sub, "list", "list issues")
     p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=PLANS)
-    p.add_argument("--status", choices=STATUSES, help="only issues with this status")
+    p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
@@ -240,7 +241,7 @@ def build_parser():
     p.add_argument("--path", action="store_true", help="print only the path")
     p = command(sub, "list", "list chores, by due date")
     p.add_argument("-p", "--project")
-    p.add_argument("--status", choices=STATUSES, help="only notes with this status")
+    p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--json", action="store_true")
@@ -316,6 +317,11 @@ def _names(text):
     return [v.strip() for v in text.split(",") if v.strip()]
 
 
+def _shown_status(row):
+    """The status a table shows: `blocked` for an open note with an open blocker."""
+    return BLOCKED if row.get("status") == "open" and row.get("blocked") else row.get("status", "")
+
+
 def _print_issues(tree, text, as_json, paths=False):
     if as_json:
         print(text)
@@ -325,7 +331,7 @@ def _print_issues(tree, text, as_json, paths=False):
     for item in json.loads(text)["issues"]:
         priority = "?" if item["priority"] is None else f"{item['priority']:g}"
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
-        row = [item["project"], item.get("status", ""), plan, priority, item.get("type", ""), item["title"]]
+        row = [item["project"], _shown_status(item), plan, priority, item.get("type", ""), item["title"]]
         rows.append([*row, item["path"]] if paths else row)
     if paths:
         headers.append("PATH")
@@ -519,11 +525,10 @@ def _run_chore(args, tree, cwd, today, config_home):
             print(text)
         else:
             rows = [
-                [c["project"], c["status"], c.get("due") or "-", "blocked" if c["blocked"] else "-", c["title"]]
-                for c in json.loads(text)["chores"]
+                [c["project"], _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["chores"]
             ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["PROJECT", "STATUS", "DUE", "BLOCKED", "TITLE"], rows, width=width))
+            print(text_table(["PROJECT", "STATUS", "DUE", "TITLE"], rows, width=width))
     else:
         chore = resolve_chore(tree, args.chore, cwd)
         if args.action == "edit":
@@ -568,7 +573,7 @@ def _run_epic(args, tree, cwd, today, config_home):
             for e in json.loads(text)["epics"]:
                 rows.append([e["project"], e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]])
                 rows += [
-                    ["", c["status"], c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
+                    ["", _shown_status(c), c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
                     for c in e.get("children", [])
                 ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None

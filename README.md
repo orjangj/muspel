@@ -293,7 +293,9 @@ muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull
 ```
 
 A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
-what it waits for. Closing a note prints the issues and chores it unblocks:
+what it waits for. `muspel issue list`, `chore list` and `epic list --children` show `blocked` as its status, and
+`--status blocked` lists only those. The note itself keeps `status: open`: blocked is worked out from `blocked_by`
+each time, so it clears by itself when the blocker closes. Closing a note prints the issues and chores it unblocks:
 
 ```sh
 $ muspel issue close shop:now:2

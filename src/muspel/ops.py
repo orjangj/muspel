@@ -9,6 +9,7 @@ from pathlib import Path
 
 from muspel import upstream
 from muspel.model import (
+    BLOCKED,
     PLANS,
     SHARED,
     TYPES,
@@ -301,10 +302,7 @@ def list_json(tree, project=None, plan=None, status=None, unscored=False, includ
         issues = [i for i in issues if i.project == project or (i.project == SHARED and project in i.projects)]
     if plan:
         issues = [i for i in issues if i.plan == plan and i.is_open]
-    if status:
-        issues = [i for i in issues if i.status == status]
-    elif not include_closed:
-        issues = [i for i in issues if i.is_open]
+    issues = _with_status(tree, issues, status, include_closed)
     if unscored:
         issues = [i for i in issues if i.is_open and not i.scored]
     issues.sort(key=lambda i: (i.project, i.sort_key()))
@@ -312,6 +310,17 @@ def list_json(tree, project=None, plan=None, status=None, unscored=False, includ
 
 
 REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
+
+
+def _with_status(tree, notes, status, include_closed):
+    """The notes with status, where `blocked` means open with an open blocker; with no status, the open ones, or
+    all with include_closed."""
+    if status == BLOCKED:
+        by_path = note_index(tree, [*tree.issues(), *tree.chores()])
+        return [n for n in notes if n.is_open and open_blockers(n, by_path)]
+    if status:
+        return [n for n in notes if n.status == status]
+    return notes if include_closed else [n for n in notes if n.is_open]
 
 
 def resolve_issue(tree, arg, cwd):
@@ -513,6 +522,7 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
 
 
 def _child_rows(tree, epic, notes, include_closed):
+    by_path = note_index(tree, notes)
     shown = [n for n in epic_children(epic.path, notes) if include_closed or n.is_open]
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = sorted(
@@ -525,6 +535,7 @@ def _child_rows(tree, epic, notes, include_closed):
             "path": str(i.path.relative_to(tree.root)),
             "title": i.title,
             "status": i.status,
+            "blocked": i.is_open and bool(open_blockers(i, by_path)),
             "plan": i.plan,
             "priority": i.priority,
         }
@@ -535,6 +546,7 @@ def _child_rows(tree, epic, notes, include_closed):
             "path": str(c.path.relative_to(tree.root)),
             "title": c.title,
             "status": c.status,
+            "blocked": c.is_open and bool(open_blockers(c, by_path)),
             "due": c.meta.get("due") or "",
         }
         for c in chores
@@ -573,10 +585,7 @@ def chores_json(tree, project=None, status=None, include_closed=False, parent=No
     if project:
         tree.require_project(project)
         chores = [c for c in chores if c.project == project]
-    if status:
-        chores = [c for c in chores if c.status == status]
-    elif not include_closed:
-        chores = [c for c in chores if c.is_open]
+    chores = _with_status(tree, chores, status, include_closed)
     by_path = note_index(tree, [*tree.issues(), *tree.chores()])
     chores.sort(key=_chore_key)
     rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in chores]

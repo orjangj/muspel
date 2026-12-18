@@ -296,7 +296,7 @@ class ChoreCliTest(CliTestCase):
 
         _, out, _ = self.run_cli("chore", "list")
 
-        self.assertEqual(out.splitlines()[1].split(), ["api", "open", "2026-12-20", "-", "Review"])
+        self.assertEqual(out.splitlines()[1].split(), ["api", "open", "2026-12-20", "Review"])
 
     def test_chore_close_sets_done_and_since(self):
         path = self.new()
