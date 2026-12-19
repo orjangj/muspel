@@ -1,4 +1,4 @@
-"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or tree error."""
+"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or realm error."""
 
 import argparse
 import datetime
@@ -89,12 +89,12 @@ SORT_HELP = (
 PARENT_FILTER_HELP = "only the children of this epic: an id like api:4, a rank like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
-    "set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
+    "set an input of the realm's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
     "manual: priority). Repeat for several"
 )
 ROOT_HELP = (
-    "the tree to use (default: MUSPEL_ROOT, a muspel.toml above the working directory, the listed tree that "
-    "links this checkout, then the default tree; see `muspel tree which`)"
+    "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, the listed realm that "
+    "links this checkout, then the default realm; see `muspel realm which`)"
 )
 ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
 TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"
@@ -109,27 +109,27 @@ def build_parser():
         prog="muspel", description="Local-first issue tracking in markdown, with ranked roadmaps."
     )
     parser.add_argument("--version", action="version", version=f"muspel {__version__}")
-    parser.add_argument("--root", help=ROOT_HELP)
+    parser.add_argument("--realm", help=ROOT_HELP)
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--root", default=argparse.SUPPRESS, help=ROOT_HELP)
+    common.add_argument("--realm", default=argparse.SUPPRESS, help=ROOT_HELP)
     top = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     def command(group, name, text):
         return group.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
 
     # Trees.
-    p = command(top, "tree", "create, list and choose muspel trees")
+    p = command(top, "realm", "create, list and choose muspel realms")
     trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(trees, "init", "create a tree and add it to the list of trees")
+    p = command(trees, "init", "create a realm and add it to the list of realms")
     p.add_argument("path")
-    p = command(trees, "add", "add an existing tree to the list of trees")
+    p = command(trees, "add", "add an existing realm to the list of realms")
     p.add_argument("path")
-    p = command(trees, "remove", "take a tree off the list; its files stay")
+    p = command(trees, "remove", "take a realm off the list; its files stay")
     p.add_argument("path")
-    p = command(trees, "list", "the listed trees, with the default and missing ones marked")
+    p = command(trees, "list", "the listed realms, with the default and missing ones marked")
     p.add_argument("--json", action="store_true")
-    command(trees, "which", "the tree muspel uses here, and why; exit 1 when there is none")
-    p = command(trees, "default", "show or set the tree used when no other rule matches")
+    command(trees, "which", "the realm muspel uses here, and why; exit 1 when there is none")
+    p = command(trees, "default", "show or set the realm used when no other rule matches")
     group = p.add_mutually_exclusive_group()
     group.add_argument("path", nargs="?")
     group.add_argument("--unset", action="store_true", help="clear the default")
@@ -137,7 +137,7 @@ def build_parser():
     # Tree-wide commands.
     p = command(top, "check", "validate the issue notes; exit 1 on errors")
     p.add_argument("--json", action="store_true")
-    p = command(top, "generate", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
+    p = command(top, "forge", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
     p.add_argument("--json", action="store_true")
     p = command(
@@ -159,7 +159,7 @@ def build_parser():
     )
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true", help="print the numbered notes and every file written and removed")
-    p = command(top, "prune", "delete closed notes older than retention_days")
+    p = command(top, "burn", "delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
@@ -669,13 +669,13 @@ def _run_tree(args, env, cwd):
             for root in config.trees
         ]
         if args.json:
-            print(json.dumps({"version": JSON_VERSION, "trees": rows}, indent=2))
+            print(json.dumps({"version": JSON_VERSION, "realms": rows}, indent=2))
         for row in [] if args.json else rows:
             marks = [name for name in ("default", "missing") if row[name]]
             print(row["path"] + (f" ({', '.join(marks)})" if marks else ""))
     elif args.action == "which":
         try:
-            found = locate(cli_root=getattr(args, "root", None), env=env, cwd=cwd, config_home=config_home)
+            found = locate(cli_root=getattr(args, "realm", None), env=env, cwd=cwd, config_home=config_home)
         except MuspelError as err:
             print(f"muspel: {err}", file=sys.stderr)
             return 1
@@ -683,22 +683,22 @@ def _run_tree(args, env, cwd):
     elif args.unset:
         set_default(None, config_home=config_home)
     elif path:
-        print(f"Default tree: {set_default(path, config_home=config_home)}")
+        print(f"Default realm: {set_default(path, config_home=config_home)}")
     else:
         default = read_user_config(config_home).default
         if default is None:
-            print("muspel: no default tree; set one with `muspel tree default <path>`", file=sys.stderr)
+            print("muspel: no default realm; set one with `muspel realm default <path>`", file=sys.stderr)
             return 1
         print(default)
     return 0
 
 
 def _run(args, env, cwd, today):
-    if args.command == "tree":
+    if args.command == "realm":
         return _run_tree(args, env, cwd)
 
     config_home = default_config_home(env)
-    tree = Tree(find_root(cli_root=args.root, env=env, cwd=cwd, config_home=config_home))
+    tree = Tree(find_root(cli_root=args.realm, env=env, cwd=cwd, config_home=config_home))
 
     if args.command == "project":
         return _run_project(args, tree, cwd, config_home)
@@ -741,7 +741,7 @@ def _run(args, env, cwd, today):
         _print_refresh(tree, refresh(tree, today=today, remove_closed_blockers=args.remove_closed_blockers))
         _print_generated(tree, generate(tree, today=today), check=False)
         return 0
-    if args.command == "generate":
+    if args.command == "forge":
         result = generate(tree, today=today, check=args.check)
         if args.json:
             print(
@@ -788,7 +788,7 @@ def _run(args, env, cwd, today):
             print(f"{n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
         if not numbered:
             print("every note has an id")
-    elif args.command == "prune":
+    elif args.command == "burn":
         touched = Touched()
         pruned = prune(tree, today=today, dry_run=args.dry_run, touched=touched)
         if pruned and not args.dry_run:
@@ -817,7 +817,7 @@ def _run(args, env, cwd, today):
 
 CAPTURE_RULES = {
     "always": "Findings: before the turn ends, write each finding (a defect, a risk, an open question) to a muspel "
-    "issue note, and each decision to the note it concerns; search the tree for an existing note first, and say in "
+    "issue note, and each decision to the note it concerns; search the realm for an existing note first, and say in "
     "the reply where it was written. Never leave a finding only in the chat.",
     "ask": "Findings: at the end of a turn, list the findings (defects, risks, open questions) that are not in a "
     "muspel issue note yet, and offer to write them.",
@@ -833,7 +833,7 @@ def _session_start(payload, env):
         capture = tree.config.capture
     except MuspelError:
         return 0
-    lines = [f"muspel: the issue tree is {tree.root}. Use the muspel skill to plan, record or report work."]
+    lines = [f"muspel: the realm is {tree.root}. Use the muspel skill to plan, record or report work."]
     project = which_project(tree, cwd, config_home=default_config_home(env))
     if project:
         lines.append(f"This repo is project `{project}`.")
@@ -875,9 +875,9 @@ def _hook(event, stdin, env, today):
                 return 0
             if stale:
                 print(
-                    f"muspel: {path.relative_to(tree.root)} differs from what `muspel generate` writes. The tables "
+                    f"muspel: {path.relative_to(tree.root)} differs from what `muspel forge` writes. The tables "
                     "and HISTORY.md are generated: edit the issue notes (or use `muspel issue ...`), then run "
-                    "`muspel generate`.",
+                    "`muspel forge`.",
                     file=sys.stderr,
                 )
                 return 2
@@ -896,7 +896,7 @@ def _hook(event, stdin, env, today):
     if result.changed or result.deleted:
         files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
         print(
-            f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel generate`, "
+            f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel forge`, "
             "and tell the user the rank changes it prints.",
             file=sys.stderr,
         )

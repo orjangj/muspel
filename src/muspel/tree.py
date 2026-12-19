@@ -25,7 +25,7 @@ DEFAULT_TOML = """\
 
 [history]
 retention_days = 365   # closed issues older than this leave HISTORY.md
-on_expiry = "drop"     # "drop": the note stays; "delete": `muspel generate` also deletes the note
+on_expiry = "drop"     # "drop": the note stays; "delete": `muspel forge` also deletes the note
 
 [findings]
 capture = "always"     # "always": the agent writes each finding to an issue note before its turn ends;
@@ -75,24 +75,24 @@ def read_user_config(config_home):
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as err:
         raise MuspelError(f"{path}: {err}") from err
-    trees = data.get("trees", [])
+    trees = data.get("realms", [])
     if not isinstance(trees, list) or not all(isinstance(t, str) for t in trees):
-        raise MuspelError(f"{path}: trees must be a list of paths")
+        raise MuspelError(f"{path}: realms must be a list of paths")
     default = data.get("default")
     if default is not None and not isinstance(default, str):
         raise MuspelError(f"{path}: default must be a path")
     expand = lambda value: Path(value).expanduser().resolve()  # noqa: E731
     links = {}
     for folder, link in (data.get("links") or {}).items():
-        if not (isinstance(link, dict) and isinstance(link.get("tree"), str) and isinstance(link.get("project"), str)):
-            raise MuspelError(f'{path}: links."{folder}" must be {{ tree = "<path>", project = "<name>" }}')
-        links[expand(folder)] = (expand(link["tree"]), link["project"])
+        if not (isinstance(link, dict) and isinstance(link.get("realm"), str) and isinstance(link.get("project"), str)):
+            raise MuspelError(f'{path}: links."{folder}" must be {{ realm = "<path>", project = "<name>" }}')
+        links[expand(folder)] = (expand(link["realm"]), link["project"])
     return UserConfig(trees=[expand(t) for t in trees], default=expand(default) if default else None, links=links)
 
 
 def write_user_config(config_home, config):
-    header = "# muspel trees on this machine; written by `muspel tree` and `muspel project link`."
-    lines = [header, "", "trees = ["]
+    header = "# muspel realms on this machine; written by `muspel realm` and `muspel project link`."
+    lines = [header, "", "realms = ["]
     lines += [f"    {json.dumps(tilde(t))}," for t in config.trees]
     lines.append("]")
     if config.default:
@@ -101,7 +101,7 @@ def write_user_config(config_home, config):
         lines += ["", "# folders with no remote, linked to a project with `muspel project link`", "[links]"]
         for folder, (root, project) in sorted(config.links.items()):
             tree, name = json.dumps(tilde(root)), json.dumps(project)
-            lines.append(f"{json.dumps(tilde(folder))} = {{ tree = {tree}, project = {name} }}")
+            lines.append(f"{json.dumps(tilde(folder))} = {{ realm = {tree}, project = {name} }}")
     path = user_config_path(config_home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")
@@ -119,7 +119,7 @@ def add_tree(root, config_home=None):
     """Add an existing tree to the user config's list. With no default set, it becomes the default."""
     root, config_home = _resolve(root), _home(config_home)
     if not _is_tree(root):
-        raise MuspelError(f"{root} has no {CONFIG_FILE}; create a tree with `muspel tree init {root}`")
+        raise MuspelError(f"{root} has no {CONFIG_FILE}; create a realm with `muspel realm init {root}`")
     config = read_user_config(config_home)
     if root not in config.trees:
         config.trees.append(root)
@@ -210,11 +210,11 @@ def _linked_trees(trees, repo):
 
 def locate(cli_root=None, env=None, cwd=None, config_home=None):
     """The tree to use and the rule that chose it. First match wins:
-    --root, MUSPEL_ROOT, a muspel.toml above cwd, a listed tree that links cwd's repo, a folder linked on this
+    --realm, MUSPEL_REALM, a muspel.toml above cwd, a listed tree that links cwd's repo, a folder linked on this
     machine, the default."""
     env = os.environ if env is None else env
     config_home = default_config_home(env) if config_home is None else config_home
-    for source, value in (("--root", cli_root), ("MUSPEL_ROOT", env.get("MUSPEL_ROOT"))):
+    for source, value in (("--realm", cli_root), ("MUSPEL_REALM", env.get("MUSPEL_REALM"))):
         if value:
             path = _resolve(value)
             if not _is_tree(path):
@@ -230,7 +230,7 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
         linked = _linked_trees(config.trees, repo)
         if len(linked) > 1:
             places = "; ".join(f"project {project} in {root}" for root, project in linked)
-            raise MuspelError(f"{repo} is linked in more than one tree: {places}. Unlink it from all but one.")
+            raise MuspelError(f"{repo} is linked in more than one realm: {places}. Unlink it from all but one.")
         if linked:
             root, project = linked[0]
             return Located(root, f"linked: {repo} in project {project}")
@@ -241,22 +241,22 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
     if config.default and _is_tree(config.default):
         return Located(config.default, "default")
     if not config.trees:
-        linked_line = f"no trees listed in {user_config_path(config_home)}"
+        linked_line = f"no realms listed in {user_config_path(config_home)}"
     elif repo:
-        linked_line = f"{repo} is not linked in any listed tree"
+        linked_line = f"{repo} is not linked in any listed realm"
     else:
         linked_line = f"{here} is not a checkout with a remote"
     default_line = f"{config.default} has no {CONFIG_FILE}" if config.default else "not set"
     raise MuspelError(
-        "no muspel tree found:\n"
-        "  --root: not given\n"
-        "  MUSPEL_ROOT: not set\n"
+        "no muspel realm found:\n"
+        "  --realm: not given\n"
+        "  MUSPEL_REALM: not set\n"
         f"  working directory: no {CONFIG_FILE} in {here} or above\n"
         f"  linked repo: {linked_line}\n"
         f"  linked folder: none at or above {here}\n"
         f"  default: {default_line}\n"
-        "Run `muspel project link <project>` here, `muspel tree default <tree>`, "
-        "`muspel tree init <path>`, or pass --root."
+        "Run `muspel project link <project>` here, `muspel realm default <realm>`, "
+        "`muspel realm init <path>`, or pass --realm."
     )
 
 

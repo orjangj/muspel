@@ -54,7 +54,7 @@ class MuspelListTest(EpicTestCase):
             {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "todos")},
             {"epics": ["Login rework"], "issues": ["Urgent", "Gate", "Waiting"], "todos": ["Rotate keys"]},
         )
-        self.assertEqual(data["version"], 3)
+        self.assertEqual(data["version"], 4)
 
 
 class SortFixture(EpicTestCase):

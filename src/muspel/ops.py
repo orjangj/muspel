@@ -192,7 +192,7 @@ def template_body(tree, project, kind, template=None, cwd=None):
 
 
 def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None):
-    """scores: inputs of the tree's scoring model, by name. A score the model refuses writes no note."""
+    """scores: inputs of the realm's scoring model, by name. A score the model refuses writes no note."""
     _require_one_line("title", title)
     tree.require_project(project)
     if kind in TYPES:

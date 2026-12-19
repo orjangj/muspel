@@ -11,7 +11,7 @@ a Claude Code plugin. With the plugin, Claude writes and scores issue notes, tri
 writes reports of the work you finished.
 
 muspel is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
-the plugin always agree on what a tree looks like.
+the plugin always agree on what a realm looks like.
 
 ## Install
 
@@ -27,21 +27,21 @@ For the Claude Code plugin, see [Claude Code plugin](#claude-code-plugin).
 
 ## First-time setup
 
-Create a tree, the folder that holds your projects and their issues:
+Create a realm, the folder that holds your projects and their issues:
 
 ```sh
-muspel tree init ~/notes
+muspel realm init ~/notes
 ```
 
 This writes `~/notes/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/notes` to the list of trees in `~/.config/muspel/config.toml`. The first tree you add becomes the default, so
+`~/notes` to the list of realms in `~/.config/muspel/config.toml`. The first realm you add becomes the default, so
 `muspel` finds it from any folder.
 
-With more than one tree, link your checkouts to projects (below): in a linked checkout, muspel uses the tree that
-links it, whatever the default. `muspel tree default <path>` changes the default.
+With more than one realm, link your checkouts to projects (below): in a linked checkout, muspel uses the realm that
+links it, whatever the default. `muspel realm default <path>` changes the default.
 
-With no tree found, every command stops with an error that lists what it tried. `muspel tree which` shows which
-tree muspel uses in the current folder, and why.
+With no realm found, every command stops with an error that lists what it tried. `muspel realm which` shows which
+realm muspel uses in the current folder, and why.
 
 Add a project for each product, service or area you plan work for:
 
@@ -58,7 +58,7 @@ What a link stores depends on the folder:
 
 | Folder | Stored | Where |
 |---|---|---|
-| git checkout with a remote | `github.com/acme/shop` | the project's `PROJECT.md`, in the tree |
+| git checkout with a remote | `github.com/acme/shop` | the project's `PROJECT.md`, in the realm |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
 muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
@@ -66,9 +66,9 @@ SSH and HTTPS clones of a repo match. The host is taken as written: a remote thr
 `git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `muspel check` warns about it. Point
 `origin` at the real host, or link the checkout by path. A host that serves only SSH is stored as its web host:
 `git@ssh.bitbucket.org:acme/shop.git` is stored as `bitbucket.org/acme/shop`, the same as an HTTPS clone. A remote name, unlike a path, is
-the same on every machine, so it can live in the tree and work for everyone who uses it. A folder with no remote
+the same on every machine, so it can live in the realm and work for everyone who uses it. A folder with no remote
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
-`muspel project link` again: the link moves into the tree.
+`muspel project link` again: the link moves into the realm.
 
 A linked repo files no issues upstream until you say where its issues go. Give the repo a `tracker` in the
 project's `PROJECT.md`:
@@ -99,7 +99,7 @@ uses: [github.com/acme/common-lib]
 An issue's `upstream` link may then point at an issue or pull request in `common-lib` without a warning from
 `muspel check`. A used repo is not linked to a checkout and is never a filing target.
 
-The tree then looks like this:
+The realm then looks like this:
 
 ```
 ~/notes/
@@ -160,7 +160,7 @@ score:
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `check` warns until the key is renamed |
-| `score` | the inputs of the tree's scoring model | Empty until the issue is scored; see [Priority](#priority) |
+| `score` | the inputs of the realm's scoring model | Empty until the issue is scored; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
@@ -200,7 +200,7 @@ repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or m
 
 ## Priority
 
-muspel ranks each roadmap section by a priority, higher first. A tree chooses how the priority is set, in
+muspel ranks each roadmap section by a priority, higher first. A realm chooses how the priority is set, in
 `muspel.toml`:
 
 ```toml
@@ -225,10 +225,10 @@ risk reduction and complexity became job size. Time criticality is new.
 
 With `manual`, you set the priority yourself, a whole number from 0 to 10: `--score priority=7`.
 
-`muspel issue new` and `issue edit` take `--score`. It accepts only the inputs of the tree's model, and only
+`muspel issue new` and `issue edit` take `--score`. It accepts only the inputs of the realm's model, and only
 values on its scale. The priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
 
-The inputs sit together in the note, as a block under `score:`. When a tree switches model, the old scores stay in
+The inputs sit together in the note, as a block under `score:`. When a realm switches model, the old scores stay in
 the notes and `muspel check` warns about each one until the issue is scored again. These issues rank as unscored.
 [skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each input.
 
@@ -243,23 +243,23 @@ projects/shop/issues/2-upgrade-the-database-driver.md: warning: not scored
 4 issues, 0 errors, 1 warnings
 ```
 
-Check also warns about a link in an issue, todo or epic to a `.md` file in the tree that does not exist, such as a
-note that was deleted or renamed. Links in code, URLs and links that leave the tree are not checked. A folder in `projects/` without a
+Check also warns about a link in an issue, todo or epic to a `.md` file in the realm that does not exist, such as a
+note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder in `projects/` without a
 `PROJECT.md` is not a project: muspel skips its notes, and check warns about it.
 
-Then regenerate the roadmaps:
+Then forge the roadmaps:
 
 ```sh
-$ muspel generate
+$ muspel forge
 update projects/shop/ROADMAP.md
 update ROADMAP.md
 …
 ```
 
-After the files it rewrote, `generate` prints the rank changes in each project roadmap:
+After the files it rewrote, `forge` prints the rank changes in each project roadmap:
 
 ```sh
-$ muspel generate
+$ muspel forge
 update projects/shop/ROADMAP.md
 update ROADMAP.md
 shop: "Upgrade the database driver" next:1 -> now:2
@@ -273,7 +273,7 @@ not listed. `--json` gives the same as data.
 
 `ROADMAP.md` and `HISTORY.md` are fully generated. Text about a project, such as its decisions or where its
 analyses live, goes in its `PROJECT.md`, which muspel only reads. A hand edit to a generated file is lost at the
-next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `muspel generate --check` changes
+next `forge`; with the Claude Code plugin, Claude is told so right after the edit. `muspel forge --check` changes
 nothing and exits with 1 when a file is out of date.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
@@ -378,15 +378,15 @@ children still open, and closes it anyway.
 
 An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
 
-Older trees used an issue as the epic. `muspel check` warns about each issue whose parent is an issue, and
+Older realms used an issue as the epic. `muspel check` warns about each issue whose parent is an issue, and
 `muspel epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
-rewrites the links to it across the tree, and deletes the issue note. The issue's scores and plan are dropped, so
+rewrites the links to it across the realm, and deletes the issue note. The issue's scores and plan are dropped, so
 move any work of its own into a new issue under the epic first.
 
 ## Linked issues and pull requests
 
 `muspel refresh` reads the state of every URL that an open note links to, in `blocked_by` or `upstream`, and
-reports what changed since the last refresh. Then it runs `generate`, so a note whose last blocker closed moves up
+reports what changed since the last refresh. Then it runs `forge`, so a note whose last blocker closed moves up
 in the roadmap:
 
 ```sh
@@ -412,8 +412,8 @@ written upstream.
 A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
 only for the site `twg` is signed in to.
 
-The states are kept in `.cache/upstream.json` in the tree. `check`, `generate` and the roadmaps read that cache and
-never go online. The folder holds its own `.gitignore`, so git ignores it wherever the tree lives. When a tool is
+The states are kept in `.cache/upstream.json` in the realm. `check`, `forge` and the roadmaps read that cache and
+never go online. The folder holds its own `.gitignore`, so git ignores it wherever the realm lives. When a tool is
 missing or fails, the last state read stays in the cache.
 
 Refresh changes your notes only when you ask. `--remove-closed-blockers` removes closed URLs from `blocked_by`. An
@@ -421,22 +421,22 @@ issue whose `upstream` link is closed is reported, and you close it with `muspel
 
 ## Commands
 
-Commands for the whole tree stay at the top level. The rest are grouped by what they act on: `muspel tree …`,
+Commands for the whole realm stay at the top level. The rest are grouped by what they act on: `muspel realm …`,
 `muspel project …`, `muspel issue …` and `muspel todo …`.
 
 | Command | Does |
 |---|---|
-| `muspel tree init <path>` | Creates a tree and adds it to the list of trees; the first becomes the default |
-| `muspel tree add\|remove <path>` | Adds an existing tree to the list, or takes one off it; its files stay. With no default set, an added tree becomes the default; removing the default leaves none |
-| `muspel tree list [--json]` | Lists the trees, marking the default and any that are missing |
-| `muspel tree which` | Prints the tree used here and the rule that chose it; exits with 1 when there is none |
-| `muspel tree default [<path> \| --unset]` | Shows, sets or clears the default tree |
+| `muspel realm init <path>` | Creates a realm and adds it to the list of realms; the first becomes the default |
+| `muspel realm add\|remove <path>` | Adds an existing realm to the list, or takes one off it; its files stay. With no default set, an added realm becomes the default; removing the default leaves none |
+| `muspel realm list [--json]` | Lists the realms, marking the default and any that are missing |
+| `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
+| `muspel realm default [<path> \| --unset]` | Shows, sets or clears the default realm |
 | `muspel check [--json]` | Validates the notes; exits with 1 on errors |
-| `muspel generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
-| `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
+| `muspel forge [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
+| `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `forge` |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel number [--dry-run] [--json]` | Numbers the notes that have no `id`, and starts every note's file name with its id |
-| `muspel prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
+| `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
@@ -463,7 +463,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 
 `muspel <command> --help` shows every option.
 
-When the tree sits inside a larger git repository, commit only the files a command changed. `generate`, `prune`,
+When the realm sits inside a larger git repository, commit only the files a command changed. `forge`, `burn`,
 `issue transfer` and `epic from-issue` take `--json` and list them as absolute paths, in `written` and `removed`,
 ready to name after `git commit --`:
 
@@ -545,7 +545,7 @@ from the outcomes.
 ```toml
 [history]
 retention_days = 365   # closed issues older than this leave HISTORY.md
-on_expiry = "drop"     # "drop": the note stays; "delete": `muspel generate` also deletes it
+on_expiry = "drop"     # "drop": the note stays; "delete": `muspel forge` also deletes it
 
 [findings]
 capture = "always"     # "always" | "ask" | "off"
@@ -564,15 +564,15 @@ ends, and that is the problem muspel was made for.
 | `ask` | At the end of the turn, it lists the findings not yet in a note and offers to write them |
 | `off` | Nothing; findings are written down only when you ask |
 
-With `on_expiry = "drop"`, an expired note stays until you run `muspel prune`, and `history` can still report on
+With `on_expiry = "drop"`, an expired note stays until you run `muspel burn`, and `history` can still report on
 it. `muspel check` lists expired notes as warnings.
 
-Each tree has its own `muspel.toml`, committed with the tree. The list of trees is per machine, in
-`~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel tree` commands write it; you can also
+Each realm has its own `muspel.toml`, committed with the realm. The list of realms is per machine, in
+`~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel realm` commands write it; you can also
 edit it by hand:
 
 ```toml
-trees = [
+realms = [
     "~/notes",
     "~/work/notes",
 ]
@@ -580,19 +580,19 @@ default = "~/notes"
 
 # folders with no remote, linked to a project with `muspel project link`
 [links]
-"~/scratch/prototype" = { tree = "~/notes", project = "app" }
+"~/scratch/prototype" = { realm = "~/notes", project = "app" }
 ```
 
-muspel finds the tree in this order, and uses the first match:
+muspel finds the realm in this order, and uses the first match:
 
-1. `--root <path>`
-2. the `MUSPEL_ROOT` environment variable
+1. `--realm <path>`
+2. the `MUSPEL_REALM` environment variable
 3. a `muspel.toml` in the working directory or a folder above it
-4. the listed tree with a project that links the current checkout's remote
+4. the listed realm with a project that links the current checkout's remote
 5. a folder linked in `[links]`, the working directory or the closest one above it
 6. `default`
 
-A repo linked in two listed trees is an error, because muspel cannot tell which one you mean. A listed tree whose
+A repo linked in two listed realms is an error, because muspel cannot tell which one you mean. A listed realm whose
 folder is gone is skipped.
 
 ## Claude Code plugin
@@ -606,7 +606,7 @@ claude plugin install muspel@muspel
 ```
 
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
-filing on GitHub and reports. Claude scores the issues itself with the tree's model, and asks you
+filing on GitHub and reports. Claude scores the issues itself with the realm's model, and asks you
 only about inputs it cannot place. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 
@@ -614,17 +614,17 @@ That rule is an instruction in the skill, so it is a safety net, not a guarantee
 `gh issue create` that Claude runs anyway. What does stop it is Claude Code's permission settings. Leave
 `gh issue create` and `gh api` out of your allowed commands, and Claude Code asks you before each one.
 
-The hooks connect every session to your tree, whichever repo you start Claude in:
+The hooks connect every session to your realm, whichever repo you start Claude in:
 
-- When a session starts, `muspel hook session-start` tells Claude where the tree is and which project the
+- When a session starts, `muspel hook session-start` tells Claude where the realm is and which project the
   current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
-  that is not linked, Claude gets the tree and the rule only.
+  that is not linked, Claude gets the realm and the rule only.
 - After each edit, `muspel hook post-edit` checks the note that changed and shows Claude any error. An edit
-  inside a generated block or `HISTORY.md` is reported too, since `generate` would overwrite it.
+  inside a generated block or `HISTORY.md` is reported too, since `forge` would overwrite it.
 - Before Claude stops, `muspel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
-  `muspel generate` and tells you the rank changes it prints.
+  `muspel forge` and tells you the rank changes it prints.
 
-The hooks do nothing outside a muspel tree, and nothing when the `muspel` command is not installed.
+The hooks do nothing outside a muspel realm, and nothing when the `muspel` command is not installed.
 
 ## Development
 
@@ -642,6 +642,9 @@ since hosted macOS runners can keep a job waiting for an hour.
 In Norse myth, Muspelheim is the realm of fire. Its sparks met the ice of Niflheim in the void Ginnungagap, and the
 world took shape there. muspel does the same for work: raw ideas, bugs and features go in, and come out scored,
 ranked and planned.
+
+A few commands keep the theme where the word still says what they do: a `realm` holds your projects,
+`forge` makes the roadmaps from the notes, and `burn` deletes closed notes past their time.
 
 ## License
 

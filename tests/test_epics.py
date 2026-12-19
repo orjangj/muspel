@@ -76,7 +76,7 @@ class EpicNewTest(EpicTestCase):
 class EpicParentTest(EpicTestCase):
     def test_issue_edit_parent_epic_ref_is_accepted(self):
         epic = self.epic("Login rework")
-        self.cli_ok("generate")
+        self.cli_ok("forge")
         issue = self.issue("Hash passwords")
 
         self.cli_ok("issue", "edit", str(issue), "--parent", "api:epics:1")
@@ -125,7 +125,7 @@ class EpicRoadmapTest(EpicTestCase):
     def test_roadmap_without_epics_has_no_epics_section(self):
         self.issue("Plain")
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertNotIn("## Epics", self.roadmap())
 
@@ -136,7 +136,7 @@ class EpicRoadmapTest(EpicTestCase):
         self.todo("Review", "--parent", str(epic))
         self.cli_ok("issue", "close", str(done))
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         section = self.section(self.roadmap(), "Epics")
         self.assertIn("| # | ID | Epic | Due | Done |", section)
@@ -146,7 +146,7 @@ class EpicRoadmapTest(EpicTestCase):
         self.epic("Login rework")
         self.todo("Review")
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         text = self.roadmap()
         self.assertLess(text.index("## Backlog"), text.index("## Epics"))
@@ -158,7 +158,7 @@ class EpicRoadmapTest(EpicTestCase):
         self.epic("Alpha")
         self.epic("Gamma", "--due", "2027-02-01")
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         section = self.section(self.roadmap(), "Epics")
         order = [
@@ -170,7 +170,7 @@ class EpicRoadmapTest(EpicTestCase):
         epic = self.epic("Login rework")
         self.cli_ok("epic", "close", str(epic))
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertNotIn("## Epics", self.roadmap())
 
@@ -178,24 +178,24 @@ class EpicRoadmapTest(EpicTestCase):
         epic = self.epic("Login rework")
         self.issue("Hash passwords", "--parent", str(epic))
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertIn(f"[Login rework](epics/{epic.name})", self.section(self.roadmap(), "Backlog"))
 
     def test_global_roadmap_lists_epics_with_project(self):
         self.epic("Login rework")
 
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         text = (self.root / "ROADMAP.md").read_text()
         self.assertIn("| # | ID | Epic | Project | Due | Done |", self.section(text, "Epics"))
 
     def test_generate_adding_epic_reports_no_rank_move(self):
         self.issue("Plain")
-        self.cli_ok("generate")
+        self.cli_ok("forge")
         self.epic("Login rework")
 
-        out = self.cli_ok("generate")
+        out = self.cli_ok("forge")
 
         self.assertNotIn("->", out)
 
@@ -212,7 +212,7 @@ class EpicRoadmapTest(EpicTestCase):
 class EpicCommandTest(EpicTestCase):
     def test_epic_show_by_reference_prints_note(self):
         self.epic("Login rework")
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         out = self.cli_ok("epic", "show", "api:epics:1")
 
@@ -349,7 +349,7 @@ class EpicChildrenTest(EpicTestCase):
         self.issue("Unrelated")
         self.todo("Rotate keys", "--parent", str(self.login))
         self.cli_ok("issue", "close", str(self.issue("Old step", "--parent", str(self.login))))
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
     def titles(self, *args, key):
         return [row["title"] for row in json.loads(self.cli_ok(*args, "--json"))[key]]

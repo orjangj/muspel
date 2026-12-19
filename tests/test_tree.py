@@ -146,7 +146,7 @@ class RegistryTest(RegistryTestCase):
     def test_read_user_config_tilde_path_is_expanded(self):
         path = user_config_path(self.config_home)
         path.parent.mkdir(parents=True)
-        path.write_text('trees = ["~/notes"]\ndefault = "~/notes"\n')
+        path.write_text('realms = ["~/notes"]\ndefault = "~/notes"\n')
 
         config = self.config()
 
@@ -173,14 +173,14 @@ class LocateTest(RegistryTestCase):
         project_file.write_text(project_file.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
 
     def test_locate_explicit_root_wins(self):
-        found = self.locate(self.a, env={"MUSPEL_ROOT": str(self.b)}, cli_root=self.b)
+        found = self.locate(self.a, env={"MUSPEL_REALM": str(self.b)}, cli_root=self.b)
 
-        self.assertEqual((found.root, found.reason), (self.b, "--root"))
+        self.assertEqual((found.root, found.reason), (self.b, "--realm"))
 
     def test_locate_env_beats_working_directory(self):
-        found = self.locate(self.a, env={"MUSPEL_ROOT": str(self.b)})
+        found = self.locate(self.a, env={"MUSPEL_REALM": str(self.b)})
 
-        self.assertEqual((found.root, found.reason), (self.b, "MUSPEL_ROOT"))
+        self.assertEqual((found.root, found.reason), (self.b, "MUSPEL_REALM"))
 
     def test_locate_inside_tree_walks_up(self):
         found = self.locate(self.a / "projects" / "shared")
@@ -226,7 +226,7 @@ class LocateTest(RegistryTestCase):
         message = str(ctx.exception)
         self.assertIn("github.com/acme/api is not linked", message)
         self.assertIn("default: not set", message)
-        self.assertIn("tree default", message)
+        self.assertIn("realm default", message)
 
     def test_locate_missing_listed_tree_is_skipped(self):
         self.link(self.b)

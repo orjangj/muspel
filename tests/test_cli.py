@@ -29,7 +29,7 @@ class CliTestCase(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def setup_tree(self):
-        self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 0)
+        self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 0)
         self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
 
 
@@ -51,71 +51,71 @@ class InitAddTest(CliTestCase):
         code, _, err = self.run_cli("check")
 
         self.assertEqual(code, 2)
-        self.assertIn("muspel tree init", err)
+        self.assertIn("muspel realm init", err)
 
 
 class TreeCommandTest(CliTestCase):
     def test_tree_init_prints_tree_and_lists_it(self):
-        code, out, _ = self.run_cli("tree", "init", str(self.root))
+        code, out, _ = self.run_cli("realm", "init", str(self.root))
 
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
-        self.assertIn(str(self.root), self.run_cli("tree", "list")[1])
+        self.assertIn(str(self.root), self.run_cli("realm", "list")[1])
 
     def test_tree_init_existing_tree_exits_two(self):
-        self.run_cli("tree", "init", str(self.root))
+        self.run_cli("realm", "init", str(self.root))
 
-        self.assertEqual(self.run_cli("tree", "init", str(self.root))[0], 2)
+        self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 2)
 
     def test_tree_init_relative_path_is_from_working_directory(self):
-        code, _, _ = self.run_cli("tree", "init", "notes")
+        code, _, _ = self.run_cli("realm", "init", "notes")
 
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "muspel.toml").is_file())
 
     def test_tree_list_empty_prints_nothing(self):
-        self.assertEqual(self.run_cli("tree", "list"), (0, "", ""))
+        self.assertEqual(self.run_cli("realm", "list"), (0, "", ""))
 
     def test_tree_list_marks_default_and_missing(self):
         other = self.tmp / "other"
-        self.run_cli("tree", "init", str(self.root))
-        self.run_cli("tree", "init", str(other))
+        self.run_cli("realm", "init", str(self.root))
+        self.run_cli("realm", "init", str(other))
         (other / "muspel.toml").unlink()
 
-        lines = self.run_cli("tree", "list")[1].splitlines()
+        lines = self.run_cli("realm", "list")[1].splitlines()
 
         self.assertEqual(lines, [f"{self.root} (default)", f"{other} (missing)"])
 
     def test_tree_list_json_has_version_and_flags(self):
         self.setup_tree()
 
-        data = json.loads(self.run_cli("tree", "list", "--json")[1])
+        data = json.loads(self.run_cli("realm", "list", "--json")[1])
 
-        self.assertEqual(data["version"], 3)
-        self.assertEqual(data["trees"], [{"path": str(self.root), "default": True, "missing": False}])
+        self.assertEqual(data["version"], 4)
+        self.assertEqual(data["realms"], [{"path": str(self.root), "default": True, "missing": False}])
 
     def test_tree_remove_unlists_and_keeps_files(self):
         self.setup_tree()
 
-        code, _, _ = self.run_cli("tree", "remove", str(self.root))
+        code, _, _ = self.run_cli("realm", "remove", str(self.root))
 
         self.assertEqual(code, 0)
-        self.assertEqual(self.run_cli("tree", "list")[1], "")
+        self.assertEqual(self.run_cli("realm", "list")[1], "")
         self.assertTrue((self.root / "muspel.toml").is_file())
 
     def test_tree_add_folder_without_toml_exits_two(self):
-        self.assertEqual(self.run_cli("tree", "add", str(self.tmp))[0], 2)
+        self.assertEqual(self.run_cli("realm", "add", str(self.tmp))[0], 2)
 
     def test_tree_default_without_argument_prints_default(self):
         self.setup_tree()
 
-        self.assertEqual(self.run_cli("tree", "default"), (0, f"{self.root}\n", ""))
+        self.assertEqual(self.run_cli("realm", "default"), (0, f"{self.root}\n", ""))
 
     def test_tree_default_none_set_exits_one(self):
-        self.assertEqual(self.run_cli("tree", "default")[0], 1)
+        self.assertEqual(self.run_cli("realm", "default")[0], 1)
 
     def test_tree_default_path_and_unset_together_exits_two(self):
-        code, _, err = self.run_cli("tree", "default", str(self.root), "--unset")
+        code, _, err = self.run_cli("realm", "default", str(self.root), "--unset")
 
         self.assertEqual(code, 2)
         self.assertIn("not allowed with", err)
@@ -123,12 +123,12 @@ class TreeCommandTest(CliTestCase):
     def test_tree_which_prints_tree_and_rule(self):
         self.setup_tree()
 
-        code, out, _ = self.run_cli("tree", "which")
+        code, out, _ = self.run_cli("realm", "which")
 
         self.assertEqual((code, out), (0, f"{self.root} (default)\n"))
 
     def test_tree_which_no_tree_exits_one_with_report(self):
-        code, _, err = self.run_cli("tree", "which")
+        code, _, err = self.run_cli("realm", "which")
 
         self.assertEqual(code, 1)
         self.assertIn("default: not set", err)
@@ -181,11 +181,11 @@ class ProjectAddRepoTest(CliTestCase):
 class PathLinkCliTest(CliTestCase):
     def test_project_link_plain_folder_then_new_issue_needs_no_project(self):
         self.setup_tree()
-        self.run_cli("tree", "default", "--unset")
+        self.run_cli("realm", "default", "--unset")
         folder = self.tmp / "scratch"
         folder.mkdir()
 
-        code, out, _ = self.run_cli("project", "link", "api", str(folder), "--root", str(self.root))
+        code, out, _ = self.run_cli("project", "link", "api", str(folder), "--realm", str(self.root))
         new_code, new_out, _ = self.run_cli("issue", "new", "task", "Try it", cwd=folder)
 
         self.assertEqual(code, 0)
@@ -253,9 +253,9 @@ class NewCheckGenerateShowTest(CliTestCase):
     def test_generate_check_exit_one_when_stale_zero_when_current(self):
         self.run_cli("issue", "new", "-p", "api", "task", "One")
 
-        stale, _, _ = self.run_cli("generate", "--check")
-        self.run_cli("generate")
-        current, _, _ = self.run_cli("generate", "--check")
+        stale, _, _ = self.run_cli("forge", "--check")
+        self.run_cli("forge")
+        current, _, _ = self.run_cli("forge", "--check")
 
         self.assertEqual((stale, current), (1, 0))
 
@@ -263,7 +263,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.run_cli("issue", "new", "-p", "api", "task", "Only one")
         note = self.root / "projects" / "api" / "issues" / "1-only-one.md"
         note.write_text(note.read_text().replace("plan: backlog", "plan: now"))
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         code, out, _ = self.run_cli("issue", "show", "api:now:1")
 
@@ -272,7 +272,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
     def test_show_path_prints_only_path(self):
         self.run_cli("issue", "new", "-p", "api", "task", "Only one")
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         _, out, _ = self.run_cli("issue", "show", "--path", "api:backlog:1")
 
@@ -356,7 +356,7 @@ class NewCheckGenerateShowTest(CliTestCase):
             path.read_text().replace("status: open", "status: done").replace("since: 2026-12-17", "since: 2024-01-01")
         )
 
-        code, out, _ = self.run_cli("prune", "--dry-run")
+        code, out, _ = self.run_cli("burn", "--dry-run")
 
         self.assertEqual(code, 0)
         self.assertIn("ancient.md", out)
@@ -371,7 +371,7 @@ class HookTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("generate")
+        self.run_cli("forge")
 
     def hook(self, event, payload):
         out, err = io.StringIO(), io.StringIO()
@@ -407,7 +407,7 @@ class HookTest(CliTestCase):
         code, err = self.hook("stop", {"cwd": str(self.tmp), "stop_hook_active": False})
 
         self.assertEqual(code, 2)
-        self.assertIn("muspel generate", err)
+        self.assertIn("muspel forge", err)
 
     def test_hook_stop_already_continuing_exits_zero(self):
         self.run_cli("issue", "new", "-p", "api", "task", "New")
@@ -446,7 +446,7 @@ class SessionStartHookTest(CliTestCase):
 
     def test_session_start_unlinked_folder_without_default_prints_nothing(self):
         self.setup_tree()
-        self.run_cli("tree", "default", "--unset")
+        self.run_cli("realm", "default", "--unset")
 
         self.assertEqual(self.session_start(self.tmp), (0, ""))
 
@@ -465,7 +465,7 @@ class SessionStartHookTest(CliTestCase):
         checkout = self.linked_checkout()
         path = Path(self.run_cli("issue", "new", "-p", "api", "task", "First thing")[1].strip())
         path.write_text(path.read_text().replace("plan: backlog", "plan: now"))
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         _, out = self.session_start(checkout)
 
@@ -545,7 +545,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 3, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 4, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):
@@ -569,8 +569,8 @@ class CommandSurfaceTest(CliTestCase):
 
     def test_root_option_after_command_is_accepted(self):
         other = self.tmp / "other"
-        self.run_cli("tree", "init", str(other))
-        self.run_cli("project", "add", "solo", "x", "--root", str(other))
+        self.run_cli("realm", "init", str(other))
+        self.run_cli("project", "add", "solo", "x", "--realm", str(other))
 
         self.assertTrue((other / "projects" / "solo").is_dir())
 
@@ -594,7 +594,7 @@ class CommandSurfaceTest(CliTestCase):
 
     def test_close_by_reference_works(self):
         self.new("Ref close")
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         self.assertEqual(self.run_cli("issue", "close", "api:backlog:1")[0], 0)
 
@@ -709,7 +709,7 @@ class GeneratedGuardTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("generate")
+        self.run_cli("forge")
 
     def post_edit(self, path):
         out, err = io.StringIO(), io.StringIO()

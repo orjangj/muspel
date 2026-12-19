@@ -324,7 +324,7 @@ class TodoCliTest(CliTestCase):
 
     def test_todo_close_by_reference(self):
         path = self.new()
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         self.run_cli("todo", "close", "api:todos:1")
 

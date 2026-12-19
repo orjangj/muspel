@@ -114,7 +114,7 @@ class ScoringCheckTest(TreeTestCase):
 
     def test_check_score_of_another_model_warns(self):
         errors, warnings = self.check(score={"priority": 7})
-        self.assertIn("score has the inputs of the manual model; this tree scores with wsjf", warnings)
+        self.assertIn("score has the inputs of the manual model; this realm scores with wsjf", warnings)
         self.assertEqual(errors, [])
 
     def test_check_unknown_input_is_an_error(self):
@@ -127,11 +127,11 @@ class ScoringCheckTest(TreeTestCase):
 
     def test_check_old_confident_score_is_an_error(self):
         errors, _ = self.check(score="confident")
-        self.assertIn("`score: confident` is from the old scoring; this tree scores with wsjf", errors)
+        self.assertIn("`score: confident` is from the old scoring; this realm scores with wsjf", errors)
 
     def test_check_old_score_fields_are_an_error_that_names_the_model(self):
         errors, _ = self.check(complexity=2)
-        self.assertIn("`complexity` is from the old scoring; this tree scores with wsjf", errors)
+        self.assertIn("`complexity` is from the old scoring; this realm scores with wsjf", errors)
 
 
 class ScoreEditTest(TreeTestCase):
@@ -215,7 +215,7 @@ class ScoreNewTest(TreeTestCase):
 class ScoreCliTest(TreeTestCase):
     def run_cli(self, *args):
         return subprocess.run(
-            [sys.executable, "-m", "muspel", "--root", str(self.root), *args],
+            [sys.executable, "-m", "muspel", "--realm", str(self.root), *args],
             capture_output=True,
             text=True,
             env={"PYTHONPATH": "src", "XDG_CONFIG_HOME": str(self.config_home)},

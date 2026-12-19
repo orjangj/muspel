@@ -115,12 +115,12 @@ class GenerateCliMovesTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.run_cli("issue", "new", "task", "First", "-p", "api")
-        self.run_cli("generate")
+        self.run_cli("forge")
 
     def test_generate_prints_moves_after_updated_files(self):
         self.run_cli("issue", "new", "task", "Second", "-p", "api")
 
-        _, out, _ = self.run_cli("generate")
+        _, out, _ = self.run_cli("forge")
 
         self.assertEqual(
             out.splitlines(),
@@ -130,7 +130,7 @@ class GenerateCliMovesTest(CliTestCase):
     def test_generate_json_lists_files_and_moves(self):
         self.run_cli("issue", "new", "task", "Second", "-p", "api")
 
-        _, out, _ = self.run_cli("generate", "--json")
+        _, out, _ = self.run_cli("forge", "--json")
 
         data = json.loads(out)
         self.assertEqual(data["changed"], ["projects/api/ROADMAP.md", "ROADMAP.md"])

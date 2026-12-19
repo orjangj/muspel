@@ -1,6 +1,6 @@
 # Scoring
 
-A tree scores its issues with one model, named in `muspel.toml`. WSJF is the default; `manual` lets you set the
+A realm scores its issues with one model, named in `muspel.toml`. WSJF is the default; `manual` lets you set the
 priority by hand.
 
 ```toml
@@ -9,7 +9,7 @@ model = "wsjf"   # or "manual"
 ```
 
 The priority sorts a roadmap section, higher first. It never moves an issue between Now, Next and Backlog. Each
-model has its own scale, given below; a tree uses one model, so its priorities are always comparable.
+model has its own scale, given below; a realm uses one model, so its priorities are always comparable.
 
 ## WSJF
 
@@ -51,7 +51,7 @@ time_criticality is new; it lets a deadline lift an issue that would otherwise w
 Beyond the 8 row:
 
 - **13**: about a quarter of work, or a value, deadline or harm clearly past the 8 row.
-- **20**: off the chart; use it to mark that an input dwarfs every other issue in the tree.
+- **20**: off the chart; use it to mark that an input dwarfs every other issue in the realm.
 
 A job_size of 13 or 20 means the issue should be split into issues that each deliver a result of their own.
 

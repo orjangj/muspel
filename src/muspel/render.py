@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 3
+JSON_VERSION = 4
 SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog", "epics": "Epics", "todos": "Todos"}
 TODOS = "todos"
 EPICS = "epics"
@@ -555,7 +555,7 @@ def roadmap_rows(tree, project, plan):
     roadmap = tree.root / "ROADMAP.md" if project is None else tree.project_dir(project) / "ROADMAP.md"
     text = generated_block(roadmap.read_text()) if roadmap.is_file() else None
     if text is None:
-        raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel generate`")
+        raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel forge`")
     match = re.search(rf"^## {SECTION_TITLES[plan]}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     rows = [ROW.match(line) for line in (match.group(1) if match else "").splitlines()]
     return [(roadmap.parent / r.group(3)).resolve() for r in rows if r]

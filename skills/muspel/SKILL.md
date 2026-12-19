@@ -5,7 +5,7 @@ description: Plan and track work as muspel issue notes. Use when the user asks t
 
 # muspel
 
-muspel keeps work as markdown issue notes with frontmatter, in a tree marked by `muspel.toml`. The `muspel`
+muspel keeps work as markdown issue notes with frontmatter, in a realm marked by `muspel.toml`. The `muspel`
 command validates the notes and generates ranked roadmaps from them. You do the judgement: writing notes, scoring,
 triage and reports. The command does the bookkeeping. Never edit a `ROADMAP.md` or `HISTORY.md` by hand.
 
@@ -18,7 +18,7 @@ you need it.
 Run `muspel --help` and `muspel <command> --help` for the exact options. Use `--json` when you need to read
 results; it is versioned (`"version": 1`).
 
-## Tree
+## Realm
 
 ```
 muspel.toml
@@ -31,10 +31,10 @@ projects/<project>/todos/*.md  the todo notes: dated work outside the ranking
 projects/shared/                issues with no project, or with several
 ```
 
-muspel finds the tree from `--root`, then `MUSPEL_ROOT`, then a `muspel.toml` above the working directory, then the
-listed tree that links the current checkout's remote, then a folder linked on this machine, then the default tree.
-`muspel tree which` shows the choice. When no tree is found, say so and suggest `muspel project link <project>` or
-`muspel tree default <tree>`; never create a tree unless asked. Inside a folder linked to a project
+muspel finds the realm from `--realm`, then `MUSPEL_REALM`, then a `muspel.toml` above the working directory, then the
+listed realm that links the current checkout's remote, then a folder linked on this machine, then the default realm.
+`muspel realm which` shows the choice. When no realm is found, say so and suggest `muspel project link <project>` or
+`muspel realm default <realm>`; never create a realm unless asked. Inside a folder linked to a project
 (`muspel project which`), commands that take a project default to it. Change a project's description with
 `muspel project edit <project> --description <text>`, never by hand.
 
@@ -120,7 +120,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 - Put the parts under one epic, and set `blocked_by` where one part must wait for another.
 - Show the proposed split to the user before writing more than one note.
 
-**Score.** You score, not the user. The tree's model is `[scoring] model` in `muspel.toml`, `wsjf` when unset.
+**Score.** You score, not the user. The realm's model is `[scoring] model` in `muspel.toml`, `wsjf` when unset.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score time_criticality=5
 --score risk_reduction=8 --score job_size=2`. When you cannot place an input, write in the note what you are unsure
@@ -165,11 +165,11 @@ are not supported yet.
 project and epic, lead with outcomes, not issue counts. For a status report, add `muspel issue list --json --plan now`
 for work in progress and `--plan next` for what comes next. For repos on github.com, `gh` can add merged PRs and release tags.
 
-**End of a turn that changed notes.** Run `muspel check`; fix every error. Then `muspel generate`: after the files it
+**End of a turn that changed notes.** Run `muspel check`; fix every error. Then `muspel forge`: after the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
-When the tree sits in a larger git repo and you commit it, name exactly the files your commands changed: run
-`generate`, `prune`, `issue transfer` and `epic from-issue` with `--json` and take the paths from `written` and
+When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
+`forge`, `burn`, `issue transfer` and `epic from-issue` with `--json` and take the paths from `written` and
 `removed`, plus the notes you edited yourself.
 
 ## Findings
@@ -178,7 +178,7 @@ When the tree sits in a larger git repo and you commit it, name exactly the file
 up during any work, not only planning.
 
 - `always` (default): before the turn ends, write each finding to an issue note and each decision to the note it
-  concerns. Search the tree for an existing note first. Say in the reply where it was written.
+  concerns. Search the realm for an existing note first. Say in the reply where it was written.
 - `ask`: at the end of the turn, list the findings that are not in a note yet and offer to write them.
 - `off`: no rule.
 
@@ -187,8 +187,8 @@ up during any work, not only planning.
 The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
 (`uv tool install git+https://github.com/orjangj/muspel`).
 
-- `muspel hook session-start` adds the tree, the current repo's project and its Now list, and the findings rule
+- `muspel hook session-start` adds the realm, the current repo's project and its Now list, and the findings rule
   to the session.
 - `muspel hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
-- `muspel hook stop` reports roadmaps that are out of date; run `muspel generate` and pass on the rank changes it prints.
+- `muspel hook stop` reports roadmaps that are out of date; run `muspel forge` and pass on the rank changes it prints.

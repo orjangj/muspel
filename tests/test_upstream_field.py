@@ -22,7 +22,7 @@ class UpstreamFieldTest(EpicTestCase):
         path = self.issue("A")
 
         self.cli_ok("issue", "edit", str(path), "--upstream", PR)
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertEqual(self.meta(path)["upstream"], PR)
         self.assertIn("| Upstream |", self.roadmap())
@@ -41,7 +41,7 @@ class UpstreamFieldTest(EpicTestCase):
         path.write_text(text)
 
         code, result = self.check()
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertEqual(code, 0)
         messages = [f["message"] for f in result["findings"] if f["level"] == "warning"]
@@ -79,7 +79,7 @@ class UpstreamFieldTest(EpicTestCase):
 
         self.cli_ok("issue", "edit", str(path), "--upstream", JIRA)
         code, _ = self.check()
-        self.cli_ok("generate")
+        self.cli_ok("forge")
 
         self.assertEqual(code, 0)
         self.assertIn(f"[API-18]({JIRA})", self.roadmap())

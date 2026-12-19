@@ -72,16 +72,16 @@ def _validate(issue, tree, today, projects, repos_of):
         errors.append("evidence is for bugs only")
 
     model = issue.model
-    errors += [f"`{k}` is from the old scoring; this tree scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
+    errors += [f"`{k}` is from the old scoring; this realm scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
     raw = m.get("score")
     score = issue.score
     owner = model_of(score)
     if raw in OLD_SCORE_VALUES:
-        errors.append(f"`score: {raw}` is from the old scoring; this tree scores with {model.name}")
+        errors.append(f"`score: {raw}` is from the old scoring; this realm scores with {model.name}")
     elif raw not in (None, "") and not isinstance(raw, dict):
         errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
     elif owner is not None and owner is not model:
-        warnings.append(f"score has the inputs of the {owner.name} model; this tree scores with {model.name}")
+        warnings.append(f"score has the inputs of the {owner.name} model; this realm scores with {model.name}")
     else:
         for key, value in score.items():
             if key not in model.inputs:
@@ -141,7 +141,7 @@ def _validate(issue, tree, today, projects, repos_of):
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
         days = tree.config.retention_days
-        warnings.append(f"closed more than {days} days ago (expired); `muspel prune` deletes it")
+        warnings.append(f"closed more than {days} days ago (expired); `muspel burn` deletes it")
     return errors, warnings
 
 

@@ -236,7 +236,7 @@ class IdOutputTest(CliTestCase):
         self.assertIn("no note api:9", err)
 
     def test_roadmap_row_shows_reference_after_rank(self):
-        self.run_cli("generate")
+        self.run_cli("forge")
 
         text = (self.root / "projects" / "api" / "ROADMAP.md").read_text()
         self.assertIn("| 1 | api:1 | [Fix login](issues/1-fix-login.md) |", text)

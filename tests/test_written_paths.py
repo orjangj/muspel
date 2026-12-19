@@ -10,10 +10,10 @@ class WrittenPathsTest(EpicTestCase):
 
     def test_generate_json_lists_written_files_as_absolute_paths(self):
         self.issue("A")
-        self.run_cli("generate")
+        self.run_cli("forge")
         self.issue("B")
 
-        data = self.json_of("generate")
+        data = self.json_of("forge")
 
         roadmap = str(self.root / "projects" / "api" / "ROADMAP.md")
         self.assertIn(roadmap, data["written"])
@@ -55,13 +55,13 @@ class WrittenPathsTest(EpicTestCase):
         text = expired.read_text().replace("since: 2026-12-17", "since: 2020-01-01")
         expired.write_text(text)
 
-        data = self.json_of("prune")
+        data = self.json_of("burn")
 
         self.assertEqual(data["removed"], [str(expired)])
         self.assertIn(str(self.root / "projects" / "api" / "ROADMAP.md"), data["written"])
 
     def test_prune_dry_run_json_writes_nothing(self):
-        data = self.json_of("prune", "--dry-run")
+        data = self.json_of("burn", "--dry-run")
 
         self.assertEqual((data["written"], data["removed"]), ([], []))
 
