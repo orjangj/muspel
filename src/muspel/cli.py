@@ -1,4 +1,4 @@
-"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `check` found errors, 2 usage or realm error."""
+"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `trial` found errors, 2 usage or realm error."""
 
 import argparse
 import datetime
@@ -134,7 +134,7 @@ def build_parser():
     group.add_argument("--unset", action="store_true", help="clear the default")
 
     # Tree-wide commands.
-    p = command(top, "check", "validate the issue notes; exit 1 on errors")
+    p = command(top, "trial", "put the notes to the test: report errors and warnings")
     p.add_argument("--json", action="store_true")
     p = command(top, "forge", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
@@ -700,7 +700,7 @@ def _run(args, env, cwd, today):
         return _run_epic(args, tree, cwd, today, config_home)
     if args.command == "list":
         return _run_list(args, tree)
-    if args.command == "check":
+    if args.command == "trial":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")
         count, todos = len(tree.issues()), len(tree.todos())
@@ -866,7 +866,7 @@ def _hook(event, stdin, env, today):
             return 0
         errors = [f for f in check_tree(tree, today=today) if f.level == "error" and f.path.resolve() == path.resolve()]
         for finding in errors:
-            print(f"muspel check: {finding.format(tree.root)}", file=sys.stderr)
+            print(f"muspel trial: {finding.format(tree.root)}", file=sys.stderr)
         return 2 if errors else 0
     if payload.get("stop_hook_active"):
         return 0

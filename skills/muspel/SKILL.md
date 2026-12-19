@@ -1,6 +1,6 @@
 ---
 name: muspel
-description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a reference like `api:14`, `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a check error or stale roadmaps.
+description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a reference like `api:14`, `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a trial error or stale roadmaps.
 ---
 
 # muspel
@@ -68,14 +68,14 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - An epic groups the issues and todos that serve one goal (`muspel epic new <title> [--due]`, in
   `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
-  always an epic; a todo's is an epic or the issue it serves. When `check` warns that a parent is an issue,
+  always an epic; a todo's is an epic or the issue it serves. When `trial` warns that a parent is an issue,
   suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
   issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
   their own; steps toward one result stay in one issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
   A blocked issue ranks last in its section. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
-  Backlog; `check` warns about that.
+  Backlog; `trial` warns about that.
 - A URL in `blocked_by` or `upstream` counts as open until `muspel forge --fetch` reads it as closed through `gh`
   or `twg`. Run `forge --fetch` when the user asks what is unblocked or whether linked work merged, and before
   planning or a report; tell the user what it reports, including unknown URLs and issues closed upstream. A closed
@@ -166,7 +166,7 @@ are not supported yet.
 project and epic, lead with outcomes, not issue counts. For a status report, add `muspel issue list --json --plan now`
 for work in progress and `--plan next` for what comes next. For repos on github.com, `gh` can add merged PRs and release tags.
 
-**End of a turn that changed notes.** Run `muspel check`; fix every error. Then `muspel forge`: after the files it
+**End of a turn that changed notes.** Run `muspel trial`; fix every error. Then `muspel forge`: after the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
 When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
@@ -190,6 +190,6 @@ The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; t
 
 - `muspel hook session-start` adds the realm, the current repo's project and its Now list, and the findings rule
   to the session.
-- `muspel hook post-edit` reports `check` errors in the note just edited, and edits inside a generated block or
+- `muspel hook post-edit` reports `trial` errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
 - `muspel hook stop` reports roadmaps that are out of date; run `muspel forge` and pass on the rank changes it prints.
