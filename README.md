@@ -432,10 +432,9 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel realm default [<path> \| --unset]` | Shows, sets or clears the default realm |
 | `muspel check [--json]` | Validates the notes; exits with 1 on errors |
-| `muspel forge [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
+| `muspel forge [--check] [--json]` | Numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
 | `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `forge` |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
-| `muspel number [--dry-run] [--json]` | Numbers the notes that have no `id`, and starts every note's file name with its id |
 | `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
@@ -488,13 +487,17 @@ muspel gives a new note the project's next number. The counter is `next_id` in t
 number stays taken after its note is deleted. A note moved to another project with `muspel issue transfer` gets a
 new number there.
 
-A note written by hand has no number yet, and `muspel check` reports it. `muspel number` numbers every such note in
-the order they were created, renames the files and repoints the links to them:
+A note written by hand has no number yet, and `muspel check` warns about it. The next `muspel forge` gives it one,
+in the order such notes were created, starts its file name with it and repoints the links to it:
 
 ```sh
-$ muspel number
-shop:15 projects/shop/issues/retry-failed-payments.md -> 15-retry-failed-payments.md
+$ muspel forge
+numbered shop:15 projects/shop/issues/retry-failed-payments.md -> 15-retry-failed-payments.md
+update projects/shop/ROADMAP.md
 ```
+
+Links to the note from files outside the realm are not followed, so number a note before you link to it from
+elsewhere.
 
 Roadmap rows also have a rank reference. `shop:now:1` is row 1 of Now in the shop roadmap; `now:2` is row 2 of Now
 in the global roadmap. `shop:todos:1` and `todos:1` point at rows of the Todos tables the same way, and
@@ -510,7 +513,7 @@ A rank reads the roadmap as last generated. When scores change, ranks move, so a
 hand. Use the number anywhere it has to last, and link to the note's file in notes.
 
 Two sessions that create notes in one project at the same time can take the same number. `muspel check` warns
-about a number used twice; renumber one of the notes by hand, or remove its `id` and run `muspel number`.
+about a number used twice; renumber one of the notes by hand, or remove its `id` and run `muspel forge`.
 
 ## History and reports
 

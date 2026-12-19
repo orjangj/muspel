@@ -424,6 +424,8 @@ class Generated:
     changed: list  # files whose content differs from what generate writes
     deleted: list  # expired notes removed by on_expiry = "delete"
     moves: list = field(default_factory=list)  # Move, for each project roadmap that had a generated block
+    numbered: list = field(default_factory=list)  # Numbered, for each note that got an id or a new file name
+    renamed: object = None  # Touched: the notes numbering wrote and removed
 
 
 def _rows(text, folder):
@@ -501,7 +503,12 @@ def _moves(project, old, new, notes):
 
 
 def generate(tree, today, check=False):
-    """Rewrite every roadmap block and HISTORY.md. With check, write and delete nothing; report what would change."""
+    """Number the notes that need it, then rewrite every roadmap and HISTORY.md. With check, write and delete
+    nothing; report what would change."""
+    from muspel.ops import Touched, number_notes
+
+    renamed = Touched()
+    numbered = number_notes(tree, dry_run=check, touched=renamed)
     issues = tree.issues()
     deleted = []
     if tree.config.on_expiry == "delete":
@@ -533,6 +540,9 @@ def generate(tree, today, check=False):
     for name in tree.projects():
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         old = _rows(current(roadmap), roadmap.parent) if roadmap.exists() else {}
+        if old is not None and not check:  # a note numbering renamed keeps its row
+            renames = {n.old: n.new for n in numbered}
+            old = {renames.get(path, path): row for path, row in old.items()}
         if old is not None and roadmap in changed:
             moves += _moves(name, old, _rows(outputs[roadmap], roadmap.parent), notes)
     if not check:
@@ -540,7 +550,7 @@ def generate(tree, today, check=False):
             path.unlink()
         for path in changed:
             path.write_text(outputs[path])
-    return Generated(changed, deleted, moves)
+    return Generated(changed, deleted, moves, numbered, renamed)
 
 
 def project_roadmap(tree, name, content):

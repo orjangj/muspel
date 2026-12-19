@@ -517,8 +517,8 @@ class Numbered:
 
 
 def number_notes(tree, dry_run=False, touched=None):
-    """Give each note without an id the next number of its project, in created order, and start every note's file
-    name with its id. Links, parents and blockers that name a renamed note follow it."""
+    """Give each note without an id the next number of its project, in created order, and start its file name with
+    that id. Links, parents and blockers that name a renamed note follow it."""
     numbered = []
     for project in tree.projects():
         notes = _project_notes(tree, project)
@@ -527,7 +527,6 @@ def number_notes(tree, dry_run=False, touched=None):
         for note in sorted((n for n in notes if n.id is None), key=lambda n: (str(n.meta.get("created")), n.path.name)):
             plan.append((note, next_id))
             next_id += 1
-        plan += [(n, n.id) for n in notes if n.id and not n.path.name.startswith(f"{n.id}-")]
         for note, number in plan:
             old = note.path.resolve()
             new = _free_path(old.with_name(f"{number}-{old.name}"))

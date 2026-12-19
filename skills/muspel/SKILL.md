@@ -135,8 +135,8 @@ is enough to file it with `reproduced`, or with `static` and `observed` together
 
 **Resolve a reference.** `api:14` is note 14 of project api, whatever its kind, and never changes: use it when you
 name a note to the user or in a commit. `muspel issue show api:14`. A rank (`api:now:1`, `now:2`) is valid only for
-the roadmap as last generated. Never count rows yourself. When `check` reports a note without an id, run
-`muspel number`.
+the roadmap as last generated. Never count rows yourself. A note written by hand gets its id at the next
+`muspel forge`.
 
 **Plan.** Read `muspel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough

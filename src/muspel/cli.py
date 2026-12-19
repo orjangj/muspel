@@ -31,7 +31,6 @@ from muspel.ops import (
     new_issue,
     new_todo,
     notes_json,
-    number_notes,
     plan_link,
     projects_json,
     prune,
@@ -154,11 +153,6 @@ def build_parser():
     p.add_argument("--until", metavar="YYYY-MM-DD")
     p.add_argument("--wontfix", action="store_true", help="include issues closed as won't fix")
     p.add_argument("--json", action="store_true")
-    p = command(
-        top, "number", "give notes without an id the next number of their project, and start file names with it"
-    )
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--json", action="store_true", help="print the numbered notes and every file written and removed")
     p = command(top, "burn", "delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
@@ -391,13 +385,15 @@ def _print_issues(tree, text, as_json, paths=False):
 
 def _print_generated(tree, result, check):
     prefix = "would " if check else ""
+    for n in result.numbered:
+        print(f"{'would number' if check else 'numbered'} {n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
     for path in result.deleted:
         print(f"{prefix}delete expired {path.relative_to(tree.root)}")
     for path in result.changed:
         print(f"{prefix}update {path.relative_to(tree.root)}")
     for move in result.moves:
         print(move.format())
-    if not check and not result.changed:
+    if not check and not result.changed and not result.numbered:
         print("up to date")
 
 
@@ -422,6 +418,10 @@ def _generated_touched(result, check=False):
     """The files generate wrote and removed, as a Touched; nothing when it only checked."""
     touched = Touched()
     if not check:
+        for path in result.renamed.written:
+            touched.write(path)
+        for path in result.renamed.removed:
+            touched.remove(path)
         for path in result.changed:
             touched.write(path)
         for path in result.deleted:
@@ -752,6 +752,14 @@ def _run(args, env, cwd, today):
                         "changed": [str(p.relative_to(tree.root)) for p in result.changed],
                         "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
                         "moves": [m.to_json(tree.root) for m in result.moves],
+                        "numbered": [
+                            {
+                                "ref": n.ref,
+                                "from": str(n.old.relative_to(tree.root)),
+                                "to": str(n.new.relative_to(tree.root)),
+                            }
+                            for n in result.numbered
+                        ],
                         **_generated_touched(result, args.check).to_json(),
                     },
                     indent=2,
@@ -760,7 +768,7 @@ def _run(args, env, cwd, today):
         else:
             _print_generated(tree, result, args.check)
         if args.check:
-            return 1 if result.changed or result.deleted else 0
+            return 1 if result.changed or result.deleted or result.numbered else 0
     elif args.command == "history":
         if args.project:
             tree.require_project(args.project)
@@ -770,24 +778,6 @@ def _run(args, env, cwd, today):
         print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
         if args.json:
             print()
-    elif args.command == "number":
-        touched = Touched()
-        numbered = number_notes(tree, dry_run=args.dry_run, touched=touched)
-        if numbered and not args.dry_run:
-            for path in _generated_touched(generate(tree, today=today)).written:
-                touched.write(path)
-        if args.json:
-            rows = [{"ref": n.ref, "from": str(n.old), "to": str(n.new)} for n in numbered]
-            print(
-                json.dumps(
-                    {"version": JSON_VERSION, "dry_run": args.dry_run, "numbered": rows, **touched.to_json()}, indent=2
-                )
-            )
-            return 0
-        for n in numbered:
-            print(f"{n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
-        if not numbered:
-            print("every note has an id")
     elif args.command == "burn":
         touched = Touched()
         pruned = prune(tree, today=today, dry_run=args.dry_run, touched=touched)
@@ -893,8 +883,9 @@ def _hook(event, stdin, env, today):
         result = generate(tree, today=today, check=True)
     except MuspelError:
         return 0
-    if result.changed or result.deleted:
-        files = ", ".join(str(p.relative_to(tree.root)) for p in result.changed + result.deleted)
+    if result.changed or result.deleted or result.numbered:
+        paths = result.changed + result.deleted + [n.old for n in result.numbered]
+        files = ", ".join(str(p.relative_to(tree.root)) for p in paths)
         print(
             f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel forge`, "
             "and tell the user the rank changes it prints.",

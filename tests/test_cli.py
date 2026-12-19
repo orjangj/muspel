@@ -705,6 +705,40 @@ class IssueEditTransferSearchTest(CliTestCase):
         self.assertIn("shared", names)
 
 
+class ForgeNumbersCliTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.hand_note("x.md")
+
+    def hand_note(self, name):
+        note = self.root / "projects" / "api" / "issues" / name
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(
+            "---\ntype: task\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: now\n---\n\n# X\n"
+        )
+
+    def test_forge_prints_the_notes_it_numbered(self):
+        code, out, err = self.run_cli("forge")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("numbered api:1 projects/api/issues/x.md -> 1-x.md", out)
+
+    def test_forge_check_with_a_note_to_number_exits_one(self):
+        self.run_cli("forge")
+        self.hand_note("y.md")
+
+        self.assertEqual(self.run_cli("forge", "--check")[0], 1)
+
+    def test_forge_json_lists_numbered_notes(self):
+        _, out, _ = self.run_cli("forge", "--json")
+
+        self.assertEqual(json.loads(out)["numbered"][0]["ref"], "api:1")
+
+    def test_number_command_is_gone(self):
+        self.assertEqual(self.run_cli("number")[0], 2)
+
+
 class GeneratedGuardTest(CliTestCase):
     def setUp(self):
         super().setUp()

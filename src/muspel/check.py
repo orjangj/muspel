@@ -171,19 +171,21 @@ def _dated_errors(note, keys):
 
 def _id_errors(note):
     if "id" not in note.meta or note.meta.get("id") in ("", None):
-        return ["no id; run `muspel number`"]
+        return []  # forge numbers it; check warns
     if note.id is None:
         return [f"id '{note.meta.get('id')}' must be a whole number, at least 1"]
     return []
 
 
 def _id_warnings(tree, metas):
-    """A number used twice in one project, or one the project's counter would hand out again."""
-    by_project = {}
+    """A note with no id yet, a number used twice in one project, or one the project's counter would hand out
+    again."""
+    by_project, findings = {}, []
     for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
-        if note.id:
+        if note.meta.get("id") in (None, ""):
+            findings.append(Finding(note.path, "warning", "no id yet; `muspel forge` gives it one"))
+        elif note.id:
             by_project.setdefault(note.project, []).append(note)
-    findings = []
     for project, notes in by_project.items():
         counts = {}
         for note in notes:

@@ -81,10 +81,10 @@ class NewNoteIdTest(NoteIdTestCase):
 
 
 class IdCheckTest(NoteIdTestCase):
-    def test_check_note_without_id_is_error(self):
+    def test_check_note_without_id_is_warning(self):
         self.hand_note("api", "issues", "x.md")
 
-        self.assertIn("no id; run `muspel number`", self.findings("error"))
+        self.assertIn("no id yet; `muspel forge` gives it one", self.findings("warning"))
 
     def test_check_id_not_a_positive_number_is_error(self):
         self.hand_note("api", "issues", "x.md", id="x")
@@ -143,12 +143,12 @@ class NumberNotesTest(NoteIdTestCase):
         self.assertIn("See [x](2-x.md).", text)
         self.assertFalse(target.exists())
 
-    def test_number_renames_a_numbered_note_without_prefix(self):
-        self.hand_note("api", "issues", "x.md", id=4)
+    def test_number_leaves_a_numbered_note_without_prefix(self):
+        path = self.hand_note("api", "issues", "x.md", id=4)
 
         number_notes(self.tree)
 
-        self.assertTrue((self.root / "projects" / "api" / "issues" / "4-x.md").is_file())
+        self.assertTrue(path.is_file())
 
     def test_number_twice_changes_nothing(self):
         self.hand_note("api", "issues", "x.md")
@@ -254,3 +254,37 @@ class RoadmapIdMovesTest(NoteIdTestCase):
         moves = generate(self.tree, today=TODAY).moves
 
         self.assertEqual((moves, path.exists()), ([], True))
+
+
+class ForgeNumbersTest(NoteIdTestCase):
+    def test_forge_numbers_a_note_written_by_hand(self):
+        path = self.hand_note("api", "issues", "x.md")
+
+        generate(self.tree, today=TODAY)
+
+        new = self.root / "projects" / "api" / "issues" / "1-x.md"
+        self.assertEqual((path.exists(), self.meta(new)["id"]), (False, 1))
+
+    def test_forge_reports_what_it_numbered(self):
+        self.hand_note("api", "issues", "x.md")
+
+        numbered = generate(self.tree, today=TODAY).numbered
+
+        self.assertEqual([(n.ref, n.new.name) for n in numbered], [("api:1", "1-x.md")])
+
+    def test_forge_check_numbers_nothing_and_reports_it(self):
+        path = self.hand_note("api", "issues", "x.md")
+
+        result = generate(self.tree, today=TODAY, check=True)
+
+        self.assertEqual((len(result.numbered), path.exists()), (1, True))
+
+    def test_forge_rename_of_a_ranked_note_is_not_a_rank_move(self):
+        path = self.hand_note("api", "issues", "x.md", plan="now")
+        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        roadmap.write_text("| # | Issue |\n|---|---|\n| 1 | [x.md](issues/x.md) |\n")
+        roadmap.write_text(f"<!-- BEGIN GENERATED -->\n## Now\n\n{roadmap.read_text()}<!-- END GENERATED -->\n")
+
+        moves = generate(self.tree, today=TODAY).moves
+
+        self.assertEqual((moves, path.exists()), ([], False))
