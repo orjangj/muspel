@@ -28,7 +28,7 @@ class RefreshTest(CliTestCase):
             return None if state is None else (0, state + "\n")
 
         with mock.patch("muspel.upstream.run_command", run):
-            return self.run_cli("refresh", *extra)
+            return self.run_cli("forge", "--fetch", *extra)
 
     def todo(self, title, *extra):
         code, out, err = self.run_cli("todo", "new", title, "-p", "api", *extra)
@@ -84,23 +84,32 @@ class RefreshTest(CliTestCase):
         self.assertIn(f"{PR}: open", out)
         self.assertIn(PR, self.roadmap())
 
-    def test_refresh_lists_closed_blocker_still_named(self):
+    def test_refresh_keeps_closed_blocker_as_history_without_a_reminder(self):
         path = self.todo("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
         _, out, _ = self.run_refresh()
 
-        self.assertIn(f'api: "Bump pin" still lists closed {PR}', out)
+        self.assertNotIn("still lists closed", out)
         self.assertEqual(parse_note(path.read_text())[0]["blocked_by"], [PR])
 
-    def test_refresh_remove_closed_blockers_edits_note(self):
-        path = self.todo("Bump pin", "--blocked-by", PR)
+    def test_forge_fetch_with_check_is_refused(self):
+        code, _, err = self.run_refresh("--check")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--fetch writes the cache", err)
+
+    def test_forge_fetch_json_reports_what_it_read(self):
+        self.todo("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
-        _, out, _ = self.run_refresh("--remove-closed-blockers")
+        _, out, _ = self.run_refresh("--json")
 
-        self.assertIn(f'api: "Bump pin" closed blocker {PR} removed', out)
-        self.assertFalse(parse_note(path.read_text())[0].get("blocked_by"))
+        fetched = json.loads(out)["fetched"]
+        self.assertEqual((fetched["read"], fetched["changed"]), (1, [{"url": PR, "state": "closed"}]))
+
+    def test_refresh_command_is_gone(self):
+        self.assertEqual(self.run_cli("refresh")[0], 2)
 
     def test_refresh_issue_closed_upstream_is_reported(self):
         code, out, err = self.run_cli("issue", "new", "task", "Filed", "-p", "api")

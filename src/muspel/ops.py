@@ -983,26 +983,33 @@ def projects_json(tree, config_home=None):
 
 
 @dataclass
-class Refreshed:
+class Fetched:
     read: int = 0
     changed: list = field(default_factory=list)  # (url, new state)
     unknown: dict = field(default_factory=dict)  # url -> reason
     unblocked: list = field(default_factory=list)  # notes
     closed_upstream: list = field(default_factory=list)  # open issues whose upstream link is closed
-    closed_blockers: list = field(default_factory=list)  # (note, url) still listed in blocked_by
-    removed: bool = False
+
+    def to_json(self):
+        return {
+            "read": self.read,
+            "changed": [{"url": url, "state": state} for url, state in self.changed],
+            "unknown": self.unknown,
+            "unblocked": [n.ref for n in self.unblocked],
+            "closed_upstream": [n.ref for n in self.closed_upstream],
+        }
 
 
-def refresh(tree, today, remove_closed_blockers=False):
-    """Read the state of every URL that open notes link to (blocked_by, upstream) into the tree's cache, and report
-    what changed. Upstream is only read. Notes change only with remove_closed_blockers."""
+def fetch_upstream(tree, today):
+    """Read the state of every URL that open notes link to (blocked_by, upstream) into the realm's cache, and report
+    what changed. Upstream is only read, and no note changes: a closed blocker stays in blocked_by as history."""
     notes = [n for n in [*tree.issues(), *tree.todos()] if n.is_open]
     urls = [b for n in notes for b in n.blocked_by if "://" in b]
     urls += [i.upstream for i in notes if getattr(i, "upstream", "")]
     cache = upstream.read_cache(tree.root)
     before = note_index(tree, notes)
     fetched = upstream.fetch_states(urls)
-    result = Refreshed(read=len(fetched.states), unknown=fetched.unknown)
+    result = Fetched(read=len(fetched.states), unknown=fetched.unknown)
     for url, state in fetched.states.items():
         if cache.get(url, {}).get("state", upstream.OPEN) != state:
             result.changed.append((url, state))
@@ -1014,9 +1021,4 @@ def refresh(tree, today, remove_closed_blockers=False):
     after = note_index(tree, notes)
     result.unblocked = [n for n in notes if open_blockers(n, before) and not open_blockers(n, after)]
     result.closed_upstream = [n for n in notes if getattr(n, "upstream", "") in after.closed_urls]
-    result.closed_blockers = [(n, b) for n in notes for b in n.blocked_by if b in after.closed_urls]
-    if remove_closed_blockers:
-        for note in {n.path: n for n, _ in result.closed_blockers}.values():
-            set_fields(note.path, {"blocked_by": [b for b in note.blocked_by if b not in after.closed_urls]})
-        result.removed = True
     return result

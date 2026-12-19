@@ -310,7 +310,7 @@ shop: "Retire the old importer" unblocked
 ```
 
 A note is listed only when the closed note was its last open blocker. A URL counts as open until
-`muspel refresh` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
+`muspel forge --fetch` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
 `muspel check` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
@@ -340,7 +340,7 @@ blocked_by: [other-todo.md, https://github.com/acme/shop/pull/1]   # optional
 # Review PR 17
 ```
 
-A todo is blocked while any note in `blocked_by` is open. A URL counts as open until `muspel refresh` reads it
+A todo is blocked while any note in `blocked_by` is open. A URL counts as open until `muspel forge --fetch` reads it
 as closed. The roadmaps list open todos under Todos, after the issues: unblocked todos first, by
 due date, then undated ones, then blocked ones with what they wait for.
 
@@ -385,17 +385,15 @@ move any work of its own into a new issue under the epic first.
 
 ## Linked issues and pull requests
 
-`muspel refresh` reads the state of every URL that an open note links to, in `blocked_by` or `upstream`, and
-reports what changed since the last refresh. Then it runs `forge`, so a note whose last blocker closed moves up
-in the roadmap:
+`muspel forge --fetch` first reads the state of every URL that an open note links to, in `blocked_by` or
+`upstream`, and reports what changed since the last fetch. Then it forges as usual, so a note whose last blocker
+closed moves up in the roadmap:
 
 ```sh
-$ muspel refresh
+$ muspel forge --fetch
 2 links read
 https://github.com/acme/shop/pull/12: closed
 shop: "Retire the old importer" unblocked
-shop: "Retire the old importer" still lists closed https://github.com/acme/shop/pull/12
-run `muspel refresh --remove-closed-blockers` to remove them
 update projects/shop/ROADMAP.md
 shop: "Retire the old importer" next:2 -> next:1
 ```
@@ -412,12 +410,12 @@ written upstream.
 A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
 only for the site `twg` is signed in to.
 
-The states are kept in `.cache/upstream.json` in the realm. `check`, `forge` and the roadmaps read that cache and
-never go online. The folder holds its own `.gitignore`, so git ignores it wherever the realm lives. When a tool is
+The states are kept in `.cache/upstream.json` in the realm. `check`, `forge` without `--fetch` and the roadmaps read
+that cache and never go online, so the hooks stay fast and work offline. The folder holds its own `.gitignore`, so git ignores it wherever the realm lives. When a tool is
 missing or fails, the last state read stays in the cache.
 
-Refresh changes your notes only when you ask. `--remove-closed-blockers` removes closed URLs from `blocked_by`. An
-issue whose `upstream` link is closed is reported, and you close it with `muspel issue close`.
+Fetching changes no note. A closed blocker stays in `blocked_by` as a record of what the note waited for; it no
+longer blocks. An issue whose `upstream` link is closed is reported, and you close it with `muspel issue close`.
 
 ## Commands
 
@@ -432,8 +430,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel realm default [<path> \| --unset]` | Shows, sets or clears the default realm |
 | `muspel check [--json]` | Validates the notes; exits with 1 on errors |
-| `muspel forge [--check] [--json]` | Numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
-| `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `forge` |
+| `muspel forge [--check \| --fetch] [--json]` | Numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |

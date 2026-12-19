@@ -23,6 +23,7 @@ from muspel.ops import (
     edit_todo,
     epic_from_issue,
     epics_json,
+    fetch_upstream,
     issues_json,
     link_repo,
     list_json,
@@ -34,7 +35,6 @@ from muspel.ops import (
     plan_link,
     projects_json,
     prune,
-    refresh,
     reopen_issue,
     reopen_todo,
     resolve_epic,
@@ -138,15 +138,10 @@ def build_parser():
     p.add_argument("--json", action="store_true")
     p = command(top, "forge", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
-    p.add_argument("--json", action="store_true")
-    p = command(
-        top,
-        "refresh",
-        "read the state of linked issues and pull requests through gh or twg, report what changed, then generate",
-    )
     p.add_argument(
-        "--remove-closed-blockers", action="store_true", help="remove blocked_by URLs that are closed upstream"
+        "--fetch", action="store_true", help="first read the state of linked issues and pull requests through gh or twg"
     )
+    p.add_argument("--json", action="store_true")
     p = command(top, "history", "closed issues, as markdown or JSON")
     p.add_argument("-p", "--project")
     p.add_argument("--since", metavar="YYYY-MM-DD")
@@ -397,7 +392,7 @@ def _print_generated(tree, result, check):
         print("up to date")
 
 
-def _print_refresh(tree, result):
+def _print_fetched(result):
     print(f"{result.read} links read")
     for url, state in result.changed:
         print(f"{url}: {state}")
@@ -407,11 +402,6 @@ def _print_refresh(tree, result):
         print(f'{note.project}: "{note.title}" unblocked')
     for note in result.closed_upstream:
         print(f'{note.project}: "{note.title}" closed upstream ({note.upstream}), note still open')
-    verb = "closed blocker {url} removed" if result.removed else "still lists closed {url}"
-    for note, url in result.closed_blockers:
-        print(f'{note.project}: "{note.title}" ' + verb.format(url=url))
-    if result.closed_blockers and not result.removed:
-        print("run `muspel refresh --remove-closed-blockers` to remove them")
 
 
 def _generated_touched(result, check=False):
@@ -737,11 +727,12 @@ def _run(args, env, cwd, today):
             counted = f"{count} issues, {todos} todos" if todos else f"{count} issues"
             print(f"{counted}, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
-    if args.command == "refresh":
-        _print_refresh(tree, refresh(tree, today=today, remove_closed_blockers=args.remove_closed_blockers))
-        _print_generated(tree, generate(tree, today=today), check=False)
-        return 0
     if args.command == "forge":
+        if args.fetch and args.check:
+            raise MuspelError("--fetch writes the cache; it can not run with --check")
+        fetched = fetch_upstream(tree, today=today) if args.fetch else None
+        if fetched and not args.json:
+            _print_fetched(fetched)
         result = generate(tree, today=today, check=args.check)
         if args.json:
             print(
@@ -749,6 +740,7 @@ def _run(args, env, cwd, today):
                     {
                         "version": JSON_VERSION,
                         "check": args.check,
+                        **({"fetched": fetched.to_json()} if fetched else {}),
                         "changed": [str(p.relative_to(tree.root)) for p in result.changed],
                         "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
                         "moves": [m.to_json(tree.root) for m in result.moves],

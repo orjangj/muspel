@@ -76,10 +76,11 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   A blocked issue ranks last in its section. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
   Backlog; `check` warns about that.
-- A URL in `blocked_by` or `upstream` counts as open until `muspel refresh` reads it as closed through `gh` or
-  `twg`. Run `refresh` when the user asks what is unblocked or whether linked work merged; tell the user what it
-  reports, including unknown URLs and issues closed upstream. Run `refresh --remove-closed-blockers` or
-  `issue close` only after the user agrees.
+- A URL in `blocked_by` or `upstream` counts as open until `muspel forge --fetch` reads it as closed through `gh`
+  or `twg`. Run `forge --fetch` when the user asks what is unblocked or whether linked work merged, and before
+  planning or a report; tell the user what it reports, including unknown URLs and issues closed upstream. A closed
+  blocker stays in `blocked_by` as history. Run `issue close` on an issue closed upstream only after the user
+  agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths.
 
@@ -88,7 +89,7 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
 A todo is work with an optional due date that is never scored, planned or filed: a review, an email to send, a
 cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
 value, write it as a todo (`muspel todo new <title> [--due] [--parent <issue|epic>] [--blocked-by <note|url>]`),
-not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel refresh` reads it as closed. Change todos with
+not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel forge --fetch` reads it as closed. Change todos with
 `muspel todo edit|close|reopen`, never by hand. Rows of the Todos tables are `<project>:todos:<n>` and
 `todos:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
 

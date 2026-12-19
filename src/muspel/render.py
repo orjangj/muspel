@@ -130,7 +130,7 @@ def _belongs_to(issue, project):
 
 
 class NoteIndex(dict):
-    """Notes by resolved path, with the URLs that `muspel refresh` last read as closed."""
+    """Notes by resolved path, with the URLs that `muspel forge --fetch` last read as closed."""
 
     def __init__(self, notes, closed=frozenset()):
         super().__init__((n.path.resolve(), n) for n in notes)
