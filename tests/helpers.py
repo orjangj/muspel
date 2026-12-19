@@ -29,6 +29,12 @@ class TreeTestCase(unittest.TestCase):
         init_tree(self.root, config_home=self.config_home)
         self.tree = Tree(self.root)
 
+    def next_test_id(self, project):
+        """A fresh id for a note written by hand in project, so check finds no missing or duplicate id."""
+        self._ids = getattr(self, "_ids", {})
+        self._ids[project] = self._ids.get(project, 0) + 1
+        return self._ids[project]
+
     def add(self, name, description="A project"):
         add_project(self.tree, name, description)
 
@@ -36,7 +42,8 @@ class TreeTestCase(unittest.TestCase):
         """Score inputs given as keywords go into the score block; None leaves a field or an input out."""
         score = dict(DEFAULT_META["score"])
         score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
-        merged = {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
+        merged = {"id": meta.pop("id") if "id" in meta else self.next_test_id(project)}
+        merged |= {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
         merged = {k: v for k, v in merged.items() if v is not None}
         path = self.root / "projects" / project / "issues" / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)

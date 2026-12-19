@@ -84,8 +84,8 @@ class RenderIssueBlockersTest(TreeTestCase):
 
         rows = self.now_rows()[1:]
 
-        self.assertTrue(rows[0].startswith("| 1 | [Gate](issues/gate.md) |"))
-        self.assertTrue(rows[1].startswith("| 2 | [Top](issues/top.md) |"))
+        self.assertTrue(rows[0].startswith("| 1 | api:1 | [Gate](issues/gate.md) |"))
+        self.assertTrue(rows[1].startswith("| 2 | api:2 | [Top](issues/top.md) |"))
         self.assertTrue(rows[1].endswith("| [Gate](issues/gate.md) |"))
 
     def test_roadmap_issue_with_closed_blocker_ranks_normally(self):
@@ -97,7 +97,7 @@ class RenderIssueBlockersTest(TreeTestCase):
 
         rows = self.now_rows()[1:]
 
-        self.assertTrue(rows[0].startswith("| 1 | [Top](issues/top.md) |"))
+        self.assertTrue(rows[0].startswith("| 1 | api:3 | [Top](issues/top.md) |"))
         self.assertTrue(rows[0].endswith("|  |"))
 
 
@@ -118,7 +118,7 @@ class IssueBlockersCliTest(CliTestCase):
     def test_issue_new_blocked_by_stores_relative_paths_and_urls(self):
         path = self.new("Top", "--blocked-by", str(self.gate), "--blocked-by", "https://github.com/acme/api/pull/1")
 
-        self.assertEqual(self.meta(path)["blocked_by"], ["gate.md", "https://github.com/acme/api/pull/1"])
+        self.assertEqual(self.meta(path)["blocked_by"], ["1-gate.md", "https://github.com/acme/api/pull/1"])
 
     def test_issue_new_without_blocked_by_writes_no_blocked_by_key(self):
         self.assertNotIn("blocked_by", self.meta(self.gate))
@@ -128,7 +128,7 @@ class IssueBlockersCliTest(CliTestCase):
 
         code, _, err = self.run_cli("issue", "edit", str(path), "--add-blocked-by", str(self.gate))
 
-        self.assertEqual((code, self.meta(path)["blocked_by"]), (0, ["gate.md"]), err)
+        self.assertEqual((code, self.meta(path)["blocked_by"]), (0, ["1-gate.md"]), err)
 
     def test_issue_edit_blocked_by_empty_clears(self):
         path = self.new("Top", "--blocked-by", str(self.gate))
@@ -154,10 +154,10 @@ class IssueBlockersCliTest(CliTestCase):
         self.run_cli("issue", "transfer", str(self.gate), "web")
         self.run_cli("issue", "transfer", str(moved), "web")
 
-        new = self.root / "projects" / "web" / "issues" / "moved.md"
+        new = self.root / "projects" / "web" / "issues" / "2-moved.md"
         self.assertEqual(
             (self.meta(waiting)["blocked_by"], self.meta(new)["blocked_by"]),
-            (["../../web/issues/gate.md"], ["../../api/issues/other.md"]),
+            (["../../web/issues/1-gate.md"], ["../../api/issues/3-other.md"]),
         )
 
     def test_issue_list_json_reports_open_blockers(self):
@@ -166,7 +166,7 @@ class IssueBlockersCliTest(CliTestCase):
         _, out, _ = self.run_cli("issue", "list", "--json")
 
         rows = {i["title"]: (i["blocked"], i["open_blockers"]) for i in json.loads(out)["issues"]}
-        self.assertEqual(rows, {"Gate": (False, []), "Top": (True, ["gate.md"])})
+        self.assertEqual(rows, {"Gate": (False, []), "Top": (True, ["1-gate.md"])})
 
 
 if __name__ == "__main__":

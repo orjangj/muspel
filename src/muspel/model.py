@@ -15,6 +15,7 @@ LIST_STATUSES = [*STATUSES, BLOCKED]
 EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
 KEYS = [
+    "id",
     "type",
     "subtype",
     "projects",
@@ -29,8 +30,8 @@ KEYS = [
     "score",
 ]
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `check` warns
-TODO_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
-EPIC_KEYS = ["status", "since", "created", "due"]
+TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
+EPIC_KEYS = ["id", "status", "since", "created", "due"]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -161,6 +162,12 @@ def section(body, heading):
     return match.group(1).strip() if match else ""
 
 
+def note_id(meta):
+    """The note's id: a whole number from 1, or None when it is missing or malformed."""
+    value = meta.get("id")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
+
+
 def parse_date(value):
     try:
         return datetime.date.fromisoformat(str(value))
@@ -186,6 +193,15 @@ class Issue:
     @property
     def is_open(self):
         return self.status == "open"
+
+    @property
+    def id(self):
+        return note_id(self.meta)
+
+    @property
+    def ref(self):
+        """`<project>:<id>`, the note's stable reference; empty while it has no id."""
+        return f"{self.project}:{self.id}" if self.id else ""
 
     @property
     def plan(self):
@@ -269,6 +285,7 @@ class Issue:
         data = {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
+            "ref": self.ref,
             "title": self.title,
             "priority": self.priority,
             "ready_to_file": self.evidence_ready and bool(file_to),
@@ -306,6 +323,15 @@ class DatedNote:
         return parse_date(self.meta.get("since"))
 
     @property
+    def id(self):
+        return note_id(self.meta)
+
+    @property
+    def ref(self):
+        """`<project>:<id>`, the note's stable reference; empty while it has no id."""
+        return f"{self.project}:{self.id}" if self.id else ""
+
+    @property
     def due(self):
         return parse_date(self.meta.get("due")) if self.meta.get("due") else None
 
@@ -318,6 +344,7 @@ class Epic(DatedNote):
         return {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
+            "ref": self.ref,
             "title": self.title,
             "done": done,
             "total": total,
@@ -342,6 +369,7 @@ class Todo(DatedNote):
         return {
             "path": str(self.path.relative_to(root)) if self.path else None,
             "project": self.project,
+            "ref": self.ref,
             "title": self.title,
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),

@@ -122,7 +122,7 @@ command prints the path of the new file:
 
 ```sh
 $ muspel issue new bug "Password reset link never expires" -p shop
-/home/you/notes/projects/shop/issues/password-reset-link-never-expires.md
+/home/you/notes/projects/shop/issues/1-password-reset-link-never-expires.md
 ```
 
 The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `enhancement`, `maintenance`,
@@ -130,6 +130,7 @@ The type is `bug`, `feature` or `task`. You can give a subtype instead (`new`, `
 
 ```markdown
 ---
+id: 1
 type: bug
 subtype:
 status: open
@@ -167,8 +168,8 @@ project belongs in that project's folder, and `muspel check` says so.
 
 An issue can belong to an epic, named in `parent`; see [Epics](#epics).
 
-Change the frontmatter with commands rather than by hand. Each takes a reference such as `shop:now:1` (see
-[References](#references)) or the path of the note, and checks the result before it writes anything:
+Change the frontmatter with commands rather than by hand. Each takes a reference such as `shop:14` or
+`shop:now:1` (see [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
 muspel issue edit shop:now:2 --score business_value=3 --score time_criticality=5 --score risk_reduction=8 --score job_size=2
@@ -186,8 +187,8 @@ Three more commands change an issue's state:
 ```sh
 muspel issue move shop:backlog:3 now                       # plan it for now
 muspel issue close shop:now:1                              # done
-muspel issue close projects/shop/issues/old-idea.md --wontfix
-muspel issue reopen projects/shop/issues/old-idea.md
+muspel issue close shop:7 --wontfix                        # by number
+muspel issue reopen projects/shop/issues/7-old-idea.md     # by path
 ```
 
 `close` and `reopen` set `status`, and set `since` to today. `close` also adds an empty `## Outcome` section. Fill
@@ -238,7 +239,7 @@ not:
 
 ```sh
 $ muspel check
-projects/shop/issues/upgrade-the-database-driver.md: warning: not scored
+projects/shop/issues/2-upgrade-the-database-driver.md: warning: not scored
 4 issues, 0 errors, 1 warnings
 ```
 
@@ -281,10 +282,10 @@ too:
 ```markdown
 ## Now
 
-| # | Issue | Type | Evidence | P | Parent | GitHub | Blocked by |
-|---|---|---|---|---|---|---|---|
-| 1 | [Password reset link never expires](issues/password-reset-link-never-expires.md) | bug | static, observed | 8 |  |  |  |
-| 2 | [Upgrade the database driver](issues/upgrade-the-database-driver.md) | task |  | ? |  |  |  |
+| # | ID | Issue | Type | Evidence | P | Parent | Upstream | Blocked by |
+|---|---|---|---|---|---|---|---|---|
+| 1 | shop:1 | [Password reset link never expires](issues/1-password-reset-link-never-expires.md) | bug | static, observed | 8 |  |  |  |
+| 2 | shop:2 | [Upgrade the database driver](issues/2-upgrade-the-database-driver.md) | task |  | ? |  |  |  |
 ```
 
 An unscored issue shows `?` and ranks last.
@@ -304,7 +305,7 @@ each time, so it clears by itself when the blocker closes. Closing a note prints
 
 ```sh
 $ muspel issue close shop:now:2
-/home/you/notes/projects/shop/issues/upgrade-the-database-driver.md
+/home/you/notes/projects/shop/issues/2-upgrade-the-database-driver.md
 shop: "Retire the old importer" unblocked
 ```
 
@@ -434,6 +435,7 @@ Commands for the whole tree stay at the top level. The rest are grouped by what 
 | `muspel generate [--check] [--json]` | Writes the roadmaps and `HISTORY.md` files, and prints the rank changes |
 | `muspel refresh [--remove-closed-blockers]` | Reads the state of linked issues and pull requests, reports what changed, then runs `generate` |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
+| `muspel number [--dry-run] [--json]` | Numbers the notes that have no `id`, and starts every note's file name with its id |
 | `muspel prune [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
@@ -470,24 +472,45 @@ $ muspel epic from-issue shop:backlog:4 --json
 {
   "version": 3,
   "path": "/home/you/notes/projects/shop/epics/login-rework.md",
-  "written": ["/home/you/notes/projects/shop/epics/login-rework.md", "/home/you/notes/projects/shop/issues/oauth.md"],
-  "removed": ["/home/you/notes/projects/shop/issues/login-rework.md"]
+  "written": ["/home/you/notes/projects/shop/epics/3-login-rework.md", "/home/you/notes/projects/shop/issues/4-oauth.md"],
+  "removed": ["/home/you/notes/projects/shop/issues/3-login-rework.md"]
 }
 ```
 
 ## References
 
-Each roadmap row has a reference, so you can point at an issue in a chat or a message. `shop:now:1` is row 1 of Now
-in the shop roadmap; `now:2` is row 2 of Now in the global roadmap. `shop:todos:1` and `todos:1` point at rows
-of the Todos tables the same way, and `shop:epics:1` and `epics:1` at rows of the Epics tables.
+Every issue, todo and epic has a number, unique within its project. `shop:14` is note 14 of the shop project,
+whatever kind it is. The number is the note's `id`, its file name starts with it (`14-password-reset-link.md`),
+and lists and roadmaps show the reference in their ID column. It never changes, so use it to point at a note in a
+chat, a message or a commit.
+
+muspel gives a new note the project's next number. The counter is `next_id` in the project's `PROJECT.md`, so a
+number stays taken after its note is deleted. A note moved to another project with `muspel issue transfer` gets a
+new number there.
+
+A note written by hand has no number yet, and `muspel check` reports it. `muspel number` numbers every such note in
+the order they were created, renames the files and repoints the links to them:
 
 ```sh
-muspel issue show shop:now:1           # prints the note
-muspel issue show --path now:2        # prints only its path
+$ muspel number
+shop:15 projects/shop/issues/retry-failed-payments.md -> 15-retry-failed-payments.md
 ```
 
-A reference reads the roadmap as last generated. When scores change, ranks move, so a reference is for the
-conversation at hand, not for links in notes. Link to the note's file instead.
+Roadmap rows also have a rank reference. `shop:now:1` is row 1 of Now in the shop roadmap; `now:2` is row 2 of Now
+in the global roadmap. `shop:todos:1` and `todos:1` point at rows of the Todos tables the same way, and
+`shop:epics:1` and `epics:1` at rows of the Epics tables.
+
+```sh
+muspel issue show shop:14              # prints the note
+muspel issue show shop:now:1           # the note in row 1 of Now
+muspel issue show --path now:2         # prints only its path
+```
+
+A rank reads the roadmap as last generated. When scores change, ranks move, so a rank is for the conversation at
+hand. Use the number anywhere it has to last, and link to the note's file in notes.
+
+Two sessions that create notes in one project at the same time can take the same number. `muspel check` warns
+about a number used twice; renumber one of the notes by hand, or remove its `id` and run `muspel number`.
 
 ## History and reports
 
@@ -501,7 +524,7 @@ $ muspel history --since 2026-10-01 --until 2026-12-31
 
 ## shop
 
-- 2026-11-20 [Export orders as CSV](projects/shop/issues/export-orders-as-csv.md)
+- 2026-11-20 [Export orders as CSV](projects/shop/issues/5-export-orders-as-csv.md)
   Shop owners can download a month of orders as CSV; shipped in 2.3.0.
 ```
 

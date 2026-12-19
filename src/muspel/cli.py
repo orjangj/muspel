@@ -31,6 +31,7 @@ from muspel.ops import (
     new_issue,
     new_todo,
     notes_json,
+    number_notes,
     plan_link,
     projects_json,
     prune,
@@ -85,7 +86,7 @@ SORT_HELP = (
     "rank (default): the list's own order; priority: highest first; due: soonest first; created: oldest first; "
     "title. Any but rank sorts across projects, and notes without the value come last"
 )
-PARENT_FILTER_HELP = "only the children of this epic: a reference like api:epics:1, or a note path"
+PARENT_FILTER_HELP = "only the children of this epic: an id like api:4, a rank like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
     "set an input of the tree's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
@@ -95,10 +96,10 @@ ROOT_HELP = (
     "the tree to use (default: MUSPEL_ROOT, a muspel.toml above the working directory, the listed tree that "
     "links this checkout, then the default tree; see `muspel tree which`)"
 )
-ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
-TODO_HELP = "a reference (<project>:todos:<n> or todos:<n>) or the path of a todo note"
-EPIC_HELP = "a reference (<project>:epics:<n> or epics:<n>) or the path of an epic note"
-PARENT_HELP = "the epic: a reference (<project>:epics:<n>) or a note path"
+ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
+TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"
+EPIC_HELP = "an id (<project>:<id>), a rank (<project>:epics:<n> or epics:<n>) or a note path"
+PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "a note it waits for (issue or todo: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
@@ -153,6 +154,11 @@ def build_parser():
     p.add_argument("--until", metavar="YYYY-MM-DD")
     p.add_argument("--wontfix", action="store_true", help="include issues closed as won't fix")
     p.add_argument("--json", action="store_true")
+    p = command(
+        top, "number", "give notes without an id the next number of their project, and start file names with it"
+    )
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--json", action="store_true", help="print the numbered notes and every file written and removed")
     p = command(top, "prune", "delete closed notes older than retention_days")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
@@ -346,14 +352,19 @@ def _run_list(args, tree):
                 if row["project"] != project:
                     continue
                 when = row.get("plan") if kind == "issue" and row.get("status") == "open" else row.get("due")
-                rows.append([project, kind, _shown_status(row), when or "-", row["title"]])
+                rows.append([_ref(row), kind, _shown_status(row), when or "-", row["title"]])
                 sources.append(row)
     if SORTS[args.sort]:
         order = sorted(range(len(rows)), key=lambda n: SORTS[args.sort](sources[n]))
         rows = [rows[n] for n in order]
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    print(text_table(["PROJECT", "KIND", "STATUS", "PLAN/DUE", "TITLE"], rows, width=width))
+    print(text_table(["ID", "KIND", "STATUS", "PLAN/DUE", "TITLE"], rows, width=width))
     return 0
+
+
+def _ref(row):
+    """The reference a table shows: `<project>:<id>`, or the project alone for a note with no id yet."""
+    return row.get("ref") or row["project"]
 
 
 def _shown_status(row):
@@ -365,12 +376,12 @@ def _print_issues(tree, text, as_json, paths=False):
     if as_json:
         print(text)
         return
-    headers = ["PROJECT", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
+    headers = ["ID", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
     rows = []
     for item in json.loads(text)["issues"]:
         priority = "?" if item["priority"] is None else f"{item['priority']:g}"
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
-        row = [item["project"], _shown_status(item), plan, priority, item.get("type", ""), item["title"]]
+        row = [_ref(item), _shown_status(item), plan, priority, item.get("type", ""), item["title"]]
         rows.append([*row, item["path"]] if paths else row)
     if paths:
         headers.append("PATH")
@@ -565,11 +576,9 @@ def _run_todo(args, tree, cwd, today, config_home):
         if args.json:
             print(text)
         else:
-            rows = [
-                [c["project"], _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["todos"]
-            ]
+            rows = [[_ref(c), _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["todos"]]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["PROJECT", "STATUS", "DUE", "TITLE"], rows, width=width))
+            print(text_table(["ID", "STATUS", "DUE", "TITLE"], rows, width=width))
     else:
         todo = resolve_todo(tree, args.todo, cwd)
         if args.action == "edit":
@@ -617,13 +626,13 @@ def _run_epic(args, tree, cwd, today, config_home):
         else:
             rows = []
             for e in json.loads(text)["epics"]:
-                rows.append([e["project"], e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]])
+                rows.append([_ref(e), e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]])
                 rows += [
-                    ["", _shown_status(c), c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
+                    [c["ref"], _shown_status(c), c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
                     for c in e.get("children", [])
                 ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["PROJECT", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
+            print(text_table(["ID", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
     elif args.action == "from-issue":
         touched = Touched()
         new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
@@ -761,6 +770,24 @@ def _run(args, env, cwd, today):
         print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
         if args.json:
             print()
+    elif args.command == "number":
+        touched = Touched()
+        numbered = number_notes(tree, dry_run=args.dry_run, touched=touched)
+        if numbered and not args.dry_run:
+            for path in _generated_touched(generate(tree, today=today)).written:
+                touched.write(path)
+        if args.json:
+            rows = [{"ref": n.ref, "from": str(n.old), "to": str(n.new)} for n in numbered]
+            print(
+                json.dumps(
+                    {"version": JSON_VERSION, "dry_run": args.dry_run, "numbered": rows, **touched.to_json()}, indent=2
+                )
+            )
+            return 0
+        for n in numbered:
+            print(f"{n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
+        if not numbered:
+            print("every note has an id")
     elif args.command == "prune":
         touched = Touched()
         pruned = prune(tree, today=today, dry_run=args.dry_run, touched=touched)

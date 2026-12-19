@@ -15,7 +15,8 @@ JSON_VERSION = 3
 SECTION_TITLES = {"now": "Now", "next": "Next", "backlog": "Backlog", "epics": "Epics", "todos": "Todos"}
 TODOS = "todos"
 EPICS = "epics"
-ROW = re.compile(r"^\| (\d+) \| \[([^\]]*)\]\(([^)]+)\)")
+# A roadmap row: rank, then an optional `<project>:<id>` cell (rows written before ids have none), then the link.
+ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\]\(([^)]+)\)")
 MOVE_SECTIONS = [*PLANS, "todos"]
 
 
@@ -94,12 +95,14 @@ def _projects_cell(issue):
 def _table(issues, base, by_path, with_projects=False):
     if not issues:
         return "_None._"
-    head = ["#", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "Upstream"]
+    head = (
+        ["#", "ID", "Issue"] + (["Projects"] if with_projects else []) + ["Type", "Evidence", "P", "Parent", "Upstream"]
+    )
     head.append("Blocked by")
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     ranked = sorted(issues, key=lambda i: (bool(open_blockers(i, by_path)), i.sort_key()))
     for rank, issue in enumerate(ranked, 1):
-        cells = [str(rank), f"[{issue.title}]({link(issue.path, base)})"]
+        cells = [str(rank), issue.ref, f"[{issue.title}]({link(issue.path, base)})"]
         if with_projects:
             cells.append(_projects_cell(issue))
         cells += [
@@ -188,10 +191,10 @@ def _todos_section(todos, base, by_path, with_projects=False):
     chosen = sorted((c for c in todos if c.is_open), key=lambda c: _todo_key(c, by_path))
     if not chosen:
         return ""
-    head = ["#", "Todo"] + (["Project"] if with_projects else []) + ["Due", "Parent", "Blocked by"]
+    head = ["#", "ID", "Todo"] + (["Project"] if with_projects else []) + ["Due", "Parent", "Blocked by"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for rank, todo in enumerate(chosen, 1):
-        cells = [str(rank), f"[{todo.title}]({link(todo.path, base)})"]
+        cells = [str(rank), todo.ref, f"[{todo.title}]({link(todo.path, base)})"]
         if with_projects:
             cells.append(todo.project)
         cells += [
@@ -223,10 +226,10 @@ def _epics_section(epics, base, notes, with_projects=False):
     chosen = sorted((e for e in epics if e.is_open), key=epic_key)
     if not chosen:
         return ""
-    head = ["#", "Epic"] + (["Project"] if with_projects else []) + ["Due", "Done"]
+    head = ["#", "ID", "Epic"] + (["Project"] if with_projects else []) + ["Due", "Done"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for rank, epic in enumerate(chosen, 1):
-        cells = [str(rank), f"[{epic.title}]({link(epic.path, base)})"]
+        cells = [str(rank), epic.ref, f"[{epic.title}]({link(epic.path, base)})"]
         if with_projects:
             cells.append(epic.project)
         done, total = epic_progress(epic, notes)

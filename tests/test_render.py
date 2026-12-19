@@ -31,8 +31,8 @@ class ProjectRoadmapTest(TreeTestCase):
 
         text = self.roadmap("api")
 
-        self.assertIn("| 1 | [High](issues/high.md) |", text)
-        self.assertIn("| 2 | [Low](issues/low.md) |", text)
+        self.assertIn("| 1 | api:2 | [High](issues/high.md) |", text)
+        self.assertIn("| 2 | api:1 | [Low](issues/low.md) |", text)
 
     def test_roadmap_puts_issue_in_its_plan_section(self):
         self.write_issue("api", "later", title="Later", plan="backlog")
@@ -126,9 +126,9 @@ class GlobalRoadmapTest(TreeTestCase):
 
         text = self.roadmap()
 
-        self.assertIn("| 1 | [S](projects/shared/issues/s.md) | api, web |", text)
-        self.assertIn("| 2 | [N](projects/shared/issues/n.md) | - |", text)
-        self.assertIn("| 3 | [A](projects/api/issues/a.md) | api |", text)
+        self.assertIn("| 1 | shared:1 | [S](projects/shared/issues/s.md) | api, web |", text)
+        self.assertIn("| 2 | shared:2 | [N](projects/shared/issues/n.md) | - |", text)
+        self.assertIn("| 3 | api:1 | [A](projects/api/issues/a.md) | api |", text)
 
     def test_global_leaves_backlog_out_and_counts_it(self):
         self.write_issue("api", "a", title="Waiting", plan="backlog")

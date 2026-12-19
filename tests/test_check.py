@@ -169,7 +169,7 @@ class CheckTest(TreeTestCase):
     def test_check_parent_epic_passes(self):
         epic = self.root / "projects" / "api" / "epics" / "login.md"
         epic.parent.mkdir(parents=True)
-        epic.write_text("---\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Login\n")
+        epic.write_text("---\nid: 9\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Login\n")
         self.write_issue("api", "x", parent="../epics/login.md")
 
         self.assertEqual(self.messages(), [])

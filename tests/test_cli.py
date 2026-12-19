@@ -191,7 +191,7 @@ class PathLinkCliTest(CliTestCase):
         self.assertEqual(code, 0)
         self.assertIn("this machine", out)
         self.assertEqual(new_code, 0)
-        self.assertIn("/projects/api/issues/try-it.md", new_out)
+        self.assertIn("/projects/api/issues/1-try-it.md", new_out)
 
     def test_project_list_json_shows_paths_linked_on_this_machine(self):
         self.setup_tree()
@@ -213,7 +213,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         code, out, _ = self.run_cli("issue", "new", "-p", "api", "bug", "It hangs")
 
         self.assertEqual(code, 0)
-        self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "it-hangs.md"))
+        self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "1-it-hangs.md"))
 
     def test_new_without_project_outside_linked_checkout_fails(self):
         code, _, err = self.run_cli("issue", "new", "bug", "It hangs")
@@ -261,7 +261,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
     def test_generate_then_show_prints_note(self):
         self.run_cli("issue", "new", "-p", "api", "task", "Only one")
-        note = self.root / "projects" / "api" / "issues" / "only-one.md"
+        note = self.root / "projects" / "api" / "issues" / "1-only-one.md"
         note.write_text(note.read_text().replace("plan: backlog", "plan: now"))
         self.run_cli("generate")
 
@@ -276,7 +276,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         _, out, _ = self.run_cli("issue", "show", "--path", "api:backlog:1")
 
-        self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "only-one.md"))
+        self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "1-only-one.md"))
 
     def test_list_json_prints_versioned_issues(self):
         self.run_cli("issue", "new", "-p", "api", "task", "One")
@@ -290,7 +290,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         _, out, _ = self.run_cli("issue", "list")
 
-        self.assertEqual(out.splitlines()[0].split(), ["PROJECT", "STATUS", "PLAN", "P", "TYPE", "TITLE"])
+        self.assertEqual(out.splitlines()[0].split(), ["ID", "STATUS", "PLAN", "P", "TYPE", "TITLE"])
 
     def test_list_text_aligns_titles_across_projects(self):
         self.run_cli("project", "add", "payments", "Payments")
@@ -307,7 +307,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         _, out, _ = self.run_cli("issue", "list")
 
-        self.assertNotIn("issues/one.md", out)
+        self.assertNotIn("issues/1-one.md", out)
 
     def test_list_paths_adds_path_column(self):
         self.run_cli("issue", "new", "-p", "api", "task", "One")
@@ -315,7 +315,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         _, out, _ = self.run_cli("issue", "list", "--paths")
 
         self.assertEqual(out.splitlines()[0].split()[-1], "PATH")
-        self.assertIn("projects/api/issues/one.md", out.splitlines()[1])
+        self.assertIn("projects/api/issues/1-one.md", out.splitlines()[1])
 
     def test_list_text_shows_no_plan_for_closed_issue(self):
         path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Done thing")[1].strip())

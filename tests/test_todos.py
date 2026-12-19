@@ -19,7 +19,8 @@ class TodoTestCase(TreeTestCase):
         self.add("api")
 
     def write_todo(self, project, slug, title=None, body="", **meta):
-        merged = {k: v for k, v in {**TODO_META, **meta}.items() if v is not None}
+        first = {"id": meta.pop("id") if "id" in meta else self.next_test_id(project)}
+        merged = {k: v for k, v in {**first, **TODO_META, **meta}.items() if v is not None}
         path = self.root / "projects" / project / "todos" / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(dump_frontmatter(merged) + f"\n# {title or slug}\n\n{body}")
@@ -151,7 +152,7 @@ class RenderTodosTest(TodoTestCase):
     def test_roadmap_open_todo_is_listed_with_due(self):
         self.write_todo("api", "review", title="Review PR 17", due="2026-12-20")
 
-        self.assertEqual(self.todo_rows(), ["| 1 | [Review PR 17](todos/review.md) | 2026-12-20 |  |  |"])
+        self.assertEqual(self.todo_rows(), ["| 1 | api:1 | [Review PR 17](todos/review.md) | 2026-12-20 |  |  |"])
 
     def test_roadmap_todos_sorted_by_due_then_undated_then_blocked(self):
         self.write_todo("api", "blocked", due="2026-12-18", blocked_by=["https://github.com/acme/api/pull/1"])
@@ -177,7 +178,7 @@ class RenderTodosTest(TodoTestCase):
         self.assertEqual(
             self.todo_rows(),
             [
-                "| 1 | [review](todos/review.md) |  | [The epic](issues/epic.md) | "
+                "| 1 | api:4 | [review](todos/review.md) |  | [The epic](issues/epic.md) | "
                 "[The gate](issues/gate.md), [#1](https://github.com/acme/api/pull/1) |"
             ],
         )
@@ -186,13 +187,14 @@ class RenderTodosTest(TodoTestCase):
         self.write_todo("api", "first", status="done", since="2026-12-10")
         self.write_todo("api", "second", blocked_by=["first.md"])
 
-        self.assertEqual(self.todo_rows(), ["| 1 | [second](todos/second.md) |  |  |  |"])
+        self.assertEqual(self.todo_rows(), ["| 1 | api:2 | [second](todos/second.md) |  |  |  |"])
 
     def test_global_roadmap_lists_todos_with_project(self):
         self.write_todo("api", "review", due="2026-12-20")
 
         self.assertEqual(
-            self.todo_rows(project=None), ["| 1 | [review](projects/api/todos/review.md) | api | 2026-12-20 |  |  |"]
+            self.todo_rows(project=None),
+            ["| 1 | api:1 | [review](projects/api/todos/review.md) | api | 2026-12-20 |  |  |"],
         )
 
     def test_resolve_ref_project_todos_rank_returns_todo_path(self):
@@ -225,10 +227,11 @@ class TodoCliTest(CliTestCase):
     def test_todo_new_writes_open_todo_in_todos_folder(self):
         path = self.new()
 
-        self.assertEqual(path, self.root / "projects" / "api" / "todos" / "review-pr-17.md")
+        self.assertEqual(path, self.root / "projects" / "api" / "todos" / "2-review-pr-17.md")
         self.assertEqual(
             self.meta(path),
             {
+                "id": 2,
                 "status": "open",
                 "since": "2026-12-17",
                 "created": "2026-12-17",
@@ -249,7 +252,7 @@ class TodoCliTest(CliTestCase):
         meta = self.meta(path)
         self.assertEqual(
             (meta["due"], meta["parent"], meta["blocked_by"]),
-            ("2026-12-20", "../issues/the-epic.md", ["other.md", "https://github.com/acme/api/pull/1"]),
+            ("2026-12-20", "../issues/1-the-epic.md", ["2-other.md", "https://github.com/acme/api/pull/1"]),
         )
 
     def test_todo_new_bad_due_fails_and_writes_nothing(self):
@@ -273,7 +276,7 @@ class TodoCliTest(CliTestCase):
         _, out, _ = self.run_cli("todo", "list", "--json")
 
         rows = {c["title"]: (c["blocked"], c["open_blockers"]) for c in json.loads(out)["todos"]}
-        self.assertEqual(rows, {"Free": (False, []), "Waiting": (True, ["../issues/the-epic.md"])})
+        self.assertEqual(rows, {"Free": (False, []), "Waiting": (True, ["../issues/1-the-epic.md"])})
 
     def test_todo_list_by_default_hides_closed_todos(self):
         self.new("Open one")
@@ -296,7 +299,7 @@ class TodoCliTest(CliTestCase):
 
         _, out, _ = self.run_cli("todo", "list")
 
-        self.assertEqual(out.splitlines()[1].split(), ["api", "open", "2026-12-20", "Review"])
+        self.assertEqual(out.splitlines()[1].split(), ["api:2", "open", "2026-12-20", "Review"])
 
     def test_todo_close_sets_done_and_since(self):
         path = self.new()
@@ -333,7 +336,7 @@ class TodoCliTest(CliTestCase):
         code, _, err = self.run_cli("todo", "edit", str(path), "--due", "", "--add-blocked-by", str(self.epic))
 
         self.assertEqual(code, 0, err)
-        self.assertEqual((self.meta(path)["due"], self.meta(path)["blocked_by"]), ("", ["../issues/the-epic.md"]))
+        self.assertEqual((self.meta(path)["due"], self.meta(path)["blocked_by"]), ("", ["../issues/1-the-epic.md"]))
 
     def test_todo_edit_to_invalid_value_writes_nothing(self):
         path = self.new()
@@ -358,7 +361,7 @@ class TodoCliTest(CliTestCase):
 
         meta = self.meta(path)
         self.assertEqual(
-            (meta["parent"], meta["blocked_by"]), ("../../web/issues/the-epic.md", ["../../web/issues/the-epic.md"])
+            (meta["parent"], meta["blocked_by"]), ("../../web/issues/1-the-epic.md", ["../../web/issues/1-the-epic.md"])
         )
 
     def test_check_summary_counts_todos(self):

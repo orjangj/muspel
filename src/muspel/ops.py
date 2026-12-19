@@ -45,7 +45,9 @@ SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if 
 def _write_project_meta(tree, project, meta):
     path = tree.project_dir(project) / PROJECT_FILE
     _, rest = split_frontmatter(path.read_text())
-    front = project_frontmatter(meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()))
+    front = project_frontmatter(
+        meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()), meta.get("next_id")
+    )
     path.write_text(front + rest)
 
 
@@ -201,8 +203,9 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
         raise MuspelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
     folder = tree.project_dir(project) / "issues"
     folder.mkdir(parents=True, exist_ok=True)
-    path = _new_note_path(folder, title)
-    meta = {"type": kind, "subtype": subtype}
+    number = _next_id(tree, project)
+    path = _new_note_path(folder, title, number)
+    meta = {"id": number, "type": kind, "subtype": subtype}
     if project == SHARED:
         meta["projects"] = []
     meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
@@ -218,6 +221,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
         _check_new_score(tree, project, title, path, meta, body, today, scores)
         meta["score"] = _score_block(tree.config.model, {}, scores)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
+    _take_ids(tree, project, number + 1)
     return path
 
 
@@ -366,6 +370,8 @@ def notes_json(tree, project=None, status=None, include_closed=False, sort="rank
 
 def resolve_issue(tree, arg, cwd):
     """An issue from a reference (`api:now:1`, `now:2`) or a note path, relative to cwd."""
+    if not REF.match(arg) and ID_REF.match(arg):
+        return _ref_of_kind(tree, arg, Issue, "an issue")
     path = resolve_ref(tree, arg) if REF.match(arg) else (Path(cwd) / arg).resolve()
     for issue in tree.issues():
         if issue.path.resolve() == path:
@@ -378,6 +384,8 @@ TODO_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?todos:\d+$")
 
 def resolve_todo(tree, arg, cwd):
     """A todo from a reference (`api:todos:1`, `todos:2`) or a note path, relative to cwd."""
+    if not TODO_REF.match(arg) and ID_REF.match(arg):
+        return _ref_of_kind(tree, arg, Todo, "a todo")
     path = resolve_ref(tree, arg) if TODO_REF.match(arg) else (Path(cwd) / arg).resolve()
     for todo in tree.todos():
         if todo.path.resolve() == path:
@@ -391,6 +399,8 @@ def _note_path(tree, arg, cwd):
         return resolve_todo(tree, arg, cwd).path
     if REF.match(arg):
         return resolve_issue(tree, arg, cwd).path
+    if ID_REF.match(arg):
+        return _ref_note(tree, arg).path
     path = (Path(cwd) / arg).resolve()
     if not path.is_file():
         raise MuspelError(f"'{arg}' is not a note in {tree.root}")
@@ -412,6 +422,8 @@ EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
 
 def resolve_epic(tree, arg, cwd):
     """An epic from a reference (`api:epics:1`, `epics:2`) or a note path, relative to cwd."""
+    if not EPIC_REF.match(arg) and ID_REF.match(arg):
+        return _ref_of_kind(tree, arg, Epic, "an epic")
     path = resolve_ref(tree, arg) if EPIC_REF.match(arg) else (Path(cwd) / arg).resolve()
     for epic in tree.epics():
         if epic.path.resolve() == path:
@@ -426,6 +438,11 @@ def _parent_path(tree, arg, cwd):
         return resolve_epic(tree, arg, cwd).path
     if REF.match(arg):
         return resolve_issue(tree, arg, cwd).path
+    if ID_REF.match(arg):
+        note = _ref_note(tree, arg)
+        if isinstance(note, Todo):
+            raise MuspelError(f"{arg} is a todo; a parent is an epic or an issue")
+        return note.path
     path = (Path(cwd) / arg).resolve()
     if any(n.path.resolve() == path for n in [*tree.epics(), *tree.issues()]):
         return path
@@ -436,13 +453,91 @@ def _parent_of_todo(tree, arg, base_dir, cwd):
     return _relative(_parent_path(tree, arg, cwd), base_dir)
 
 
-def _new_note_path(folder, title):
-    slug = slugify(title)
-    path, n = folder / f"{slug}.md", 1
-    while path.exists():
+def _new_note_path(folder, title, number):
+    return _free_path(folder / f"{number}-{slugify(title)}.md")
+
+
+def _free_path(path):
+    """path, or the first of path-2, path-3, ... that does not exist."""
+    free, n = path, 1
+    while free.exists():
         n += 1
-        path = folder / f"{slug}-{n}.md"
-    return path
+        free = path.with_name(f"{path.stem}-{n}{path.suffix}")
+    return free
+
+
+def _project_notes(tree, project):
+    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics()] if n.project == project]
+
+
+def _next_id(tree, project):
+    """The number the project's next note gets: its stored next_id, or past its highest id when that is higher."""
+    stored = tree.project_meta(project).get("next_id") or 1
+    return max(stored, max((n.id for n in _project_notes(tree, project) if n.id), default=0) + 1)
+
+
+def _take_ids(tree, project, next_id):
+    set_fields(tree.project_dir(project) / PROJECT_FILE, {"next_id": next_id})
+
+
+def _set_id(path, number):
+    """Set a note's id, as its first key when it has none."""
+    front, rest = split_frontmatter(path.read_text())
+    if any(line.partition(":")[0].strip() == "id" for line in front.splitlines()):
+        set_fields(path, {"id": number})
+    else:
+        path.write_text(f"---\nid: {number}\n{front}\n---\n{rest}")
+
+
+ID_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")
+
+
+def _ref_note(tree, arg):
+    """The note a `<project>:<id>` reference names."""
+    project, number = ID_REF.match(arg).groups()
+    tree.require_project(project)
+    for note in _project_notes(tree, project):
+        if note.id == int(number):
+            return note
+    raise MuspelError(f"no note {arg}")
+
+
+def _ref_of_kind(tree, arg, cls, kind):
+    note = _ref_note(tree, arg)
+    if not isinstance(note, cls):
+        raise MuspelError(f"{arg} is not {kind}")
+    return note
+
+
+@dataclass
+class Numbered:
+    ref: str
+    old: Path
+    new: Path
+
+
+def number_notes(tree, dry_run=False, touched=None):
+    """Give each note without an id the next number of its project, in created order, and start every note's file
+    name with its id. Links, parents and blockers that name a renamed note follow it."""
+    numbered = []
+    for project in tree.projects():
+        notes = _project_notes(tree, project)
+        next_id = _next_id(tree, project)
+        plan = []
+        for note in sorted((n for n in notes if n.id is None), key=lambda n: (str(n.meta.get("created")), n.path.name)):
+            plan.append((note, next_id))
+            next_id += 1
+        plan += [(n, n.id) for n in notes if n.id and not n.path.name.startswith(f"{n.id}-")]
+        for note, number in plan:
+            old = note.path.resolve()
+            new = _free_path(old.with_name(f"{number}-{old.name}"))
+            numbered.append(Numbered(f"{project}:{number}", old, new))
+            if not dry_run:
+                _set_id(old, number)
+                _move_note(tree, old, new, touched)
+        if not dry_run and next_id > (tree.project_meta(project).get("next_id") or 1):
+            _take_ids(tree, project, next_id)
+    return numbered
 
 
 def _write_todo_fields(tree, todo, updates):
@@ -464,8 +559,10 @@ def new_todo(tree, project, title, today, due="", parent=None, blocked_by=(), cw
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     folder = tree.project_dir(project) / "todos"
-    path = _new_note_path(folder, title)
+    number = _next_id(tree, project)
+    path = _new_note_path(folder, title, number)
     meta = {
+        "id": number,
         "status": "open",
         "since": today.isoformat(),
         "created": today.isoformat(),
@@ -478,6 +575,7 @@ def new_todo(tree, project, title, today, due="", parent=None, blocked_by=(), cw
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Done when\n")
+    _take_ids(tree, project, number + 1)
     return path
 
 
@@ -520,13 +618,15 @@ def new_epic(tree, project, title, today, due=""):
 
     tree.require_project(project)
     folder = tree.project_dir(project) / "epics"
-    path = _new_note_path(folder, title)
-    meta = {"status": "open", "since": today.isoformat(), "created": today.isoformat(), "due": due or ""}
+    number = _next_id(tree, project)
+    path = _new_note_path(folder, title, number)
+    meta = {"id": number, "status": "open", "since": today.isoformat(), "created": today.isoformat(), "due": due or ""}
     errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
     if errors:
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Goal\n")
+    _take_ids(tree, project, number + 1)
     return path
 
 
@@ -573,6 +673,7 @@ def _child_rows(tree, epic, notes, include_closed):
     return [
         {
             "kind": "issue",
+            "ref": i.ref,
             "path": str(i.path.relative_to(tree.root)),
             "title": i.title,
             "status": i.status,
@@ -584,6 +685,7 @@ def _child_rows(tree, epic, notes, include_closed):
     ] + [
         {
             "kind": "todo",
+            "ref": c.ref,
             "path": str(c.path.relative_to(tree.root)),
             "title": c.title,
             "status": c.status,
@@ -609,6 +711,7 @@ def epic_from_issue(tree, issue, today, touched=None):
     old = issue.path.resolve()
     status = "open" if issue.is_open else issue.status
     meta = {
+        **({"id": issue.meta["id"]} if "id" in issue.meta else {}),
         "status": status,
         "since": (today if issue.is_open else issue.since or today).isoformat(),
         "created": str(issue.meta.get("created") or today.isoformat()),
@@ -803,11 +906,13 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     if project == issue.project:
         raise MuspelError(f"{issue.path.name} is already in {project}")
     old = issue.path.resolve()
-    new = (tree.project_dir(project) / "issues" / issue.path.name).resolve()
-    if new.exists():
-        raise MuspelError(f"{new.relative_to(tree.root)} exists")
+    number = _next_id(tree, project)
+    name = issue.path.name.removeprefix(f"{issue.id}-") if issue.id else issue.path.name
+    new = _free_path((tree.project_dir(project) / "issues" / f"{number}-{name}").resolve())
 
     _move_note(tree, old, new, touched)
+    _set_id(new, number)
+    _take_ids(tree, project, number + 1)
 
     updates = {}
     if issue.parent:

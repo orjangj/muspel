@@ -140,7 +140,7 @@ class GenerateCliMovesTest(CliTestCase):
                 {
                     "project": "api",
                     "title": "Second",
-                    "path": "projects/api/issues/second.md",
+                    "path": "projects/api/issues/2-second.md",
                     "from": "new",
                     "to": "backlog:2",
                 }

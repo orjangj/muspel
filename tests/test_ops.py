@@ -255,7 +255,7 @@ class NewIssueTest(RepoTestCase):
     def test_new_issue_writes_open_unscored_backlog_note(self):
         path, meta, title, _ = self.new("api", "task", "Upgrade the driver")
 
-        self.assertEqual(path.name, "upgrade-the-driver.md")
+        self.assertEqual(path.name, "1-upgrade-the-driver.md")
         self.assertEqual(title, "Upgrade the driver")
         self.assertEqual(
             (meta["status"], meta["plan"], meta["since"], meta["created"]),
@@ -284,7 +284,7 @@ class NewIssueTest(RepoTestCase):
 
         path, _, _, _ = self.new("api", "task", "Same")
 
-        self.assertEqual(path.name, "same-2.md")
+        self.assertEqual(path.name, "2-same.md")
 
     def test_new_issue_unknown_type_raises(self):
         with self.assertRaises(MuspelError):
@@ -475,7 +475,7 @@ class SetFieldsTest(TreeTestCase):
 
         meta, _, body = parse_note(path.read_text())
         self.assertEqual((meta["status"], meta["plan"]), ("done", "next"))
-        self.assertEqual(list(meta)[:3], ["type", "subtype", "status"])
+        self.assertEqual(list(meta)[:3], ["id", "type", "subtype"])
         self.assertIn("Body stays.", body)
 
     def test_set_fields_missing_key_is_added(self):
@@ -598,14 +598,14 @@ class TransferIssueTest(TreeTestCase):
     def test_transfer_moves_note_to_project(self):
         new = self.transfer("web")
 
-        self.assertEqual(new, self.root / "projects" / "web" / "issues" / "x.md")
+        self.assertEqual(new, self.root / "projects" / "web" / "issues" / "1-x.md")
         self.assertFalse(self.note.exists())
 
     def test_transfer_rewrites_inbound_links_and_parents(self):
         self.transfer("web")
 
-        self.assertIn("[x](../../web/issues/x.md)", self.other.read_text())
-        self.assertEqual(parse_note(self.child.read_text())[0]["parent"], "../../web/issues/x.md")
+        self.assertIn("[x](../../web/issues/1-x.md)", self.other.read_text())
+        self.assertEqual(parse_note(self.child.read_text())[0]["parent"], "../../web/issues/1-x.md")
 
     def test_transfer_rewrites_links_inside_moved_note(self):
         new = self.transfer("web")
@@ -629,11 +629,12 @@ class TransferIssueTest(TreeTestCase):
         with self.assertRaises(MuspelError):
             self.transfer("api")
 
-    def test_transfer_name_taken_raises(self):
+    def test_transfer_name_taken_gets_suffix(self):
         self.write_issue("web", "x")
+        taken = self.root / "projects" / "web" / "issues" / "2-x.md"
+        taken.write_text(taken.parent.joinpath("x.md").read_text())
 
-        with self.assertRaises(MuspelError):
-            self.transfer("web")
+        self.assertEqual(self.transfer("web").name, "2-x-2.md")
 
 
 class SearchTest(TreeTestCase):

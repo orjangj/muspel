@@ -24,25 +24,25 @@ class MuspelListTest(EpicTestCase):
 
     def test_list_project_shows_epics_then_issues_by_section_then_todos(self):
         header, rows = self.rows("-p", "api")
-        self.assertEqual(header, ["PROJECT", "KIND", "STATUS", "PLAN/DUE", "TITLE"])
+        self.assertEqual(header, ["ID", "KIND", "STATUS", "PLAN/DUE", "TITLE"])
         self.assertEqual(
             rows,
             [
-                ["api", "epic", "open", "2027-01-31", "Login rework"],
-                ["api", "issue", "open", "now", "Urgent"],
-                ["api", "issue", "open", "backlog", "Gate"],
-                ["api", "issue", "blocked", "backlog", "Waiting"],
-                ["api", "todo", "open", "2027-02-01", "Rotate keys"],
+                ["api:1", "epic", "open", "2027-01-31", "Login rework"],
+                ["api:3", "issue", "open", "now", "Urgent"],
+                ["api:2", "issue", "open", "backlog", "Gate"],
+                ["api:4", "issue", "blocked", "backlog", "Waiting"],
+                ["api:5", "todo", "open", "2027-02-01", "Rotate keys"],
             ],
         )
 
     def test_list_without_project_lists_every_project(self):
         _, rows = self.rows()
-        self.assertEqual(sorted({row[0] for row in rows}), ["api", "web"])
+        self.assertEqual(sorted({row[0].split(":")[0] for row in rows}), ["api", "web"])
 
     def test_list_all_adds_closed_notes(self):
         _, rows = self.rows("-p", "api", "--all")
-        self.assertIn(["api", "issue", "done", "-", "Finished"], rows)
+        self.assertIn(["api:6", "issue", "done", "-", "Finished"], rows)
 
     def test_list_status_blocked_lists_only_blocked_notes(self):
         _, rows = self.rows("-p", "api", "--status", "blocked")

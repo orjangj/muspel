@@ -1,6 +1,6 @@
 ---
 name: muspel
-description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a roadmap reference like `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a check error or stale roadmaps.
+description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a reference like `api:14`, `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a check error or stale roadmaps.
 ---
 
 # muspel
@@ -98,7 +98,8 @@ not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspe
 run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
 evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
 
-**Write the title.** The title names the note in every table, and its first 80 characters become the file name. Keep
+**Write the title.** The title names the note in every table, and its first 80 characters, after the note's id,
+become the file name. Keep
 it under 80 characters, about twelve words, and make it say what the note is about without the body:
 
 - Bug: the symptom, as a statement of what is broken. "Note file names are cut in the middle of a word", not
@@ -132,8 +133,10 @@ for seen once, `reproduced` for on demand. Add evidence as it comes in: `--add-e
 is enough to file it with `reproduced`, or with `static` and `observed` together. Group related findings under an epic with
 `--parent`; move a note that belongs elsewhere with `muspel issue transfer`.
 
-**Resolve a reference.** `muspel issue show api:now:1` or `muspel issue show now:2`. A rank is valid only for the
-roadmap as last generated. Never count rows yourself.
+**Resolve a reference.** `api:14` is note 14 of project api, whatever its kind, and never changes: use it when you
+name a note to the user or in a commit. `muspel issue show api:14`. A rank (`api:now:1`, `now:2`) is valid only for
+the roadmap as last generated. Never count rows yourself. When `check` reports a note without an id, run
+`muspel number`.
 
 **Plan.** Read `muspel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough

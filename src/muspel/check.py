@@ -41,7 +41,7 @@ def _validate(issue, tree, today, projects, repos_of):
     errors, warnings = [], []
     if "__error__" in m:
         errors.append(m["__error__"])
-    errors += _title_errors(issue)
+    errors += _title_errors(issue) + _id_errors(issue)
     known = {*KEYS, *LEGACY_KEYS, *OLD_SCORE_KEYS, "__error__"}
     errors += [f"unknown key '{k}'" for k in m if k not in known]
     for old, new in LEGACY_KEYS.items():
@@ -158,7 +158,7 @@ def _dated_errors(note, keys):
     """Errors shared by todos and epics: keys, status, dates."""
     m = note.meta
     errors = [m["__error__"]] if "__error__" in m else []
-    errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"]
+    errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"] + _id_errors(note)
     if note.status not in STATUSES:
         errors.append(f"status '{m.get('status')}' not in {STATUSES}")
     for key in ("since", "created"):
@@ -167,6 +167,37 @@ def _dated_errors(note, keys):
     if m.get("due") not in (None, "") and parse_date(m.get("due")) is None:
         errors.append(f"due '{m.get('due')}' must be a date, YYYY-MM-DD")
     return errors
+
+
+def _id_errors(note):
+    if "id" not in note.meta or note.meta.get("id") in ("", None):
+        return ["no id; run `muspel number`"]
+    if note.id is None:
+        return [f"id '{note.meta.get('id')}' must be a whole number, at least 1"]
+    return []
+
+
+def _id_warnings(tree, metas):
+    """A number used twice in one project, or one the project's counter would hand out again."""
+    by_project = {}
+    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
+        if note.id:
+            by_project.setdefault(note.project, []).append(note)
+    findings = []
+    for project, notes in by_project.items():
+        counts = {}
+        for note in notes:
+            counts[note.id] = counts.get(note.id, 0) + 1
+        next_id = metas[project].get("next_id")
+        for note in notes:
+            if counts[note.id] > 1:
+                findings.append(
+                    Finding(note.path, "warning", f"id {note.id} is also used by another note in {project}")
+                )
+            if next_id and note.id >= next_id:
+                message = f"id {note.id} is not below next_id {next_id} in {PROJECT_FILE}; a new note can take it"
+                findings.append(Finding(note.path, "warning", message))
+    return findings
 
 
 def _title_errors(note):
@@ -274,6 +305,7 @@ def check_tree(tree, today):
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
+    findings += _id_warnings(tree, metas)
     root = tree.root.resolve()
     for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
         findings += _broken_links(note.path, root)
