@@ -61,7 +61,7 @@ class NoGitTest(unittest.TestCase):
 
 
 class SlugifyTest(unittest.TestCase):
-    MAX_LEN = 60
+    MAX_LEN = 80
 
     def test_slugify_empty_title_returns_issue(self):
         self.assertEqual(slugify("--"), "issue")
@@ -69,16 +69,22 @@ class SlugifyTest(unittest.TestCase):
     def test_slugify_short_title_returns_whole_slug(self):
         self.assertEqual(slugify("Fix the --json output"), "fix-the-json-output")
 
+    def test_slugify_short_title_ending_in_a_stop_word_is_kept(self):
+        self.assertEqual(slugify("Pick a host and"), "pick-a-host-and")
+
     def test_slugify_slug_of_exactly_max_length_is_kept(self):
-        title = "a" * 29 + " " + "b" * 30
-        self.assertEqual(slugify(title), "a" * 29 + "-" + "b" * 30)
+        title = "a" * 39 + " " + "b" * 40
+        self.assertEqual(slugify(title), "a" * 39 + "-" + "b" * 40)
 
     def test_slugify_long_title_ends_at_a_word_boundary(self):
-        slug = slugify("project add --repo leaves the project behind when the link fails")
-        self.assertEqual(slug, "project-add-repo-leaves-the-project-behind-when-the-link")
+        slug = slugify("project add --repo leaves the project behind when the link fails and the repo is unknown to it")
+        self.assertEqual(slug, "project-add-repo-leaves-the-project-behind-when-the-link-fails-and-the-repo-is")
+
+    def test_slugify_cut_drops_trailing_stop_words(self):
+        self.assertEqual(slugify("x" * 70 + " for the shop and the web"), "x" * 70)
 
     def test_slugify_single_word_longer_than_max_is_cut_at_max(self):
-        self.assertEqual(slugify("x" * 70), "x" * self.MAX_LEN)
+        self.assertEqual(slugify("x" * 90), "x" * self.MAX_LEN)
 
 
 class RepoTestCase(TreeTestCase):

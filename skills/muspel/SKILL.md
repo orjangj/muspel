@@ -92,8 +92,8 @@ not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspe
 run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
 evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
 
-**Write the title.** The title names the note in every table, and its first 60 characters become the file name. Keep
-it under 60 characters, about eight words, and make it say what the note is about without the body:
+**Write the title.** The title names the note in every table, and its first 80 characters become the file name. Keep
+it under 80 characters, about twelve words, and make it say what the note is about without the body:
 
 - Bug: the symptom, as a statement of what is broken. "Note file names are cut in the middle of a word", not
   "Fix slugify".

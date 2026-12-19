@@ -134,15 +134,21 @@ def path_links(tree, config_home):
     return result
 
 
-SLUG_MAX = 60
+SLUG_MAX = 80
+# Words that need the next one: a name cut after them reads as half a phrase.
+STOP_WORDS = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
 
 
 def slugify(title):
-    """The title as a file name: lowercase words joined by `-`, cut at the last whole word within SLUG_MAX."""
+    """The title as a file name: lowercase words joined by `-`, cut at the last whole word within SLUG_MAX, without
+    stop words left at the end of a cut name."""
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
     if len(slug) > SLUG_MAX:
         cut = slug[: SLUG_MAX + 1].rfind("-")
-        slug = slug[:cut] if cut > 0 else slug[:SLUG_MAX]
+        words = (slug[:cut] if cut > 0 else slug[:SLUG_MAX]).split("-")
+        while len(words) > 1 and words[-1] in STOP_WORDS:
+            words.pop()
+        slug = "-".join(words)
     return slug or "issue"
 
 
