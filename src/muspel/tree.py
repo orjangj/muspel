@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import PROJECT_NAME, SHARED, Chore, Epic, Issue, dump_frontmatter, parse_note
+from muspel.model import PROJECT_NAME, SHARED, Epic, Issue, Todo, dump_frontmatter, parse_note
 from muspel.repo import canonical_id, checkout_repo, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model, model_named
 
@@ -444,11 +444,11 @@ class Tree:
     def _unmigrated(self, kind):
         return [p for name in self.projects() for p in self._notes(name, kind) if parse_note(p.read_text())[0] is None]
 
-    def chores(self):
-        return self._dated("chores", Chore)
+    def todos(self):
+        return self._dated("todos", Todo)
 
-    def unmigrated_chores(self):
-        return self._unmigrated("chores")
+    def unmigrated_todos(self):
+        return self._unmigrated("todos")
 
     def epics(self):
         return self._dated("epics", Epic)

@@ -22,8 +22,8 @@ class EpicTestCase(CliTestCase):
     def issue(self, title, *extra):
         return Path(self.cli_ok("issue", "new", "task", title, "-p", "api", *extra).strip())
 
-    def chore(self, title, *extra):
-        return Path(self.cli_ok("chore", "new", title, "-p", "api", *extra).strip())
+    def todo(self, title, *extra):
+        return Path(self.cli_ok("todo", "new", title, "-p", "api", *extra).strip())
 
     def meta(self, path):
         return parse_note(Path(path).read_text())[0]
@@ -101,23 +101,23 @@ class EpicParentTest(EpicTestCase):
         warnings = [f["message"] for f in result["findings"] if f["level"] == "warning"]
         self.assertTrue(any("muspel epic from-issue" in w for w in warnings), warnings)
 
-    def test_issue_parent_chore_is_error(self):
-        chore = self.chore("Some chore")
+    def test_issue_parent_todo_is_error(self):
+        todo = self.todo("Some todo")
         child = self.issue("Child")
-        text = child.read_text().replace("parent: \n", f"parent: ../chores/{chore.name}\n")
-        child.write_text(text.replace("parent:\n", f"parent: ../chores/{chore.name}\n"))
+        text = child.read_text().replace("parent: \n", f"parent: ../todos/{todo.name}\n")
+        child.write_text(text.replace("parent:\n", f"parent: ../todos/{todo.name}\n"))
 
         code, result = self.check()
 
         self.assertEqual(code, 1)
         self.assertIn("is not an epic note", json.dumps(result))
 
-    def test_chore_parent_epic_is_accepted(self):
+    def test_todo_parent_epic_is_accepted(self):
         epic = self.epic("Login rework")
 
-        chore = self.chore("Review the plan", "--parent", str(epic))
+        todo = self.todo("Review the plan", "--parent", str(epic))
 
-        self.assertEqual(self.meta(chore)["parent"], f"../epics/{epic.name}")
+        self.assertEqual(self.meta(todo)["parent"], f"../epics/{epic.name}")
         self.assertEqual(self.check()[0], 0)
 
 
@@ -133,7 +133,7 @@ class EpicRoadmapTest(EpicTestCase):
         epic = self.epic("Login rework", "--due", "2027-01-31")
         done = self.issue("Hash passwords", "--parent", str(epic))
         self.issue("Rate limit", "--parent", str(epic))
-        self.chore("Review", "--parent", str(epic))
+        self.todo("Review", "--parent", str(epic))
         self.cli_ok("issue", "close", str(done))
 
         self.cli_ok("generate")
@@ -142,15 +142,15 @@ class EpicRoadmapTest(EpicTestCase):
         self.assertIn("| # | Epic | Due | Done |", section)
         self.assertIn(f"| 1 | [Login rework](epics/{epic.name}) | 2027-01-31 | 1/3 |", section)
 
-    def test_roadmap_epics_come_after_backlog_and_before_chores(self):
+    def test_roadmap_epics_come_after_backlog_and_before_todos(self):
         self.epic("Login rework")
-        self.chore("Review")
+        self.todo("Review")
 
         self.cli_ok("generate")
 
         text = self.roadmap()
         self.assertLess(text.index("## Backlog"), text.index("## Epics"))
-        self.assertLess(text.index("## Epics"), text.index("## Chores"))
+        self.assertLess(text.index("## Epics"), text.index("## Todos"))
 
     def test_roadmap_epics_dated_first_then_by_title(self):
         self.epic("Zeta")
@@ -274,7 +274,7 @@ class EpicFromIssueTest(EpicTestCase):
         self.old = self.issue("Sensor bugs")
         self.child = self.issue("CO2 drift")
         self.cli_ok("issue", "edit", str(self.child), "--parent", str(self.old))
-        self.helper = self.chore("Triage", "--parent", str(self.old))
+        self.helper = self.todo("Triage", "--parent", str(self.old))
         self.linker = self.issue("Links to it")
         self.linker.write_text(self.linker.read_text() + f"\nSee [the bugs]({self.old.name}).\n")
 
@@ -287,7 +287,7 @@ class EpicFromIssueTest(EpicTestCase):
         self.assertIn("# Sensor bugs", epic.read_text())
         self.assertEqual(self.meta(epic)["status"], "open")
 
-    def test_from_issue_repoints_issue_and_chore_children(self):
+    def test_from_issue_repoints_issue_and_todo_children(self):
         self.cli_ok("epic", "from-issue", str(self.old))
 
         target = f"../epics/{self.old.name}"
@@ -340,14 +340,14 @@ if __name__ == "__main__":
 
 
 class EpicChildrenTest(EpicTestCase):
-    """`issue list --parent` and `chore list --parent` filter by epic; `epic list --children` nests them."""
+    """`issue list --parent` and `todo list --parent` filter by epic; `epic list --children` nests them."""
 
     def setUp(self):
         super().setUp()
         self.login = self.epic("Login rework")
         self.issue("Hash passwords", "--parent", str(self.login))
         self.issue("Unrelated")
-        self.chore("Rotate keys", "--parent", str(self.login))
+        self.todo("Rotate keys", "--parent", str(self.login))
         self.cli_ok("issue", "close", str(self.issue("Old step", "--parent", str(self.login))))
         self.cli_ok("generate")
 
@@ -361,19 +361,19 @@ class EpicChildrenTest(EpicTestCase):
         titles = self.titles("issue", "list", "--parent", str(self.login), "--all", key="issues")
         self.assertEqual(sorted(titles), ["Hash passwords", "Old step"])
 
-    def test_chore_list_parent_lists_only_children_of_the_epic(self):
-        self.chore("Other chore")
-        self.assertEqual(self.titles("chore", "list", "--parent", "api:epics:1", key="chores"), ["Rotate keys"])
+    def test_todo_list_parent_lists_only_children_of_the_epic(self):
+        self.todo("Other todo")
+        self.assertEqual(self.titles("todo", "list", "--parent", "api:epics:1", key="todos"), ["Rotate keys"])
 
     def test_issue_list_parent_that_is_not_an_epic_is_an_error(self):
         code, _, err = self.run_cli("issue", "list", "--parent", "api:backlog:1")
         self.assertNotEqual(code, 0)
         self.assertIn("not an epic note", err)
 
-    def test_epic_list_children_json_lists_open_issues_then_chores(self):
+    def test_epic_list_children_json_lists_open_issues_then_todos(self):
         row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
         self.assertEqual(
-            [(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords"), ("chore", "Rotate keys")]
+            [(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords"), ("todo", "Rotate keys")]
         )
 
     def test_epic_list_children_lists_issues_by_section_then_priority(self):
@@ -397,7 +397,7 @@ class EpicChildrenTest(EpicTestCase):
             [line.split()[-2:] for line in lines[1:]], [["Login", "rework"], ["Hash", "passwords"], ["Rotate", "keys"]]
         )
         self.assertIn("issue  Hash passwords", lines[2])
-        self.assertIn("chore  Rotate keys", lines[3])
+        self.assertIn("todo  Rotate keys", lines[3])
 
 
 class BlockedStatusTest(EpicTestCase):
@@ -407,8 +407,8 @@ class BlockedStatusTest(EpicTestCase):
         super().setUp()
         self.gate = self.issue("Gate")
         self.issue("Waiting", "--blocked-by", str(self.gate))
-        self.chore("Free chore")
-        self.chore("Waiting chore", "--blocked-by", str(self.gate))
+        self.todo("Free todo")
+        self.todo("Waiting todo", "--blocked-by", str(self.gate))
 
     def status_of(self, *args):
         lines = self.cli_ok(*args).splitlines()
@@ -431,13 +431,13 @@ class BlockedStatusTest(EpicTestCase):
         self.cli_ok("issue", "close", str(self.gate))
         self.assertEqual(self.status_of("issue", "list"), {"Waiting": "open"})
 
-    def test_chore_list_shows_blocked_status_without_a_blocked_column(self):
-        out = self.cli_ok("chore", "list")
+    def test_todo_list_shows_blocked_status_without_a_blocked_column(self):
+        out = self.cli_ok("todo", "list")
         self.assertEqual(out.splitlines()[0].split(), ["PROJECT", "STATUS", "DUE", "TITLE"])
-        self.assertEqual(self.status_of("chore", "list"), {"Free chore": "open", "Waiting chore": "blocked"})
+        self.assertEqual(self.status_of("todo", "list"), {"Free todo": "open", "Waiting todo": "blocked"})
 
-    def test_chore_list_status_blocked_lists_only_blocked_chores(self):
-        self.assertEqual(list(self.status_of("chore", "list", "--status", "blocked")), ["Waiting chore"])
+    def test_todo_list_status_blocked_lists_only_blocked_todos(self):
+        self.assertEqual(list(self.status_of("todo", "list", "--status", "blocked")), ["Waiting todo"])
 
     def test_epic_list_children_shows_blocked_child(self):
         epic = self.epic("Rework")

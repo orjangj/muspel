@@ -29,7 +29,7 @@ KEYS = [
     "score",
 ]
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `check` warns
-CHORE_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
+TODO_KEYS = ["status", "since", "created", "due", "parent", "blocked_by"]
 EPIC_KEYS = ["status", "since", "created", "due"]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -285,7 +285,7 @@ class Issue:
 
 @dataclass
 class DatedNote:
-    """A note outside the ranking, with a status and an optional due date: the base of chores and epics."""
+    """A note outside the ranking, with a status and an optional due date: the base of todos and epics."""
 
     path: Path | None
     project: str
@@ -312,7 +312,7 @@ class DatedNote:
 
 @dataclass
 class Epic(DatedNote):
-    """A group of issues and chores that serve one goal: never scored or planned; its progress is its children's."""
+    """A group of issues and todos that serve one goal: never scored or planned; its progress is its children's."""
 
     def to_json(self, root, done=0, total=0):
         return {
@@ -326,7 +326,7 @@ class Epic(DatedNote):
 
 
 @dataclass
-class Chore(DatedNote):
+class Todo(DatedNote):
     """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
 
     @property
@@ -345,5 +345,5 @@ class Chore(DatedNote):
             "title": self.title,
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),
-            **{k: self.meta.get(k) for k in CHORE_KEYS if k in self.meta},
+            **{k: self.meta.get(k) for k in TODO_KEYS if k in self.meta},
         }

@@ -374,7 +374,7 @@ class ListJsonTest(TreeTestCase):
 
         data = json.loads(list_json(self.tree, plan="now"))
 
-        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["version"], 3)
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 3.0)
 
@@ -671,11 +671,11 @@ class ControlCharacterTest(TreeTestCase):
         with self.assertRaisesRegex(MuspelError, "title must be one line"):
             new_issue(self.tree, "api", "bug", "Red \x1b[31mtitle", self.TODAY)
 
-    def test_new_chore_title_with_carriage_return_is_refused_and_writes_no_note(self):
-        from muspel.ops import new_chore
+    def test_new_todo_title_with_carriage_return_is_refused_and_writes_no_note(self):
+        from muspel.ops import new_todo
 
         with self.assertRaisesRegex(MuspelError, "title must be one line"):
-            new_chore(self.tree, "api", "Review\rnow", self.TODAY)
+            new_todo(self.tree, "api", "Review\rnow", self.TODAY)
         self.assertEqual(self.notes(), [])
 
     def test_new_epic_title_with_newline_is_refused_and_writes_no_note(self):

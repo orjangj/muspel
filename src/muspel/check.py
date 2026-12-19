@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muspel.model import (
-    CHORE_KEYS,
     EPIC_KEYS,
     EVIDENCE,
     KEYS,
@@ -13,6 +12,7 @@ from muspel.model import (
     PLANS,
     SHARED,
     STATUSES,
+    TODO_KEYS,
     TYPES,
     is_one_line,
     parse_date,
@@ -155,7 +155,7 @@ def is_url(text):
 
 
 def _dated_errors(note, keys):
-    """Errors shared by chores and epics: keys, status, dates."""
+    """Errors shared by todos and epics: keys, status, dates."""
     m = note.meta
     errors = [m["__error__"]] if "__error__" in m else []
     errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"]
@@ -177,21 +177,21 @@ def validate_epic(epic):
     return _title_errors(epic) + _dated_errors(epic, EPIC_KEYS)
 
 
-def validate_chore(chore):
-    errors = _title_errors(chore) + _dated_errors(chore, CHORE_KEYS)
-    if chore.parent:
-        target = (chore.path.parent / chore.parent).resolve()
+def validate_todo(todo):
+    errors = _title_errors(todo) + _dated_errors(todo, TODO_KEYS)
+    if todo.parent:
+        target = (todo.path.parent / todo.parent).resolve()
         if not target.is_file() or target.parent.name not in ("issues", "epics"):
-            errors.append(f"parent '{chore.parent}' is not an issue or epic note")
-    return errors + _blocker_errors(chore, "chore")
+            errors.append(f"parent '{todo.parent}' is not an issue or epic note")
+    return errors + _blocker_errors(todo, "todo")
 
 
 def _blocker_errors(note, kind):
-    """Errors in the blocked_by of an issue or chore: a list of note paths, relative to the note, or URLs."""
+    """Errors in the blocked_by of an issue or todo: a list of note paths, relative to the note, or URLs."""
     errors = []
     blockers = note.meta.get("blocked_by")
     if blockers not in (None, "") and not isinstance(blockers, list):
-        errors.append("blocked_by must be a list of notes or URLs, like [other.md, ../chores/x.md]")
+        errors.append("blocked_by must be a list of notes or URLs, like [other.md, ../todos/x.md]")
     for blocker in note.blocked_by:
         if is_url(blocker):
             continue
@@ -268,14 +268,14 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
     findings += _issue_parent_warnings(tree)
-    for chore in tree.chores():
-        findings += [Finding(chore.path, "error", e) for e in validate_chore(chore)]
-    findings += [Finding(p, "warning", "no frontmatter; not a chore yet") for p in tree.unmigrated_chores()]
+    for todo in tree.todos():
+        findings += [Finding(todo.path, "error", e) for e in validate_todo(todo)]
+    findings += [Finding(p, "warning", "no frontmatter; not a todo yet") for p in tree.unmigrated_todos()]
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
     root = tree.root.resolve()
-    for note in [*tree.issues(), *tree.chores(), *tree.epics()]:
+    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
         findings += _broken_links(note.path, root)
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE

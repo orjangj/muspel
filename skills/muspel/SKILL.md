@@ -21,7 +21,7 @@ projects/<project>/PROJECT.md   frontmatter (description, repos with their track
 projects/<project>/ROADMAP.md   generated: the project's Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes
-projects/<project>/chores/*.md  the chore notes: dated tasks outside the ranking
+projects/<project>/todos/*.md  the todo notes: dated work outside the ranking
 projects/shared/                issues with no project, or with several
 ```
 
@@ -44,7 +44,7 @@ created: 2026-12-17       # never changes
 evidence: [static]        # bugs only: assumed | static | observed | reproduced
 plan: now                 # now | next | backlog
 parent: ../epics/x.md     # optional; path of the epic note, relative to this note
-blocked_by: [other.md]    # optional; notes (issues or chores) or URLs this issue waits for
+blocked_by: [other.md]    # optional; notes (issues or todos) or URLs this issue waits for
 upstream:                 # set when filed
 score:                    # the scoring model's inputs, wsjf by default; see scoring.md
   business_value: 3
@@ -60,14 +60,14 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   `projects: []` or at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
-- An epic groups the issues and chores that serve one goal (`muspel epic new <title> [--due]`, in
+- An epic groups the issues and todos that serve one goal (`muspel epic new <title> [--due]`, in
   `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
-  always an epic; a chore's is an epic or the issue it serves. When `check` warns that a parent is an issue,
+  always an epic; a todo's is an epic or the issue it serves. When `check` warns that a parent is an issue,
   suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
   issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
   their own; steps toward one result stay in one issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
-  A blocked issue ranks last in its section. `issue close` and `chore close` print the notes they unblock
+  A blocked issue ranks last in its section. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. Never plan an issue for Now while it waits for one in Next or
   Backlog; `check` warns about that.
 - A URL in `blocked_by` or `upstream` counts as open until `muspel refresh` reads it as closed through `gh` or
@@ -78,14 +78,14 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
   Never edit a generated block or `HISTORY.md`.
 
-## Chores
+## Todos
 
-A chore is a task with an optional due date that is never scored, planned or filed: a review, an email to send, a
+A todo is work with an optional due date that is never scored, planned or filed: a review, an email to send, a
 cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
-value, write it as a chore (`muspel chore new <title> [--due] [--parent <issue|epic>] [--blocked-by <note|url>]`),
-not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel refresh` reads it as closed. Change chores with
-`muspel chore edit|close|reopen`, never by hand. Rows of the Chores tables are `<project>:chores:<n>` and
-`chores:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
+value, write it as a todo (`muspel todo new <title> [--due] [--parent <issue|epic>] [--blocked-by <note|url>]`),
+not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel refresh` reads it as closed. Change todos with
+`muspel todo edit|close|reopen`, never by hand. Rows of the Todos tables are `<project>:todos:<n>` and
+`todos:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
 
 ## Workflows
 
@@ -99,7 +99,7 @@ it under 80 characters, about twelve words, and make it say what the note is abo
 - Bug: the symptom, as a statement of what is broken. "Note file names are cut in the middle of a word", not
   "Fix slugify".
 - Feature or task: the outcome, in the imperative. "Document the --json output format".
-- Chore: the action, in the imperative. "Review the dependency bump in web".
+- Todo: the action, in the imperative. "Review the dependency bump in web".
 - Epic: the goal. "Release muspel 0.1.0".
 - Name the exact command, field or identifier. Leave out the project name, since the folder gives it, and openers
   such as "Investigate", "Issue with" or "Problem:".
@@ -110,7 +110,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 
 - Write one note per such part, scored on its own impact, not the goal's.
 - Several symptoms of one root cause stay one bug: never cut a Mechanism chain apart.
-- A step whose whole value is another note's value is a step in that note, or a chore under it, not an issue.
+- A step whose whole value is another note's value is a step in that note, or a todo under it, not an issue.
 - Put the parts under one epic, and set `blocked_by` where one part must wait for another.
 - Show the proposed split to the user before writing more than one note.
 

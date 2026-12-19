@@ -91,7 +91,7 @@ class TreeCommandTest(CliTestCase):
 
         data = json.loads(self.run_cli("tree", "list", "--json")[1])
 
-        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["version"], 3)
         self.assertEqual(data["trees"], [{"path": str(self.root), "default": True, "missing": False}])
 
     def test_tree_remove_unlists_and_keeps_files(self):
@@ -545,7 +545,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 2, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 3, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):

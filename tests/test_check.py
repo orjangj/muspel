@@ -51,7 +51,7 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
-    def test_check_chore_and_epic_links_to_missing_notes_are_warnings(self):
+    def test_check_todo_and_epic_links_to_missing_notes_are_warnings(self):
         epic = self.root / "projects" / "api" / "epics" / "e.md"
         epic.parent.mkdir(parents=True)
         epic.write_text(

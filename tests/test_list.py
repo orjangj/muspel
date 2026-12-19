@@ -5,7 +5,7 @@ from tests.test_epics import EpicTestCase
 
 
 class MuspelListTest(EpicTestCase):
-    """`muspel list`: epics, issues and chores of the tree in one table."""
+    """`muspel list`: epics, issues and todos of the tree in one table."""
 
     def setUp(self):
         super().setUp()
@@ -14,7 +14,7 @@ class MuspelListTest(EpicTestCase):
         self.gate = self.issue("Gate")
         self.cli_ok("issue", "move", str(self.issue("Urgent")), "now")
         self.issue("Waiting", "--blocked-by", str(self.gate))
-        self.chore("Rotate keys", "--due", "2027-02-01")
+        self.todo("Rotate keys", "--due", "2027-02-01")
         self.cli_ok("issue", "close", str(self.issue("Finished")))
         self.cli_ok("issue", "new", "task", "Other project", "-p", "web")
 
@@ -22,7 +22,7 @@ class MuspelListTest(EpicTestCase):
         lines = self.cli_ok("list", *args).splitlines()
         return lines[0].split(), [line.split(None, 4) for line in lines[1:]]
 
-    def test_list_project_shows_epics_then_issues_by_section_then_chores(self):
+    def test_list_project_shows_epics_then_issues_by_section_then_todos(self):
         header, rows = self.rows("-p", "api")
         self.assertEqual(header, ["PROJECT", "KIND", "STATUS", "PLAN/DUE", "TITLE"])
         self.assertEqual(
@@ -32,7 +32,7 @@ class MuspelListTest(EpicTestCase):
                 ["api", "issue", "open", "now", "Urgent"],
                 ["api", "issue", "open", "backlog", "Gate"],
                 ["api", "issue", "blocked", "backlog", "Waiting"],
-                ["api", "chore", "open", "2027-02-01", "Rotate keys"],
+                ["api", "todo", "open", "2027-02-01", "Rotate keys"],
             ],
         )
 
@@ -51,21 +51,21 @@ class MuspelListTest(EpicTestCase):
     def test_list_json_holds_each_kind(self):
         data = json.loads(self.cli_ok("list", "-p", "api", "--json"))
         self.assertEqual(
-            {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "chores")},
-            {"epics": ["Login rework"], "issues": ["Urgent", "Gate", "Waiting"], "chores": ["Rotate keys"]},
+            {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "todos")},
+            {"epics": ["Login rework"], "issues": ["Urgent", "Gate", "Waiting"], "todos": ["Rotate keys"]},
         )
-        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["version"], 3)
 
 
 class SortFixture(EpicTestCase):
-    """Issues Low (api, priority 3) and High (web, priority 24), a chore due 2027-01-15 and an epic due 2027-03-01."""
+    """Issues Low (api, priority 3) and High (web, priority 24), a todo due 2027-01-15 and an epic due 2027-03-01."""
 
     def setUp(self):
         super().setUp()
         self.run_cli("project", "add", "web", "Web")
         self.epic("Epic B", "--due", "2027-03-01")
         self.cli_ok("issue", "edit", str(self.issue("Low")), *self.scores(1))
-        self.chore("Chore A", "--due", "2027-01-15")
+        self.todo("Todo A", "--due", "2027-01-15")
         path = self.cli_ok("issue", "new", "task", "High", "-p", "web").strip()
         self.cli_ok("issue", "edit", path, *self.scores(8))
 
@@ -83,10 +83,10 @@ class MuspelListSortTest(SortFixture):
         self.assertEqual(self.titles("--sort", "priority")[:2], ["High", "Low"])
 
     def test_list_sort_due_puts_soonest_first_and_undated_last(self):
-        self.assertEqual(self.titles("--sort", "due")[:2], ["Chore A", "Epic B"])
+        self.assertEqual(self.titles("--sort", "due")[:2], ["Todo A", "Epic B"])
 
     def test_list_sort_title_is_alphabetical(self):
-        self.assertEqual(self.titles("--sort", "title"), ["Chore A", "Epic B", "High", "Low"])
+        self.assertEqual(self.titles("--sort", "title"), ["Epic B", "High", "Low", "Todo A"])
 
     def test_list_sort_rank_is_the_default_order(self):
         self.assertEqual(self.titles("--sort", "rank"), self.titles())
@@ -102,7 +102,7 @@ class MuspelListSortTest(SortFixture):
 
 
 class SubListSortTest(SortFixture):
-    """The issue, chore and epic lists take the same --sort."""
+    """The issue, todo and epic lists take the same --sort."""
 
     def json_titles(self, kind, *args):
         return [r["title"] for r in json.loads(self.cli_ok(kind, "list", *args, "--json"))[f"{kind}s"]]
@@ -114,10 +114,10 @@ class SubListSortTest(SortFixture):
     def test_issue_list_sort_priority_puts_highest_first_across_projects(self):
         self.assertEqual(self.json_titles("issue", "--sort", "priority"), ["High", "Low"])
 
-    def test_chore_list_sort_due_puts_undated_last(self):
-        self.chore("No date")
-        self.chore("Sooner", "--due", "2027-01-01")
-        self.assertEqual(self.json_titles("chore", "--sort", "due"), ["Sooner", "Chore A", "No date"])
+    def test_todo_list_sort_due_puts_undated_last(self):
+        self.todo("No date")
+        self.todo("Sooner", "--due", "2027-01-01")
+        self.assertEqual(self.json_titles("todo", "--sort", "due"), ["Sooner", "Todo A", "No date"])
 
     def test_epic_list_sort_title_is_alphabetical(self):
         self.epic("Alpha epic")

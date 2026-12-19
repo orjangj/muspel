@@ -15,33 +15,33 @@ from muspel.ops import (
     SORTS,
     Touched,
     apply_link,
-    chores_json,
-    close_chore,
     close_issue,
-    edit_chore,
+    close_todo,
     edit_epic,
     edit_issue,
     edit_project,
+    edit_todo,
     epic_from_issue,
     epics_json,
     issues_json,
     link_repo,
     list_json,
     move_issue,
-    new_chore,
     new_epic,
     new_issue,
+    new_todo,
     notes_json,
     plan_link,
     projects_json,
     prune,
     refresh,
-    reopen_chore,
     reopen_issue,
-    resolve_chore,
+    reopen_todo,
     resolve_epic,
     resolve_issue,
+    resolve_todo,
     search_issues,
+    todos_json,
     transfer_issue,
     which_project,
 )
@@ -96,10 +96,10 @@ ROOT_HELP = (
     "links this checkout, then the default tree; see `muspel tree which`)"
 )
 ISSUE_HELP = "a reference (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or the path of an issue note"
-CHORE_HELP = "a reference (<project>:chores:<n> or chores:<n>) or the path of a chore note"
+TODO_HELP = "a reference (<project>:todos:<n> or todos:<n>) or the path of a todo note"
 EPIC_HELP = "a reference (<project>:epics:<n> or epics:<n>) or the path of an epic note"
 PARENT_HELP = "the epic: a reference (<project>:epics:<n>) or a note path"
-BLOCKER_HELP = "a note it waits for (issue or chore: a reference or a path) or a URL; repeatable"
+BLOCKER_HELP = "a note it waits for (issue or todo: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
@@ -158,7 +158,7 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
     # Projects.
-    p = command(top, "list", "list epics, issues and chores in one table")
+    p = command(top, "list", "list epics, issues and todos in one table")
     p.add_argument("-p", "--project", help="only this project; every project by default")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
@@ -241,19 +241,19 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the new path and every file written and removed")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
 
-    # Chores.
-    group = command(top, "chore", "create, change and find chores: dated tasks outside the ranking")
+    # Todos.
+    group = command(top, "todo", "create, change and find todos: dated work outside the ranking")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(sub, "new", "write a new chore note and print its path")
+    p = command(sub, "new", "write a new todo note and print its path")
     p.add_argument("title")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--due", default="", metavar="YYYY-MM-DD")
     p.add_argument("--parent", metavar="ISSUE|EPIC", help="the issue or epic it serves: a reference or a note path")
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
-    p = command(sub, "show", "print chore notes")
-    p.add_argument("chores", nargs="+", metavar="chore", help=CHORE_HELP)
+    p = command(sub, "show", "print todo notes")
+    p.add_argument("todos", nargs="+", metavar="todo", help=TODO_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
-    p = command(sub, "list", "list chores, by due date")
+    p = command(sub, "list", "list todos, by due date")
     p.add_argument("-p", "--project")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
@@ -261,19 +261,19 @@ def build_parser():
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
-    p.add_argument("chore", help=CHORE_HELP)
+    p.add_argument("todo", help=TODO_HELP)
     p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
     p.add_argument("--parent", metavar="ISSUE|EPIC", help="a reference or a note path; '' to clear")
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
-    p = command(sub, "close", "close a chore: set status and since")
-    p.add_argument("chore", help=CHORE_HELP)
+    p = command(sub, "close", "close a todo: set status and since")
+    p.add_argument("todo", help=TODO_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
-    p = command(sub, "reopen", "reopen a closed chore")
-    p.add_argument("chore", help=CHORE_HELP)
+    p = command(sub, "reopen", "reopen a closed todo")
+    p.add_argument("todo", help=TODO_HELP)
 
     # Epics.
-    group = command(top, "epic", "create, change and find epics: groups of issues and chores that serve one goal")
+    group = command(top, "epic", "create, change and find epics: groups of issues and todos that serve one goal")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "new", "write a new epic note and print its path")
     p.add_argument("title")
@@ -287,7 +287,7 @@ def build_parser():
     p.add_argument("--status", choices=STATUSES, help="only notes with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
-    p.add_argument("--children", action="store_true", help="list each epic's issues, then its chores, below it")
+    p.add_argument("--children", action="store_true", help="list each epic's issues, then its todos, below it")
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change the due date; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
@@ -340,8 +340,8 @@ def _run_list(args, tree):
         return 0
     data = json.loads(text)
     rows, sources = [], []
-    for project in sorted({row["project"] for kind in ("epics", "issues", "chores") for row in data[kind]}):
-        for kind, key in (("epic", "epics"), ("issue", "issues"), ("chore", "chores")):
+    for project in sorted({row["project"] for kind in ("epics", "issues", "todos") for row in data[kind]}):
+        for kind, key in (("epic", "epics"), ("issue", "issues"), ("todo", "todos")):
             for row in data[key]:
                 if row["project"] != project:
                     continue
@@ -540,21 +540,21 @@ def _run_issue(args, tree, cwd, today, config_home):
     return 0
 
 
-def _run_chore(args, tree, cwd, today, config_home):
+def _run_todo(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
             raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        path = new_chore(
+        path = new_todo(
             tree, project, args.title, today, due=args.due, parent=args.parent, blocked_by=args.blocked_by, cwd=cwd
         )
         print(path)
     elif args.action == "show":
-        for arg in args.chores:
-            path = resolve_chore(tree, arg, cwd).path
+        for arg in args.todos:
+            path = resolve_todo(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
     elif args.action == "list":
-        text = chores_json(
+        text = todos_json(
             tree,
             project=args.project,
             status=args.status,
@@ -566,17 +566,17 @@ def _run_chore(args, tree, cwd, today, config_home):
             print(text)
         else:
             rows = [
-                [c["project"], _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["chores"]
+                [c["project"], _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["todos"]
             ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
             print(text_table(["PROJECT", "STATUS", "DUE", "TITLE"], rows, width=width))
     else:
-        chore = resolve_chore(tree, args.chore, cwd)
+        todo = resolve_todo(tree, args.todo, cwd)
         if args.action == "edit":
             blocked_by = None if args.blocked_by is None else [b for b in args.blocked_by if b]
-            edit_chore(
+            edit_todo(
                 tree,
-                chore,
+                todo,
                 due=args.due,
                 parent=args.parent,
                 blocked_by=blocked_by,
@@ -584,12 +584,12 @@ def _run_chore(args, tree, cwd, today, config_home):
                 cwd=cwd,
             )
         elif args.action == "close":
-            close_chore(chore, today, wontfix=args.wontfix)
+            close_todo(todo, today, wontfix=args.wontfix)
         else:
-            reopen_chore(chore, today)
-        print(chore.path)
+            reopen_todo(todo, today)
+        print(todo.path)
         if args.action == "close":
-            _print_unblocked(tree, chore.path)
+            _print_unblocked(tree, todo.path)
     return 0
 
 
@@ -633,12 +633,12 @@ def _run_epic(args, tree, cwd, today, config_home):
         if args.action == "edit":
             edit_epic(epic, due=args.due)
         elif args.action == "close":
-            close_chore(epic, today, wontfix=args.wontfix)
+            close_todo(epic, today, wontfix=args.wontfix)
         else:
-            reopen_chore(epic, today)
+            reopen_todo(epic, today)
         print(epic.path)
         if args.action == "close":
-            for child in epic_children(epic.path, [*tree.issues(), *tree.chores()]):
+            for child in epic_children(epic.path, [*tree.issues(), *tree.todos()]):
                 if child.is_open:
                     print(f'{child.project}: "{child.title}" is still open')
     return 0
@@ -695,8 +695,8 @@ def _run(args, env, cwd, today):
         return _run_project(args, tree, cwd, config_home)
     if args.command == "issue":
         return _run_issue(args, tree, cwd, today, config_home)
-    if args.command == "chore":
-        return _run_chore(args, tree, cwd, today, config_home)
+    if args.command == "todo":
+        return _run_todo(args, tree, cwd, today, config_home)
     if args.command == "epic":
         return _run_epic(args, tree, cwd, today, config_home)
     if args.command == "list":
@@ -704,7 +704,7 @@ def _run(args, env, cwd, today):
     if args.command == "check":
         findings = check_tree(tree, today=today)
         errors = sum(1 for f in findings if f.level == "error")
-        count, chores = len(tree.issues()), len(tree.chores())
+        count, todos = len(tree.issues()), len(tree.todos())
         if args.json:
             items = [
                 {"path": str(f.path.relative_to(tree.root)), "level": f.level, "message": f.message} for f in findings
@@ -714,7 +714,7 @@ def _run(args, env, cwd, today):
                     {
                         "version": JSON_VERSION,
                         "issues": count,
-                        "chores": chores,
+                        "todos": todos,
                         "errors": errors,
                         "warnings": len(findings) - errors,
                         "findings": items,
@@ -725,7 +725,7 @@ def _run(args, env, cwd, today):
         else:
             for finding in findings:
                 print(finding.format(tree.root))
-            counted = f"{count} issues, {chores} chores" if chores else f"{count} issues"
+            counted = f"{count} issues, {todos} todos" if todos else f"{count} issues"
             print(f"{counted}, {errors} errors, {len(findings) - errors} warnings")
         return 1 if errors else 0
     if args.command == "refresh":
