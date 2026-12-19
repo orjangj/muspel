@@ -63,13 +63,28 @@ def upstream_label(url):
     return f"[#{tail}]({url})" if tail.isdigit() else f"[{tail}]({url})"
 
 
+# Any generated block, whatever its BEGIN text says: a marker written by an older version still counts.
+BLOCK = re.compile(r"<!-- BEGIN GENERATED\b[^\n]*-->.*?" + re.escape(END), re.S)
+
+
+def generated_block(text):
+    """The first generated block of text, markers included; None when it has none."""
+    match = BLOCK.search(text)
+    return match.group(0) if match else None
+
+
 def with_block(text, content):
-    """text with its generated block replaced by content, or the block appended when there is none."""
+    """text with its generated block replaced by content and any further block removed, or the block appended when
+    there is none."""
     generated = f"{BEGIN}\n{content}\n{END}"
-    if BEGIN in text and END in text:
-        start, end = text.index(BEGIN), text.index(END) + len(END)
-        return text[:start] + generated + text[end:]
-    return (text.rstrip("\n") + "\n\n" if text.strip() else "") + generated + "\n"
+    blocks = list(BLOCK.finditer(text))
+    if not blocks:
+        return (text.rstrip("\n") + "\n\n" if text.strip() else "") + generated + "\n"
+    out, pos = text[: blocks[0].start()] + generated, blocks[0].end()
+    for extra in blocks[1:]:
+        out += text[pos : extra.start()].rstrip("\n")
+        pos = extra.end()
+    return out + text[pos:]
 
 
 def write_block(path, content):
@@ -428,9 +443,9 @@ class Generated:
 
 def _rows(text, folder):
     """{note path: (title, section, rank)} of a roadmap's generated block; None when it has no block."""
-    if BEGIN not in text or END not in text:
+    block = generated_block(text)
+    if block is None:
         return None
-    block = text[text.index(BEGIN) : text.index(END)]
     rows = {}
     for section in MOVE_SECTIONS:
         match = re.search(rf"^## {SECTION_TITLES[section]}\n(.*?)(?=^## |\Z)", block, re.M | re.S)
@@ -547,9 +562,9 @@ def roadmap_rows(tree, project, plan):
     """Note paths of a roadmap section, in rank order, as last generated. project None is the global roadmap."""
     roadmap = tree.root / "ROADMAP.md" if project is None else tree.project_dir(project) / "ROADMAP.md"
     text = roadmap.read_text()
-    if BEGIN not in text:
+    text = generated_block(text)
+    if text is None:
         raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel generate`")
-    text = text[text.index(BEGIN) : text.index(END)]
     match = re.search(rf"^## {SECTION_TITLES[plan]}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
     rows = [ROW.match(line) for line in (match.group(1) if match else "").splitlines()]
     return [(roadmap.parent / r.group(3)).resolve() for r in rows if r]
