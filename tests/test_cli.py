@@ -37,7 +37,7 @@ class InitAddTest(CliTestCase):
     def test_init_then_add_from_outside_tree_uses_user_config(self):
         self.setup_tree()
 
-        self.assertTrue((self.root / "projects" / "api" / "ROADMAP.md").is_file())
+        self.assertTrue((self.root / "projects" / "api" / "PROJECT.md").is_file())
 
     def test_add_reserved_name_fails_with_message(self):
         self.setup_tree()
@@ -175,7 +175,7 @@ class ProjectAddRepoTest(CliTestCase):
         code, _, _ = self.run_cli("project", "add", "web", "Web", "--repo", str(checkout))
 
         self.assertEqual(code, 0)
-        self.assertIn("github.com/acme/web", (self.root / "projects" / "web" / "ROADMAP.md").read_text())
+        self.assertIn("github.com/acme/web", (self.root / "projects" / "web" / "PROJECT.md").read_text())
 
 
 class PathLinkCliTest(CliTestCase):
@@ -727,11 +727,17 @@ class GeneratedGuardTest(CliTestCase):
         self.assertEqual(code, 2)
         self.assertIn("generated", err)
 
-    def test_guard_edit_outside_generated_block_passes(self):
+    def test_guard_edit_outside_generated_block_exits_two(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("# api\n", "# api\n\nHand-written intro.\n", 1))
+        roadmap.write_text(roadmap.read_text().replace("# api roadmap\n", "# api roadmap\n\nHand intro.\n", 1))
 
-        self.assertEqual(self.post_edit(roadmap), (0, ""))
+        self.assertEqual(self.post_edit(roadmap)[0], 2)
+
+    def test_guard_edit_of_project_file_passes(self):
+        project = self.root / "projects" / "api" / "PROJECT.md"
+        project.write_text(project.read_text() + "\nHand-written intro.\n")
+
+        self.assertEqual(self.post_edit(project), (0, ""))
 
     def test_guard_edit_of_history_exits_two(self):
         history_file = self.root / "projects" / "api" / "HISTORY.md"
@@ -744,8 +750,8 @@ class ProjectEditTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        self.roadmap.write_text(
+        self.project_file = self.root / "projects" / "api" / "PROJECT.md"
+        self.project_file.write_text(
             "---\ndescription: Backend API\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n\n"
             "# api\n\nHand-written header.\n"
         )
@@ -754,12 +760,12 @@ class ProjectEditTest(CliTestCase):
         code, _, err = self.run_cli("project", "edit", "api", "--description", "Public REST API")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(parse_note(self.roadmap.read_text())[0]["description"], "Public REST API")
+        self.assertEqual(parse_note(self.project_file.read_text())[0]["description"], "Public REST API")
 
     def test_project_edit_description_keeps_repos_and_header(self):
         self.run_cli("project", "edit", "api", "--description", "Public REST API")
 
-        text = self.roadmap.read_text()
+        text = self.project_file.read_text()
         self.assertIn("  - url: github.com/acme/api\n    tracker: self\n", text)
         self.assertIn("Hand-written header.", text)
 

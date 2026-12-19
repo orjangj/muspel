@@ -103,18 +103,18 @@ class LinkAndWhichTest(RepoTestCase):
         self.add("api")
         self.checkout = self.make_checkout("api-checkout", "git@github.com:acme/api.git")
 
-    def test_link_repo_stores_owner_name_in_roadmap(self):
+    def test_link_repo_stores_owner_name_in_project_file(self):
         link_repo(self.tree, "api", self.checkout)
 
         self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
-    def test_link_repo_keeps_roadmap_body(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text() + "\nHand text.\n")
+    def test_link_repo_keeps_project_file_body(self):
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text() + "\nHand text.\n")
 
         link_repo(self.tree, "api", self.checkout)
 
-        self.assertIn("Hand text.", roadmap.read_text())
+        self.assertIn("Hand text.", project_file.read_text())
 
     def test_link_repo_twice_is_idempotent(self):
         link_repo(self.tree, "api", self.checkout)
@@ -123,9 +123,9 @@ class LinkAndWhichTest(RepoTestCase):
         self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
     def test_link_repo_keeps_trackers_of_linked_repos(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(
-            roadmap.read_text().replace("repos: []", "repos:\n  - url: github.com/acme/web\n    tracker: self")
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(
+            project_file.read_text().replace("repos: []", "repos:\n  - url: github.com/acme/web\n    tracker: self")
         )
 
         link_repo(self.tree, "api", self.checkout)
@@ -402,12 +402,12 @@ class ListJsonTest(TreeTestCase):
     def bug_json(self, repos, project="api", **meta):
         """repos: `host/path` names, or (name, tracker) pairs."""
         self.add("api")
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
         items = [{"url": r[0], "tracker": r[1]} if isinstance(r, tuple) else {"url": r} for r in repos]
         block = "repos:\n" + "".join(
             f"  - url: {i['url']}\n" + (f"    tracker: {i['tracker']}\n" if "tracker" in i else "") for i in items
         )
-        roadmap.write_text(roadmap.read_text().replace("repos: []\n", block if items else "repos: []\n"))
+        project_file.write_text(project_file.read_text().replace("repos: []\n", block if items else "repos: []\n"))
         self.write_issue(project, "b", type="bug", evidence=["reproduced"], **meta)
         return json.loads(list_json(self.tree))["issues"][0]
 
@@ -704,9 +704,9 @@ class ProjectUsesTest(TreeTestCase):
     def setUp(self):
         super().setUp()
         self.add("api")
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
         uses = "repos: [github.com/acme/api]\nuses: [github.com/acme/lib]"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", uses))
+        project_file.write_text(project_file.read_text().replace("repos: []", uses))
 
     def test_project_meta_reads_uses_as_repo_ids(self):
         self.assertEqual(self.tree.project_meta("api")["uses"], ["github.com/acme/lib"])
@@ -719,9 +719,9 @@ class ProjectUsesTest(TreeTestCase):
         self.assertEqual(self.tree.project_meta("api")["uses"], ["github.com/acme/lib"])
 
     def test_used_repo_is_not_a_filing_target(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
         tracked = "repos:\n  - url: github.com/acme/api\n    tracker: self\n"
-        roadmap.write_text(roadmap.read_text().replace("repos: [github.com/acme/api]\n", tracked))
+        project_file.write_text(project_file.read_text().replace("repos: [github.com/acme/api]\n", tracked))
         self.write_issue("api", "b", type="bug", evidence=["reproduced"])
 
         self.assertEqual(json.loads(list_json(self.tree))["issues"][0]["file_to"], ["github.com/acme/api"])

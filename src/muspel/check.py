@@ -21,6 +21,7 @@ from muspel.model import (
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
 from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES, model_of
+from muspel.tree import PROJECT_FILE
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -277,13 +278,14 @@ def check_tree(tree, today):
     for note in [*tree.issues(), *tree.chores(), *tree.epics()]:
         findings += _broken_links(note.path, root)
     for name in projects:
-        roadmap = tree.project_dir(name) / "ROADMAP.md"
-        findings += [Finding(roadmap, "error", problem) for problem in metas[name]["problems"]]
+        project_file = tree.project_dir(name) / PROJECT_FILE
+        findings += [Finding(project_file, "error", problem) for problem in metas[name]["problems"]]
         findings += [
-            Finding(roadmap, "warning", f"repo '{repo}' does not start with a host name like github.com")
+            Finding(project_file, "warning", f"repo '{repo}' does not start with a host name like github.com")
             for repo in repos_of[name]
             if not is_repo_id(repo)
         ]
+    findings += [Finding(folder, "warning", f"no {PROJECT_FILE}; not a project") for folder in tree.not_projects()]
     return findings
 
 

@@ -332,9 +332,12 @@ def project_frontmatter(description, repos, trackers=None, uses=()):
     return dump_frontmatter(meta)
 
 
-def project_roadmap_text(name, description, repos):
-    front = project_frontmatter(description, repos)
-    return f"{front}\n# {name}\n\n{description}\n\n{BEGIN}\n{END}\n"
+PROJECT_FILE = "PROJECT.md"
+
+
+def project_text(name, description, repos):
+    """A new PROJECT.md: the project's config in the frontmatter, then a header the user may extend."""
+    return f"{project_frontmatter(description, repos)}\n# {name}\n\n{description}\n"
 
 
 def init_tree(root, config_home=None):
@@ -346,9 +349,7 @@ def init_tree(root, config_home=None):
     (root / "ROADMAP.md").write_text(f"# Roadmap\n\n{BEGIN}\n{END}\n")
     shared = root / "projects" / SHARED
     (shared / "issues").mkdir(parents=True)
-    (shared / "ROADMAP.md").write_text(
-        project_roadmap_text(SHARED, "Issues that belong to no project, or to several.", [])
-    )
+    (shared / PROJECT_FILE).write_text(project_text(SHARED, "Issues that belong to no project, or to several.", []))
     add_tree(root, config_home)
     return root
 
@@ -401,14 +402,21 @@ class Tree:
         base = self.root / "projects"
         if not base.is_dir():
             return []
-        return sorted(p.name for p in base.iterdir() if (p / "ROADMAP.md").is_file())
+        return sorted(p.name for p in base.iterdir() if (p / PROJECT_FILE).is_file())
+
+    def not_projects(self):
+        """Folders in projects/ that hold no PROJECT.md, so muspel skips them."""
+        base = self.root / "projects"
+        if not base.is_dir():
+            return []
+        return sorted(p for p in base.iterdir() if p.is_dir() and not (p / PROJECT_FILE).is_file())
 
     def require_project(self, name):
         if name not in self.projects():
             raise MuspelError(f"no project '{name}'; projects: {', '.join(self.projects())}")
 
     def project_meta(self, name):
-        meta, _, _ = parse_note((self.project_dir(name) / "ROADMAP.md").read_text())
+        meta, _, _ = parse_note((self.project_dir(name) / PROJECT_FILE).read_text())
         meta = dict(meta or {})
         problems = [meta.pop("__error__")] if "__error__" in meta else []
         problems += [f"unknown key '{k}'; allowed: {', '.join(PROJECT_KEYS)}" for k in meta if k not in PROJECT_KEYS]
@@ -481,5 +489,5 @@ def add_project(tree, name, description, repos=()):
         raise MuspelError(f"project '{name}' exists")
     folder = tree.project_dir(name)
     (folder / "issues").mkdir(parents=True, exist_ok=True)
-    (folder / "ROADMAP.md").write_text(project_roadmap_text(name, description, list(repos)))
+    (folder / PROJECT_FILE).write_text(project_text(name, description, list(repos)))
     return folder

@@ -57,6 +57,7 @@ from muspel.render import (
 )
 from muspel.tree import (
     CONFIG_FILE,
+    PROJECT_FILE,
     MuspelError,
     Tree,
     add_project,
@@ -440,7 +441,7 @@ def _run_project(args, tree, cwd, config_home):
         print(link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home))
     elif args.action == "edit":
         edit_project(tree, args.project, args.description)
-        print(tree.project_dir(args.project) / "ROADMAP.md")
+        print(tree.project_dir(args.project) / PROJECT_FILE)
     elif args.action == "which":
         project = which_project(tree, cwd, config_home=config_home)
         if project is None:

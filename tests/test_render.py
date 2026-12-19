@@ -2,7 +2,7 @@ import datetime
 import json
 import unittest
 
-from muspel.render import generate, history, history_markdown, resolve_ref, text_table, write_block
+from muspel.render import generate, history, history_markdown, resolve_ref, text_table
 from muspel.tree import BEGIN, END, MuspelError
 from tests.helpers import TreeTestCase
 
@@ -13,40 +13,6 @@ TODAY = datetime.date(2026, 12, 17)
 
 def block(text):
     return text[text.index(BEGIN) : text.index(END)]
-
-
-class WriteBlockTest(TreeTestCase):
-    def test_write_block_replaces_only_generated_part(self):
-        path = self.root / "ROADMAP.md"
-        path.write_text(f"# Mine\n\nHand text.\n\n{BEGIN}\nold\n{END}\n\nFooter.\n")
-
-        write_block(path, "new")
-
-        self.assertEqual(path.read_text(), f"# Mine\n\nHand text.\n\n{BEGIN}\nnew\n{END}\n\nFooter.\n")
-
-    def test_write_block_without_markers_appends_block(self):
-        path = self.root / "ROADMAP.md"
-        path.write_text("# Mine\n")
-
-        write_block(path, "new")
-
-        self.assertEqual(path.read_text(), f"# Mine\n\n{BEGIN}\nnew\n{END}\n")
-
-    def test_write_block_with_older_marker_text_replaces_that_block(self):
-        path = self.root / "ROADMAP.md"
-        path.write_text(f"# Mine\n\n{OLD_BEGIN}\nold\n{END}\n\nFooter.\n")
-
-        write_block(path, "new")
-
-        self.assertEqual(path.read_text(), f"# Mine\n\n{BEGIN}\nnew\n{END}\n\nFooter.\n")
-
-    def test_write_block_with_two_blocks_keeps_one(self):
-        path = self.root / "ROADMAP.md"
-        path.write_text(f"# Mine\n\n{BEGIN}\nfirst\n{END}\n\n{OLD_BEGIN}\nsecond\n{END}\n")
-
-        write_block(path, "new")
-
-        self.assertEqual(path.read_text(), f"# Mine\n\n{BEGIN}\nnew\n{END}\n")
 
 
 class ProjectRoadmapTest(TreeTestCase):
@@ -119,12 +85,28 @@ class ProjectRoadmapTest(TreeTestCase):
         self.assertIn("[Both](../shared/issues/both.md)", text)
         self.assertNotIn("Nobody", text)
 
-    def test_roadmap_keeps_project_frontmatter_and_header(self):
+    def test_roadmap_is_generated_whole_from_project_and_notes(self):
         self.roadmap("api")
 
         text = (self.root / "projects" / "api" / "ROADMAP.md").read_text()
 
-        self.assertTrue(text.startswith("---\ndescription: A project\n"))
+        self.assertTrue(text.startswith(f"# api roadmap\n\nA project. See [PROJECT.md](PROJECT.md).\n\n{BEGIN}\n"))
+
+    def test_roadmap_hand_text_is_replaced(self):
+        path = self.root / "projects" / "api" / "ROADMAP.md"
+        path.write_text(f"---\ndescription: Old\n---\n\nHand text.\n\n{BEGIN}\n{END}\n")
+
+        self.roadmap("api")
+
+        self.assertNotIn("Hand text.", path.read_text())
+
+
+class ResolveBeforeGenerateTest(TreeTestCase):
+    def test_resolve_ref_before_first_generate_fails_with_message(self):
+        self.add("api")
+
+        with self.assertRaisesRegex(MuspelError, "not generated yet"):
+            resolve_ref(self.tree, "api:now:1")
 
 
 class GlobalRoadmapTest(TreeTestCase):

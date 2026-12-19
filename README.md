@@ -58,7 +58,7 @@ What a link stores depends on the folder:
 
 | Folder | Stored | Where |
 |---|---|---|
-| git checkout with a remote | `github.com/acme/shop` | the project's `ROADMAP.md`, in the tree |
+| git checkout with a remote | `github.com/acme/shop` | the project's `PROJECT.md`, in the tree |
 | git checkout with no remote, or a plain folder | the folder's path | your user config, on this machine only |
 
 muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
@@ -71,7 +71,7 @@ exists on one machine only, so its link stays on that machine. Once such a check
 `muspel project link` again: the link moves into the tree.
 
 A linked repo files no issues upstream until you say where its issues go. Give the repo a `tracker` in the
-project's `ROADMAP.md`:
+project's `PROJECT.md`:
 
 ```yaml
 repos:
@@ -107,6 +107,7 @@ The tree then looks like this:
   ROADMAP.md                    Now and Next across all projects
   projects/
     shop/
+      PROJECT.md                description, repos and your own notes about the project
       ROADMAP.md                the project's Now, Next and Backlog
       HISTORY.md                issues closed in the last year
       issues/*.md               the issue notes
@@ -242,7 +243,8 @@ projects/shop/issues/upgrade-the-database-driver.md: warning: not scored
 ```
 
 Check also warns about a link in an issue, chore or epic to a `.md` file in the tree that does not exist, such as a
-note that was deleted or renamed. Links in code, URLs and links that leave the tree are not checked.
+note that was deleted or renamed. Links in code, URLs and links that leave the tree are not checked. A folder in `projects/` without a
+`PROJECT.md` is not a project: muspel skips its notes, and check warns about it.
 
 Then regenerate the roadmaps:
 
@@ -268,9 +270,9 @@ A row is listed when it is new, when it left (done, won't fix, or removed), when
 changed order against the rows around it. A row pushed down one place because another row arrived above it is
 not listed. `--json` gives the same as data.
 
-`generate` replaces only the part of a `ROADMAP.md` between the `BEGIN GENERATED` and `END GENERATED` markers, so
-text you write above or below them stays. `HISTORY.md` is fully generated. A hand edit inside either is lost at
-the next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `muspel generate --check` changes
+`ROADMAP.md` and `HISTORY.md` are fully generated. Text about a project, such as its decisions or where its
+analyses live, goes in its `PROJECT.md`, which muspel only reads. A hand edit to a generated file is lost at the
+next `generate`; with the Claude Code plugin, Claude is told so right after the edit. `muspel generate --check` changes
 nothing and exits with 1 when a file is out of date.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there

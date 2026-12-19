@@ -36,7 +36,7 @@ class CheckTest(TreeTestCase):
 
     def test_check_link_to_existing_note_with_anchor_reports_nothing(self):
         self.write_issue("api", "other")
-        self.write_issue("api", "x", body="See [other](other.md#symptom) and [web](../../web/ROADMAP.md).\n")
+        self.write_issue("api", "x", body="See [other](other.md#symptom) and [web](../../web/PROJECT.md).\n")
 
         self.assertEqual(self.messages(), [])
 
@@ -194,23 +194,30 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
+    def test_check_project_folder_without_project_file_is_warning(self):
+        folder = self.root / "projects" / "old"
+        (folder / "issues").mkdir(parents=True)
+        (folder / "ROADMAP.md").write_text("---\ndescription: Old\n---\n")
+
+        self.assertWarning("no PROJECT.md; not a project")
+
     def test_check_github_link_to_unowned_repo_is_warning(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
         self.write_issue("api", "x", upstream="https://github.com/acme/web/issues/3")
 
         self.assertWarning("github.com/acme/web")
 
     def test_check_github_link_to_owned_repo_passes(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
         self.write_issue("api", "x", upstream="https://github.com/acme/api/issues/3")
 
         self.assertEqual(self.messages(), [])
 
     def use_repos(self, repos="[github.com/acme/api]", uses="[github.com/acme/lib]"):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", f"repos: {repos}\nuses: {uses}"))
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", f"repos: {repos}\nuses: {uses}"))
 
     def test_check_upstream_link_to_used_repo_passes(self):
         self.use_repos()
@@ -224,36 +231,36 @@ class CheckTest(TreeTestCase):
 
         self.assertWarning("upstream link to github.com/acme/web, not a repo this project has or uses")
 
-    def test_check_uses_not_a_list_is_error_on_roadmap(self):
+    def test_check_uses_not_a_list_is_error_on_project_file(self):
         self.use_repos(uses="github.com/acme/lib")
 
         self.assertError("uses 'github.com/acme/lib' must be a list")
 
-    def test_check_uses_entry_without_host_is_error_on_roadmap(self):
+    def test_check_uses_entry_without_host_is_error_on_project_file(self):
         self.use_repos(uses="[acme/lib]")
 
         self.assertError("uses entry 'acme/lib' must be host/path")
 
-    def test_check_repo_without_host_is_warning_on_roadmap(self):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [acme/api]"))
+    def test_check_repo_without_host_is_warning_on_project_file(self):
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", "repos: [acme/api]"))
 
         findings = check_tree(self.tree, today=TODAY)
 
-        self.assertEqual([(f.path, f.level) for f in findings if "acme/api" in f.message], [(roadmap, "warning")])
+        self.assertEqual([(f.path, f.level) for f in findings if "acme/api" in f.message], [(project_file, "warning")])
 
     def set_repos(self, block):
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", block))
-        return roadmap
+        project_file = self.root / "projects" / "api" / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", block))
+        return project_file
 
-    def roadmap_errors(self, roadmap):
-        return [f.message for f in check_tree(self.tree, today=TODAY) if f.path == roadmap and f.level == "error"]
+    def project_errors(self, project_file):
+        return [f.message for f in check_tree(self.tree, today=TODAY) if f.path == project_file and f.level == "error"]
 
-    def test_check_repos_not_a_list_is_error_on_roadmap(self):
-        roadmap = self.set_repos("repos: github.com/acme/api")
+    def test_check_repos_not_a_list_is_error_on_project_file(self):
+        project_file = self.set_repos("repos: github.com/acme/api")
 
-        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+        self.assertEqual(len(self.project_errors(project_file)), 1)
 
     def test_check_repos_with_tracker_self_none_and_url_passes(self):
         self.set_repos(
@@ -267,29 +274,29 @@ class CheckTest(TreeTestCase):
         self.assertEqual(self.messages(), [])
 
     def test_check_repos_item_without_url_is_error(self):
-        roadmap = self.set_repos("repos:\n  - tracker: self")
+        project_file = self.set_repos("repos:\n  - tracker: self")
 
-        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+        self.assertEqual(len(self.project_errors(project_file)), 1)
 
     def test_check_repos_item_unknown_key_is_error(self):
-        roadmap = self.set_repos("repos:\n  - url: github.com/acme/api\n    trackr: self")
+        project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    trackr: self")
 
-        self.assertIn("trackr", " ".join(self.roadmap_errors(roadmap)))
+        self.assertIn("trackr", " ".join(self.project_errors(project_file)))
 
     def test_check_tracker_not_self_none_or_host_path_is_error(self):
-        roadmap = self.set_repos("repos:\n  - url: github.com/acme/api\n    tracker: jira")
+        project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    tracker: jira")
 
-        self.assertIn("jira", " ".join(self.roadmap_errors(roadmap)))
+        self.assertIn("jira", " ".join(self.project_errors(project_file)))
 
     def test_check_unknown_project_key_is_error(self):
-        roadmap = self.set_repos("repos: []\nrepo: github.com/acme/api")
+        project_file = self.set_repos("repos: []\nrepo: github.com/acme/api")
 
-        self.assertIn("repo", " ".join(self.roadmap_errors(roadmap)))
+        self.assertIn("repo", " ".join(self.project_errors(project_file)))
 
     def test_check_project_frontmatter_bad_line_is_error(self):
-        roadmap = self.set_repos("repos:\n    tracker: self")
+        project_file = self.set_repos("repos:\n    tracker: self")
 
-        self.assertEqual(len(self.roadmap_errors(roadmap)), 1)
+        self.assertEqual(len(self.project_errors(project_file)), 1)
 
     def test_check_note_without_frontmatter_is_warning(self):
         (self.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")

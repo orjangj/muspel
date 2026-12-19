@@ -44,7 +44,7 @@ class InitTreeTest(RegistryTestCase):
         self.assertTrue((root / "muspel.toml").is_file())
         self.assertTrue((root / "ROADMAP.md").is_file())
         self.assertTrue((root / "projects" / "shared" / "issues").is_dir())
-        self.assertTrue((root / "projects" / "shared" / "ROADMAP.md").is_file())
+        self.assertTrue((root / "projects" / "shared" / "PROJECT.md").is_file())
 
     def test_init_tree_first_tree_becomes_default(self):
         root = self.make("notes")
@@ -169,8 +169,8 @@ class LocateTest(RegistryTestCase):
     def link(self, root, project="api"):
         tree = Tree(root)
         add_project(tree, project, "x")
-        roadmap = root / "projects" / project / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
+        project_file = root / "projects" / project / "PROJECT.md"
+        project_file.write_text(project_file.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
 
     def test_locate_explicit_root_wins(self):
         found = self.locate(self.a, env={"MUSPEL_ROOT": str(self.b)}, cli_root=self.b)

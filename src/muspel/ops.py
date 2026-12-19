@@ -24,6 +24,7 @@ from muspel.model import (
 from muspel.render import JSON_VERSION, epic_children, epic_key, epic_progress, note_index, open_blockers, resolve_ref
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
+    PROJECT_FILE,
     MuspelError,
     file_target,
     find_path_link,
@@ -42,7 +43,7 @@ SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if 
 
 
 def _write_project_meta(tree, project, meta):
-    path = tree.project_dir(project) / "ROADMAP.md"
+    path = tree.project_dir(project) / PROJECT_FILE
     _, rest = split_frontmatter(path.read_text())
     front = project_frontmatter(meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()))
     path.write_text(front + rest)

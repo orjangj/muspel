@@ -24,7 +24,7 @@ class RankChangesTest(TreeTestCase):
 
     def test_roadmap_without_generated_block_reports_no_moves(self):
         roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(roadmap.read_text().split("<!-- BEGIN", 1)[0])
+        roadmap.write_text("# api roadmap\n")
         self.issue("a", 5)
 
         self.assertEqual(self.moves(), [])
