@@ -24,8 +24,8 @@ jobs:
       - name: CLI smoke test
         run: |
           muspel --version
-          muspel tree init "$RUNNER_TEMP/tree"
-          muspel --root "$RUNNER_TEMP/tree" project add demo "Demo project"
-          muspel issue new bug "Smoke test bug" -p demo --root "$RUNNER_TEMP/tree"
-          muspel --root "$RUNNER_TEMP/tree" generate
-          muspel --root "$RUNNER_TEMP/tree" check
+          muspel realm init "$RUNNER_TEMP/realm"
+          muspel --realm "$RUNNER_TEMP/realm" project add demo "Demo project"
+          muspel issue new bug "Smoke test bug" -p demo --realm "$RUNNER_TEMP/realm"
+          muspel --realm "$RUNNER_TEMP/realm" forge
+          muspel --realm "$RUNNER_TEMP/realm" trial
