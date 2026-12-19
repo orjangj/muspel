@@ -241,6 +241,9 @@ projects/shop/issues/upgrade-the-database-driver.md: warning: not scored
 4 issues, 0 errors, 1 warnings
 ```
 
+Check also warns about a link in an issue, chore or epic to a `.md` file in the tree that does not exist, such as a
+note that was deleted or renamed. Links in code, URLs and links that leave the tree are not checked.
+
 Then regenerate the roadmaps:
 
 ```sh

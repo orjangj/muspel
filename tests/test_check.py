@@ -29,6 +29,37 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
+    def test_check_link_to_missing_note_is_warning(self):
+        self.write_issue("api", "x", body="See [gone](gone.md).\n")
+
+        self.assertWarning("links to gone.md, which does not exist")
+
+    def test_check_link_to_existing_note_with_anchor_reports_nothing(self):
+        self.write_issue("api", "other")
+        self.write_issue("api", "x", body="See [other](other.md#symptom) and [web](../../web/ROADMAP.md).\n")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_links_in_code_are_not_checked(self):
+        self.write_issue("api", "x", body="Write `[x](gone.md)`.\n\n```md\n[y](gone-too.md)\n```\n")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_urls_and_links_outside_the_tree_are_not_checked(self):
+        body = "See [a](https://example.com/gone.md), [b](../../../../elsewhere/gone.md) and [c](notes.txt).\n"
+        self.write_issue("api", "x", body=body)
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_chore_and_epic_links_to_missing_notes_are_warnings(self):
+        epic = self.root / "projects" / "api" / "epics" / "e.md"
+        epic.parent.mkdir(parents=True)
+        epic.write_text(
+            "---\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# E\n\n[a](../issues/a.md)\n"
+        )
+
+        self.assertWarning("links to ../issues/a.md, which does not exist")
+
     def test_check_title_with_control_character_is_error(self):
         self.write_issue("api", "x", title="Red \x1b[31mtitle")
         self.assertError("title must be one line without control characters")

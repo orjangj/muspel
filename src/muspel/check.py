@@ -18,6 +18,7 @@ from muspel.model import (
     parse_date,
     parse_note,
 )
+from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
 from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES, model_of
 
@@ -235,6 +236,24 @@ def _issue_parent_warnings(tree):
     ]
 
 
+# Fenced blocks and inline code: a link written there is an example, not a link.
+CODE = re.compile(r"^```.*?^```|`[^`\n]*`", re.M | re.S)
+
+
+def _broken_links(note_path, root):
+    """Warnings for relative links in a note to .md files inside the tree that do not exist. URLs and links that leave
+    the tree are not checked: muspel stays inside its tree."""
+    found = []
+    prose = CODE.sub("", note_path.read_text())
+    for target in dict.fromkeys(m.group(1).split("#")[0] for m in MD_LINK.finditer(prose)):
+        if "://" in target or target.startswith(("/", "mailto:")) or not target.endswith(".md"):
+            continue
+        resolved = (note_path.parent / target).resolve()
+        if resolved.is_relative_to(root) and not resolved.exists():
+            found.append(Finding(note_path, "warning", f"links to {target}, which does not exist"))
+    return found
+
+
 def check_tree(tree, today):
     projects = tree.projects()
     metas = {name: tree.project_meta(name) for name in projects}
@@ -254,6 +273,9 @@ def check_tree(tree, today):
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
+    root = tree.root.resolve()
+    for note in [*tree.issues(), *tree.chores(), *tree.epics()]:
+        findings += _broken_links(note.path, root)
     for name in projects:
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         findings += [Finding(roadmap, "error", problem) for problem in metas[name]["problems"]]
