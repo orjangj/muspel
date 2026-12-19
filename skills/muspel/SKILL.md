@@ -7,7 +7,13 @@ description: Plan and track work as muspel issue notes. Use when the user asks t
 
 muspel keeps work as markdown issue notes with frontmatter, in a tree marked by `muspel.toml`. The `muspel`
 command validates the notes and generates ranked roadmaps from them. You do the judgement: writing notes, scoring,
-triage and reports. The command does the bookkeeping. Never edit a generated block or a `HISTORY.md` by hand.
+triage and reports. The command does the bookkeeping. Never edit a `ROADMAP.md` or `HISTORY.md` by hand.
+
+Change notes with `muspel` commands for everything they can do: creating notes, frontmatter fields, status,
+plans, scores, parents and blockers. Write by hand only the prose: the sections of a note's body and its
+`## Outcome`. A command validates before it writes and shows the user one short line; a hand edit of the same
+field shows them a diff and skips the checks. Don't print note text back with `cat`, `grep` or `git diff` unless
+you need it.
 
 Run `muspel --help` and `muspel <command> --help` for the exact options. Use `--json` when you need to read
 results; it is versioned (`"version": 1`).
@@ -75,8 +81,7 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   reports, including unknown URLs and issues closed upstream. Run `refresh --remove-closed-blockers` or
   `issue close` only after the user agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
-  it writes, and `--parent` and `transfer` compute the paths. Edit by hand only the body and `## Outcome`.
-  Never edit a generated block or `HISTORY.md`.
+  it writes, and `--parent` and `transfer` compute the paths.
 
 ## Todos
 
