@@ -325,23 +325,6 @@ $ muspel project list --json
 }
 ```
 
-`muspel realm list` gives the realms in the user config. `default` marks the one used when no other is found, and
-`missing` marks one whose folder is gone.
-
-```console
-$ muspel realm list --json
-{
-  "version": 4,
-  "realms": [
-    {
-      "path": "~/notes",
-      "default": true,
-      "missing": false
-    }
-  ]
-}
-```
-
 ## Reports
 
 `muspel history` gives the closed issues, newest first. `since` and `until` are the dates asked for, or `null`.

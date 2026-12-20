@@ -1,5 +1,4 @@
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,15 +7,13 @@ from muspel.tree import (
     MuspelError,
     Tree,
     add_project,
-    add_tree,
     init_tree,
     locate,
     parse_repos,
     read_user_config,
     remove_path_link,
-    remove_tree,
-    set_default,
     set_path_link,
+    set_realm,
     tilde,
     user_config_path,
 )
@@ -46,23 +43,17 @@ class InitTreeTest(RegistryTestCase):
         self.assertTrue((root / "projects" / "shared" / "issues").is_dir())
         self.assertTrue((root / "projects" / "shared" / "PROJECT.md").is_file())
 
-    def test_init_tree_first_tree_becomes_default(self):
+    def test_init_tree_becomes_the_realm(self):
         root = self.make("notes")
 
-        self.assertEqual((self.config().trees, self.config().default), ([root], root))
+        self.assertEqual(self.config().realm, root)
 
-    def test_init_tree_second_tree_is_appended_and_default_kept(self):
-        first, second = self.make("a"), self.make("b")
-
-        self.assertEqual((self.config().trees, self.config().default), ([first, second], first))
-
-    def test_init_tree_no_default_set_new_tree_becomes_default(self):
+    def test_init_tree_second_tree_replaces_the_realm(self):
         self.make("a")
-        set_default(None, config_home=self.config_home)
 
         second = self.make("b")
 
-        self.assertEqual(self.config().default, second)
+        self.assertEqual(self.config().realm, second)
 
     def test_init_tree_existing_tree_raises(self):
         self.make("notes")
@@ -71,71 +62,20 @@ class InitTreeTest(RegistryTestCase):
             self.make("notes")
 
 
-class RegistryTest(RegistryTestCase):
-    def test_add_tree_existing_unlisted_tree_is_listed(self):
+class RealmConfigTest(RegistryTestCase):
+    def test_set_realm_existing_realm_is_recorded(self):
         root = self.make("notes")
-        remove_tree(root, config_home=self.config_home)
+        user_config_path(self.config_home).unlink()
 
-        add_tree(root, config_home=self.config_home)
+        set_realm(root, config_home=self.config_home)
 
-        self.assertEqual(self.config().trees, [root])
+        self.assertEqual(self.config().realm, root)
 
-    def test_add_tree_twice_lists_once(self):
-        root = self.make("notes")
-
-        add_tree(root, config_home=self.config_home)
-
-        self.assertEqual(self.config().trees, [root])
-
-    def test_add_tree_folder_without_toml_raises(self):
+    def test_set_realm_folder_without_toml_raises(self):
         (self.tmp / "plain").mkdir()
 
         with self.assertRaises(MuspelError):
-            add_tree(self.tmp / "plain", config_home=self.config_home)
-
-    def test_remove_tree_unlists_and_keeps_files(self):
-        root = self.make("notes")
-
-        remove_tree(root, config_home=self.config_home)
-
-        self.assertEqual(self.config().trees, [])
-        self.assertTrue((root / "muspel.toml").is_file())
-
-    def test_remove_tree_default_does_not_promote_another_tree(self):
-        root = self.make("notes")
-        self.make("other")
-
-        remove_tree(root, config_home=self.config_home)
-
-        self.assertIsNone(self.config().default)
-
-    def test_remove_tree_default_also_clears_default(self):
-        root = self.make("notes")
-        set_default(root, config_home=self.config_home)
-
-        remove_tree(root, config_home=self.config_home)
-
-        self.assertIsNone(self.config().default)
-
-    def test_remove_tree_unlisted_raises(self):
-        with self.assertRaises(MuspelError):
-            remove_tree(self.tmp / "ghost", config_home=self.config_home)
-
-    def test_set_default_unlisted_tree_lists_it(self):
-        root = self.make("notes")
-        remove_tree(root, config_home=self.config_home)
-
-        set_default(root, config_home=self.config_home)
-
-        self.assertEqual((self.config().trees, self.config().default), ([root], root))
-
-    def test_set_default_none_unsets(self):
-        root = self.make("notes")
-        set_default(root, config_home=self.config_home)
-
-        set_default(None, config_home=self.config_home)
-
-        self.assertIsNone(self.config().default)
+            set_realm(self.tmp / "plain", config_home=self.config_home)
 
     def test_tilde_path_under_home_starts_with_tilde(self):
         self.assertEqual(tilde(Path("/home/u/notes"), home=Path("/home/u")), "~/notes")
@@ -146,31 +86,32 @@ class RegistryTest(RegistryTestCase):
     def test_read_user_config_tilde_path_is_expanded(self):
         path = user_config_path(self.config_home)
         path.parent.mkdir(parents=True)
-        path.write_text('realms = ["~/notes"]\ndefault = "~/notes"\n')
+        path.write_text('realm = "~/notes"\n')
 
-        config = self.config()
+        self.assertEqual(self.config().realm, Path.home() / "notes")
 
-        self.assertEqual((config.trees, config.default), ([Path.home() / "notes"], Path.home() / "notes"))
+    def test_read_user_config_old_list_reads_its_default_as_the_realm(self):
+        path = user_config_path(self.config_home)
+        path.parent.mkdir(parents=True)
+        path.write_text('realms = ["~/a", "~/b"]\ndefault = "~/b"\n')
+
+        self.assertEqual(self.config().realm, Path.home() / "b")
+
+    def test_read_user_config_old_list_without_default_reads_the_first(self):
+        path = user_config_path(self.config_home)
+        path.parent.mkdir(parents=True)
+        path.write_text('realms = ["~/a", "~/b"]\n')
+
+        self.assertEqual(self.config().realm, Path.home() / "a")
 
 
 class LocateTest(RegistryTestCase):
     def setUp(self):
         super().setUp()
         self.a, self.b = self.make("a"), self.make("b")
-        set_default(None, config_home=self.config_home)
-        self.checkout = self.tmp / "api-checkout"
-        subprocess.run(["git", "init", "-q", str(self.checkout)], check=True)
-        remote = "git@github.com:acme/api.git"
-        subprocess.run(["git", "-C", str(self.checkout), "remote", "add", "origin", remote], check=True)
 
     def locate(self, cwd, env=None, cli_root=None):
         return locate(cli_root=cli_root, env=env or {}, cwd=cwd, config_home=self.config_home)
-
-    def link(self, root, project="api"):
-        tree = Tree(root)
-        add_project(tree, project, "x")
-        project_file = root / "projects" / project / "PROJECT.md"
-        project_file.write_text(project_file.read_text().replace("repos: []", "repos: [github.com/acme/api]"))
 
     def test_locate_explicit_root_wins(self):
         found = self.locate(self.a, env={"MUSPEL_REALM": str(self.b)}, cli_root=self.b)
@@ -188,92 +129,41 @@ class LocateTest(RegistryTestCase):
         self.assertEqual(found.root, self.a)
         self.assertIn("muspel.toml", found.reason)
 
-    def test_locate_linked_checkout_picks_its_tree(self):
-        self.link(self.b)
-
-        found = self.locate(self.checkout)
-
-        self.assertEqual(found.root, self.b)
-        self.assertIn("github.com/acme/api", found.reason)
-
-    def test_locate_linked_checkout_beats_default(self):
-        self.link(self.b)
-        set_default(self.a, config_home=self.config_home)
-
-        self.assertEqual(self.locate(self.checkout).root, self.b)
-
-    def test_locate_repo_linked_in_two_trees_raises_naming_both(self):
-        self.link(self.a)
-        self.link(self.b)
-
-        with self.assertRaises(MuspelError) as ctx:
-            self.locate(self.checkout)
-
-        self.assertIn(str(self.a), str(ctx.exception))
-        self.assertIn(str(self.b), str(ctx.exception))
-
-    def test_locate_unlinked_folder_uses_default(self):
-        set_default(self.a, config_home=self.config_home)
-
+    def test_locate_outside_any_tree_uses_the_realm(self):
         found = self.locate(self.tmp)
 
-        self.assertEqual((found.root, found.reason), (self.a, "default"))
+        self.assertEqual((found.root, found.reason), (self.b, "your realm"))
 
-    def test_locate_nothing_matches_raises_with_report(self):
+    def test_locate_no_realm_raises_with_report(self):
+        user_config_path(self.config_home).unlink()
+
         with self.assertRaises(MuspelError) as ctx:
-            self.locate(self.checkout)
+            self.locate(self.tmp)
 
         message = str(ctx.exception)
-        self.assertIn("github.com/acme/api is not linked", message)
-        self.assertIn("default: not set", message)
-        self.assertIn("realm default", message)
+        self.assertIn("your realm: not set", message)
+        self.assertIn("muspel realm set", message)
 
-    def test_locate_missing_listed_tree_is_skipped(self):
-        self.link(self.b)
-        shutil.rmtree(self.a)
+    def test_locate_realm_without_toml_raises(self):
+        shutil.rmtree(self.b)
 
-        self.assertEqual(self.locate(self.checkout).root, self.b)
+        with self.assertRaises(MuspelError) as ctx:
+            self.locate(self.tmp)
 
-    def test_locate_path_link_picks_its_tree(self):
-        folder = self.tmp / "plain"
-        (folder / "deep").mkdir(parents=True)
-        set_path_link(folder, self.b, "api", config_home=self.config_home)
-
-        found = self.locate(folder / "deep")
-
-        self.assertEqual(found.root, self.b)
-        self.assertIn(f"linked: {folder}", found.reason)
-
-    def test_locate_longest_path_link_wins(self):
-        outer, inner = self.tmp / "outer", self.tmp / "outer" / "inner"
-        inner.mkdir(parents=True)
-        set_path_link(outer, self.a, "x", config_home=self.config_home)
-        set_path_link(inner, self.b, "y", config_home=self.config_home)
-
-        self.assertEqual(self.locate(inner).root, self.b)
-
-    def test_locate_path_link_to_missing_tree_is_skipped(self):
-        folder = self.tmp / "plain"
-        folder.mkdir()
-        set_path_link(folder, self.a, "x", config_home=self.config_home)
-        shutil.rmtree(self.a)
-        set_default(self.b, config_home=self.config_home)
-
-        self.assertEqual(self.locate(folder).root, self.b)
+        self.assertIn(f"{self.b} has no muspel.toml", str(ctx.exception))
 
     def test_user_config_links_round_trip(self):
         folder = self.tmp / "plain"
         folder.mkdir()
 
-        set_path_link(folder, self.a, "api", config_home=self.config_home)
+        set_path_link(folder, self.b, "api", config_home=self.config_home)
 
-        self.assertEqual(self.config().links, {folder: (self.a, "api")})
-        self.assertEqual(self.config().trees, [self.a, self.b])
+        self.assertEqual((self.config().links, self.config().realm), ({folder: (self.b, "api")}, self.b))
 
     def test_remove_path_link_drops_it(self):
         folder = self.tmp / "plain"
         folder.mkdir()
-        set_path_link(folder, self.a, "api", config_home=self.config_home)
+        set_path_link(folder, self.b, "api", config_home=self.config_home)
 
         remove_path_link(folder, config_home=self.config_home)
 

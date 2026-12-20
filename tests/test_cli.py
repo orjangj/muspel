@@ -55,12 +55,12 @@ class InitAddTest(CliTestCase):
 
 
 class TreeCommandTest(CliTestCase):
-    def test_tree_init_prints_tree_and_lists_it(self):
+    def test_tree_init_prints_tree_and_makes_it_the_realm(self):
         code, out, _ = self.run_cli("realm", "init", str(self.root))
 
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
-        self.assertIn(str(self.root), self.run_cli("realm", "list")[1])
+        self.assertEqual(self.run_cli("realm", "which")[1], f"{self.root} (your realm)\n")
 
     def test_tree_init_existing_tree_exits_two(self):
         self.run_cli("realm", "init", str(self.root))
@@ -73,71 +73,34 @@ class TreeCommandTest(CliTestCase):
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "muspel.toml").is_file())
 
-    def test_tree_list_empty_prints_nothing(self):
-        self.assertEqual(self.run_cli("realm", "list"), (0, "", ""))
-
-    def test_tree_list_marks_default_and_missing(self):
-        other = self.tmp / "other"
+    def test_tree_init_second_realm_says_it_replaces_the_first(self):
         self.run_cli("realm", "init", str(self.root))
-        self.run_cli("realm", "init", str(other))
-        (other / "muspel.toml").unlink()
 
-        lines = self.run_cli("realm", "list")[1].splitlines()
+        _, out, _ = self.run_cli("realm", "init", str(self.tmp / "other"))
 
-        self.assertEqual(lines, [f"{self.root} (default)", f"{other} (missing)"])
+        self.assertIn(f"replaces {self.root}", out)
 
-    def test_tree_list_json_has_version_and_flags(self):
-        self.setup_tree()
+    def test_tree_set_points_to_an_existing_realm(self):
+        self.run_cli("realm", "init", str(self.root))
+        self.run_cli("realm", "init", str(self.tmp / "other"))
 
-        data = json.loads(self.run_cli("realm", "list", "--json")[1])
+        code, _, _ = self.run_cli("realm", "set", str(self.root))
 
-        self.assertEqual(data["version"], 4)
-        self.assertEqual(data["realms"], [{"path": str(self.root), "default": True, "missing": False}])
+        self.assertEqual((code, self.run_cli("realm", "which")[1]), (0, f"{self.root} (your realm)\n"))
 
-    def test_tree_remove_unlists_and_keeps_files(self):
-        self.setup_tree()
+    def test_tree_set_folder_without_toml_exits_two(self):
+        self.assertEqual(self.run_cli("realm", "set", str(self.tmp))[0], 2)
 
-        code, _, _ = self.run_cli("realm", "remove", str(self.root))
-
-        self.assertEqual(code, 0)
-        self.assertEqual(self.run_cli("realm", "list")[1], "")
-        self.assertTrue((self.root / "muspel.toml").is_file())
-
-    def test_tree_add_folder_without_toml_exits_two(self):
-        self.assertEqual(self.run_cli("realm", "add", str(self.tmp))[0], 2)
-
-    def test_tree_default_without_argument_prints_default(self):
-        self.setup_tree()
-
-        self.assertEqual(self.run_cli("realm", "default"), (0, f"{self.root}\n", ""))
-
-    def test_tree_default_none_set_exits_one(self):
-        self.assertEqual(self.run_cli("realm", "default")[0], 1)
-
-    def test_tree_default_path_and_unset_together_exits_two(self):
-        code, _, err = self.run_cli("realm", "default", str(self.root), "--unset")
-
-        self.assertEqual(code, 2)
-        self.assertIn("not allowed with", err)
-
-    def test_tree_which_prints_tree_and_rule(self):
-        self.setup_tree()
-
-        code, out, _ = self.run_cli("realm", "which")
-
-        self.assertEqual((code, out), (0, f"{self.root} (default)\n"))
+    def test_tree_list_add_remove_and_default_are_gone(self):
+        for action in ("list", "add", "remove", "default"):
+            with self.subTest(action):
+                self.assertEqual(self.run_cli("realm", action)[0], 2)
 
     def test_tree_which_no_tree_exits_one_with_report(self):
         code, _, err = self.run_cli("realm", "which")
 
         self.assertEqual(code, 1)
-        self.assertIn("default: not set", err)
-
-    def test_init_command_is_gone(self):
-        code, _, err = self.run_cli("init", str(self.root))
-
-        self.assertEqual(code, 2)
-        self.assertIn("invalid choice", err)
+        self.assertIn("your realm: not set", err)
 
 
 class ProjectAddRepoTest(CliTestCase):
@@ -181,7 +144,6 @@ class ProjectAddRepoTest(CliTestCase):
 class PathLinkCliTest(CliTestCase):
     def test_project_link_plain_folder_then_new_issue_needs_no_project(self):
         self.setup_tree()
-        self.run_cli("realm", "default", "--unset")
         folder = self.tmp / "scratch"
         folder.mkdir()
 
@@ -447,7 +409,7 @@ class SessionStartHookTest(CliTestCase):
 
     def test_session_start_unlinked_folder_without_default_prints_nothing(self):
         self.setup_tree()
-        self.run_cli("realm", "default", "--unset")
+        (self.tmp / "config" / "muspel" / "config.toml").unlink()
 
         self.assertEqual(self.session_start(self.tmp), (0, ""))
 

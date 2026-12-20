@@ -65,19 +65,16 @@ from muspel.render import (
     unblocked_by,
 )
 from muspel.tree import (
-    CONFIG_FILE,
     PROJECT_FILE,
     MuspelError,
     Tree,
     add_project,
-    add_tree,
     default_config_home,
     find_root,
     init_tree,
     locate,
     read_user_config,
-    remove_tree,
-    set_default,
+    set_realm,
     tree_above,
 )
 
@@ -131,21 +128,13 @@ def build_parser():
         return group.add_parser(name, help=text, description=text[0].upper() + text[1:] + ".", parents=[common])
 
     # Trees.
-    p = command(top, "realm", "create, list and choose muspel realms")
+    p = command(top, "realm", "create your realm, point muspel at it, and show the realm used here")
     trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(trees, "init", "create a realm and add it to the list of realms")
+    p = command(trees, "init", "create a realm and make it your realm")
     p.add_argument("path")
-    p = command(trees, "add", "add an existing realm to the list of realms")
+    p = command(trees, "set", "make an existing realm your realm, such as a clone of your notes on a new machine")
     p.add_argument("path")
-    p = command(trees, "remove", "take a realm off the list; its files stay")
-    p.add_argument("path")
-    p = command(trees, "list", "the listed realms, with the default and missing ones marked")
-    p.add_argument("--json", action="store_true")
     command(trees, "which", "the realm muspel uses here, and why; exit 1 when there is none")
-    p = command(trees, "default", "show or set the realm used when no other rule matches")
-    group = p.add_mutually_exclusive_group()
-    group.add_argument("path", nargs="?")
-    group.add_argument("--unset", action="store_true", help="clear the default")
 
     # Tree-wide commands.
     p = command(
@@ -889,23 +878,16 @@ def _run_epic(args, tree, cwd, today, config_home):
 def _run_tree(args, env, cwd):
     config_home = default_config_home(env)
     path = Path(cwd) / Path(args.path).expanduser() if getattr(args, "path", None) else None
-    if args.action == "init":
-        print(f"Created {init_tree(path, config_home=config_home)}")
-    elif args.action == "add":
-        print(f"Added {add_tree(path, config_home=config_home)}")
-    elif args.action == "remove":
-        print(f"Removed {remove_tree(path, config_home=config_home)} from the list; its files stay")
-    elif args.action == "list":
-        config = read_user_config(config_home)
-        rows = [
-            {"path": str(root), "default": root == config.default, "missing": not (root / CONFIG_FILE).is_file()}
-            for root in config.trees
-        ]
-        if args.json:
-            print(json.dumps({"version": JSON_VERSION, "realms": rows}, indent=2))
-        for row in [] if args.json else rows:
-            marks = [name for name in ("default", "missing") if row[name]]
-            print(row["path"] + (f" ({', '.join(marks)})" if marks else ""))
+    if args.action in ("init", "set"):
+        before = read_user_config(config_home).realm
+        if args.action == "init":
+            root = init_tree(path, config_home=config_home)
+            print(f"Created {root}")
+        else:
+            set_realm(path, config_home=config_home)
+            root = path.resolve()
+        if before and before != root:
+            print(f"It replaces {before} as your realm; the files there stay.")
     elif args.action == "which":
         try:
             found = locate(cli_root=getattr(args, "realm", None), env=env, cwd=cwd, config_home=config_home)
@@ -913,16 +895,6 @@ def _run_tree(args, env, cwd):
             print(f"muspel: {err}", file=sys.stderr)
             return 1
         print(f"{found.root} ({found.reason})")
-    elif args.unset:
-        set_default(None, config_home=config_home)
-    elif path:
-        print(f"Default realm: {set_default(path, config_home=config_home)}")
-    else:
-        default = read_user_config(config_home).default
-        if default is None:
-            print("muspel: no default realm; set one with `muspel realm default <path>`", file=sys.stderr)
-            return 1
-        print(default)
     return 0
 
 

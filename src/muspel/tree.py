@@ -8,7 +8,7 @@ from pathlib import Path
 
 from muspel.errors import MuspelError
 from muspel.model import PROJECT_NAME, SHARED, Draft, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
-from muspel.repo import canonical_id, checkout_repo, is_repo_id
+from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
 CONFIG_FILE = "muspel.toml"
@@ -58,8 +58,7 @@ def tilde(path, home=None):
 
 @dataclass
 class UserConfig:
-    trees: list = field(default_factory=list)
-    default: Path = None
+    realm: Path = None  # the user's realm, used outside any folder that holds a muspel.toml
     links: dict = field(default_factory=dict)  # folder -> (tree root, project), for folders with no remote
 
 
@@ -71,28 +70,26 @@ def read_user_config(config_home):
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as err:
         raise MuspelError(f"{path}: {err}") from err
-    trees = data.get("realms", [])
-    if not isinstance(trees, list) or not all(isinstance(t, str) for t in trees):
-        raise MuspelError(f"{path}: realms must be a list of paths")
-    default = data.get("default")
-    if default is not None and not isinstance(default, str):
-        raise MuspelError(f"{path}: default must be a path")
+    realm = data.get("realm")
+    if realm is None:  # written before one realm: a list and its default
+        listed = data.get("realms") or []
+        realm = data.get("default") or (listed[0] if isinstance(listed, list) and listed else None)
+    if realm is not None and not isinstance(realm, str):
+        raise MuspelError(f"{path}: realm must be a path")
     expand = lambda value: Path(value).expanduser().resolve()  # noqa: E731
     links = {}
     for folder, link in (data.get("links") or {}).items():
         if not (isinstance(link, dict) and isinstance(link.get("realm"), str) and isinstance(link.get("project"), str)):
             raise MuspelError(f'{path}: links."{folder}" must be {{ realm = "<path>", project = "<name>" }}')
         links[expand(folder)] = (expand(link["realm"]), link["project"])
-    return UserConfig(trees=[expand(t) for t in trees], default=expand(default) if default else None, links=links)
+    return UserConfig(realm=expand(realm) if realm else None, links=links)
 
 
 def write_user_config(config_home, config):
-    header = "# muspel realms on this machine; written by `muspel realm` and `muspel project link`."
-    lines = [header, "", "realms = ["]
-    lines += [f"    {json.dumps(tilde(t))}," for t in config.trees]
-    lines.append("]")
-    if config.default:
-        lines.append(f"default = {json.dumps(tilde(config.default))}")
+    header = "# Your muspel realm; written by `muspel realm` and `muspel project link`."
+    lines = [header, ""]
+    if config.realm:
+        lines.append(f"realm = {json.dumps(tilde(config.realm))}")
     if config.links:
         lines += ["", "# folders with no remote, linked to a project with `muspel project link`", "[links]"]
         for folder, (root, project) in sorted(config.links.items()):
@@ -111,41 +108,17 @@ def _resolve(path):
     return Path(path).expanduser().resolve()
 
 
-def add_tree(root, config_home=None):
-    """Add an existing tree to the user config's list. With no default set, it becomes the default."""
+def set_realm(root, config_home=None):
+    """Make root the user's realm. Returns the realm it replaces, or None."""
     root, config_home = _resolve(root), _home(config_home)
     if not _is_tree(root):
         raise MuspelError(f"{root} has no {CONFIG_FILE}; create a realm with `muspel realm init {root}`")
     config = read_user_config(config_home)
-    if root not in config.trees:
-        config.trees.append(root)
-        config.default = config.default or root
+    before = config.realm
+    if before != root:
+        config.realm = root
         write_user_config(config_home, config)
-    return root
-
-
-def remove_tree(root, config_home=None):
-    """Take a tree off the list; its files stay. Clears the default if it was this tree."""
-    root, config_home = _resolve(root), _home(config_home)
-    config = read_user_config(config_home)
-    if root not in config.trees:
-        raise MuspelError(f"{root} is not in {user_config_path(config_home)}")
-    config.trees.remove(root)
-    if config.default == root:
-        config.default = None
-    write_user_config(config_home, config)
-    return root
-
-
-def set_default(root, config_home=None):
-    """Make root the tree used when no other rule matches; None unsets it. Lists root if needed."""
-    config_home = _home(config_home)
-    if root is not None:
-        root = add_tree(root, config_home)
-    config = read_user_config(config_home)
-    config.default = root
-    write_user_config(config_home, config)
-    return root
+    return before if before != root else None
 
 
 def set_path_link(folder, root, project, config_home=None):
@@ -194,20 +167,9 @@ class Located:
     reason: str
 
 
-def _linked_trees(trees, repo):
-    return [
-        (root, project)
-        for root in trees
-        if _is_tree(root)
-        for project in Tree(root).projects()
-        if repo in Tree(root).project_meta(project)["repos"]
-    ]
-
-
 def locate(cli_root=None, env=None, cwd=None, config_home=None):
-    """The tree to use and the rule that chose it. First match wins:
-    --realm, MUSPEL_REALM, a muspel.toml above cwd, a listed tree that links cwd's repo, a folder linked on this
-    machine, the default."""
+    """The realm to use and the rule that chose it. First match wins: --realm, MUSPEL_REALM, a muspel.toml in cwd
+    or above (a realm a repo carries), then the user's realm."""
     env = os.environ if env is None else env
     config_home = default_config_home(env) if config_home is None else config_home
     for source, value in (("--realm", cli_root), ("MUSPEL_REALM", env.get("MUSPEL_REALM"))):
@@ -220,39 +182,18 @@ def locate(cli_root=None, env=None, cwd=None, config_home=None):
     above = tree_above(here)
     if above:
         return Located(above, f"{CONFIG_FILE} in {above}")
-    config = read_user_config(config_home)
-    _, repo = checkout_repo(here)
-    if repo:
-        linked = _linked_trees(config.trees, repo)
-        if len(linked) > 1:
-            places = "; ".join(f"project {project} in {root}" for root, project in linked)
-            raise MuspelError(f"{repo} is linked in more than one realm: {places}. Unlink it from all but one.")
-        if linked:
-            root, project = linked[0]
-            return Located(root, f"linked: {repo} in project {project}")
-    path_link = find_path_link(here, config.links)
-    if path_link:
-        folder, root, project = path_link
-        return Located(root, f"linked: {folder} to project {project}, on this machine")
-    if config.default and _is_tree(config.default):
-        return Located(config.default, "default")
-    if not config.trees:
-        linked_line = f"no realms listed in {user_config_path(config_home)}"
-    elif repo:
-        linked_line = f"{repo} is not linked in any listed realm"
-    else:
-        linked_line = f"{here} is not a checkout with a remote"
-    default_line = f"{config.default} has no {CONFIG_FILE}" if config.default else "not set"
+    realm = read_user_config(config_home).realm
+    if realm and _is_tree(realm):
+        return Located(realm, "your realm")
+    realm_line = f"{realm} has no {CONFIG_FILE}" if realm else "not set"
     raise MuspelError(
         "no muspel realm found:\n"
         "  --realm: not given\n"
         "  MUSPEL_REALM: not set\n"
         f"  working directory: no {CONFIG_FILE} in {here} or above\n"
-        f"  linked repo: {linked_line}\n"
-        f"  linked folder: none at or above {here}\n"
-        f"  default: {default_line}\n"
-        "Run `muspel project link <project>` here, `muspel realm default <realm>`, "
-        "`muspel realm init <path>`, or pass --realm."
+        f"  your realm: {realm_line}\n"
+        "Run `muspel realm init <path>` to create one, `muspel realm set <path>` to use an existing one, "
+        "or pass --realm."
     )
 
 
@@ -348,7 +289,7 @@ def init_tree(root, config_home=None):
     shared = root / "projects" / SHARED
     (shared / "issues").mkdir(parents=True)
     (shared / PROJECT_FILE).write_text(project_text(SHARED, "Issues that belong to no project, or to several.", []))
-    add_tree(root, config_home)
+    set_realm(root, config_home)
     return root
 
 

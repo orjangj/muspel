@@ -34,12 +34,10 @@ Create a realm, the folder that holds your projects and their issues:
 muspel realm init ~/notes
 ```
 
-This writes `~/notes/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and adds
-`~/notes` to the list of realms in `~/.config/muspel/config.toml`. The first realm you add becomes the default, so
-`muspel` finds it from any folder.
+This writes `~/notes/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and records
+`~/notes` as your realm in `~/.config/muspel/config.toml`, so `muspel` finds it from any folder.
 
-With more than one realm, link your checkouts to projects (below): in a linked checkout, muspel uses the realm that
-links it, whatever the default. `muspel realm default <path>` changes the default.
+You have one realm. On a new machine, clone your notes and point muspel at them with `muspel realm set ~/notes`.
 
 With no realm found, every command stops with an error that lists what it tried. `muspel realm which` shows which
 realm muspel uses in the current folder, and why.
@@ -493,11 +491,9 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 
 | Command | Does |
 |---|---|
-| `muspel realm init <path>` | Creates a realm and adds it to the list of realms; the first becomes the default |
-| `muspel realm add\|remove <path>` | Adds an existing realm to the list, or takes one off it; its files stay. With no default set, an added realm becomes the default; removing the default leaves none |
-| `muspel realm list [--json]` | Lists the realms, marking the default and any that are missing |
+| `muspel realm init <path>` | Creates a realm and makes it your realm |
+| `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
-| `muspel realm default [<path> \| --unset]` | Shows, sets or clears the default realm |
 | `muspel forge [--check \| --fetch] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
@@ -641,16 +637,12 @@ ends, and that is the problem muspel was made for.
 With `on_expiry = "drop"`, an expired note stays until you run `muspel burn`, and `history` can still report on
 it. `muspel forge --check` lists expired notes as warnings.
 
-Each realm has its own `muspel.toml`, committed with the realm. The list of realms is per machine, in
+The realm has its own `muspel.toml`, committed with it. Where your realm is, is per machine, in
 `~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel realm` commands write it; you can also
 edit it by hand:
 
 ```toml
-realms = [
-    "~/notes",
-    "~/work/notes",
-]
-default = "~/notes"
+realm = "~/notes"
 
 # folders with no remote, linked to a project with `muspel project link`
 [links]
@@ -662,12 +654,11 @@ muspel finds the realm in this order, and uses the first match:
 1. `--realm <path>`
 2. the `MUSPEL_REALM` environment variable
 3. a `muspel.toml` in the working directory or a folder above it
-4. the listed realm with a project that links the current checkout's remote
-5. a folder linked in `[links]`, the working directory or the closest one above it
-6. `default`
+4. your realm, `realm` in the user config
 
-A repo linked in two listed realms is an error, because muspel cannot tell which one you mean. A listed realm whose
-folder is gone is skipped.
+Step 3 lets a repo carry a realm of its own, such as one a team shares, next to your personal one: inside that
+repo, muspel uses the repo's realm. A config written by an older muspel, with a list of `realms` and a `default`,
+still reads: its default, or else its first realm, is your realm.
 
 ## Claude Code plugin
 

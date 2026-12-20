@@ -32,10 +32,9 @@ projects/<project>/drafts/*.md the draft notes: ideas and findings not judged ye
 projects/shared/                issues with no project, or with several
 ```
 
-muspel finds the realm from `--realm`, then `MUSPEL_REALM`, then a `muspel.toml` above the working directory, then the
-listed realm that links the current checkout's remote, then a folder linked on this machine, then the default realm.
-`muspel realm which` shows the choice. When no realm is found, say so and suggest `muspel project link <project>` or
-`muspel realm default <realm>`; never create a realm unless asked. Inside a folder linked to a project
+muspel finds the realm from `--realm`, then `MUSPEL_REALM`, then a `muspel.toml` above the working directory, then
+the user's realm. `muspel realm which` shows the choice. When no realm is found, say so and suggest
+`muspel realm set <path>` for existing notes; never create a realm unless asked. Inside a folder linked to a project
 (`muspel project which`), commands that take a project default to it. Change a project's description with
 `muspel project edit <project> --description <text>`, never by hand.
 
