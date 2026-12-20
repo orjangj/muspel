@@ -145,6 +145,15 @@ the roadmap as last generated. Never count rows yourself. A note written by hand
 a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough
 load and compare it with the time available. Move issues between sections with `muspel issue move <issue> <now|next|backlog>`.
 
+When the user asks what to do next, answer with one table in the order you recommend, then one line on what can
+wait. Columns: `#`, `ID` (`<project>:<id>`), `Title`, `P`, and "Why here": one short reason, such as a dependency, a
+deadline or reuse of earlier work. For example:
+
+| # | ID | Title | P | Why here |
+|---|---|---|---|---|
+| 1 | api:14 | Retry failed webhooks | 4 | Unblocks api:9 and api:12 |
+| 2 | api:9 | Show webhook delivery status | 3 | Needs the retry state from api:14 |
+
 **Close.** `muspel issue close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
 `muspel issue close <issue> --wontfix` closes without one; write the reason in the note. `muspel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
