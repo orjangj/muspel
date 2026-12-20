@@ -1,6 +1,6 @@
 # muspel
 
-*Toss in raw bugs and ideas, fuse the scattered pieces under heat, and keep only what ignites.*
+*Toss in raw bugs and ideas, fuse the scattered pieces under heat, and keep only what converts.*
 
 muspel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
 note has a few lines of frontmatter: its type, status, three scores and a plan. The `muspel` command checks the
@@ -109,7 +109,7 @@ The realm then looks like this:
   projects/
     shop/
       PROJECT.md                description, repos and your own notes about the project
-      ROADMAP.md                the project's Embers, Now, Next and Backlog
+      ROADMAP.md                the project's Drafts, Now, Next and Backlog
       HISTORY.md                issues closed in the last year
       issues/*.md               the issue notes
     app/…
@@ -379,42 +379,42 @@ due date, then undated ones, then blocked ones with what they wait for.
 The rule of thumb: if a task would score the same as the issue it serves, or its whole value is that issue's
 value, it is a todo. If it produces something people outside the team track, it is an issue.
 
-## Embers
+## Drafts
 
-An ember is an idea, a finding or an unknown that nobody has judged yet. Writing one takes a title and a few
-lines, and no decisions: no type, no section, no scores. It waits until you triage it, and then grows into an
+A draft is an idea, a finding or an unknown that nobody has judged yet. Writing one takes a title and a few
+lines, and no decisions: no type, no section, no scores. It waits until you triage it, and then becomes an
 issue or an epic, or is merged or dropped.
 
 ```sh
-muspel ember new "Session timeout is never logged" -p api
+muspel draft new "Session timeout is never logged" -p api
 ```
 
-Say you are fixing a login bug in `api` and notice that the session timeout is never logged. You write an ember
-and keep working on the login bug. At the next triage you decide it is a bug worth fixing soon, and ignite it:
+Say you are fixing a login bug in `api` and notice that the session timeout is never logged. You write a draft
+and keep working on the login bug. At the next triage you decide it is a bug worth fixing soon, and convert it:
 
 ```sh
-muspel ember ignite api:7 bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
+muspel draft convert api:7 bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
 ```
 
-The ember becomes `issues/7-session-timeout-is-never-logged.md`. It keeps its id, so `api:7` still names it, and
-its text and created date. Links to the ember now point to the issue. An idea that needs several issues becomes an
-epic instead: `muspel ember ignite api:8 epic`. An ember is never ignited into a todo, because a todo is planned
+The draft becomes `issues/7-session-timeout-is-never-logged.md`. It keeps its id, so `api:7` still names it, and
+its text and created date. Links to the draft now point to the issue. An idea that needs several issues becomes an
+epic instead: `muspel draft convert api:8 epic`. A draft is never converted into a todo, because a todo is planned
 work from the start. One that an existing note already covers is merged into it with
-`muspel ember merge api:9 --into api:4`; one that is not worth doing is deleted.
+`muspel draft merge api:9 --into api:4`; one that is not worth doing is deleted.
 
-Embers come first in a project roadmap, with their count in the heading, so a growing pile is hard to miss:
+Drafts come first in a project roadmap, with their count in the heading, so a growing pile is hard to miss:
 
 ```markdown
-## Embers (1)
+## Drafts (1)
 
-| # | ID | Ember | Created |
+| # | ID | Draft | Created |
 |---|---|---|---|
-| 1 | api:7 | [Session timeout is never logged](embers/7-session-timeout-is-never-logged.md) | 2026-12-17 |
+| 1 | api:7 | [Session timeout is never logged](drafts/7-session-timeout-is-never-logged.md) | 2026-12-17 |
 ```
 
-Embers are not ranked; they keep the order they were written in. The global `ROADMAP.md` and `muspel project
-list` count each project's embers, and the session-start hook names the count. `muspel forge` warns about an
-issue or todo that waits for an ember, because the ember has to be ignited first.
+Drafts are not ranked; they keep the order they were written in. The global `ROADMAP.md` and `muspel project
+list` count each project's drafts, and the session-start hook names the count. `muspel forge` warns about an
+issue or todo that waits for a draft, because the draft has to be converted first.
 
 ## Epics
 
@@ -508,10 +508,10 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
 | `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics, issues and todos in one table, epics first, then issues by section and priority, then todos. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, todo and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
 | `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
-| `muspel ember new <title> [-p P]` | Writes an ember: an idea or finding to triage later |
-| `muspel ember list [-p P] [--json]` / `show [--path] <ember>…` | Lists embers in the order written / prints them |
-| `muspel ember ignite <ember> <type> [--plan] [--score NAME=VALUE]… [--due] [--json]` | Turns an ember into an issue of that type or subtype, or into an epic with `epic`; the note keeps its id and text, and links follow it |
-| `muspel ember edit <ember> --title` / `delete` / `merge <ember> --into <note>` | Retitles, deletes or merges an ember; it can merge into a note of any kind |
+| `muspel draft new <title> [-p P]` | Writes a draft: an idea or finding to triage later |
+| `muspel draft list [-p P] [--json]` / `show [--path] <draft>…` | Lists drafts in the order written / prints them |
+| `muspel draft convert <draft> <type> [--plan] [--score NAME=VALUE]… [--due] [--json]` | Turns a draft into an issue of that type or subtype, or into an epic with `epic`; the note keeps its id and text, and links follow it |
+| `muspel draft edit <draft> --title` / `delete` / `merge <draft> --into <note>` | Retitles, deletes or merges a draft; it can merge into a note of any kind |
 | `muspel issue show [--path] <issue>…` | Prints notes |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
@@ -717,9 +717,10 @@ In Norse myth, Muspelheim is the realm of fire. Its sparks met the ice of Niflhe
 world took shape there. muspel does the same for work: raw ideas, bugs and features go in, and come out scored,
 ranked and planned.
 
-A few commands keep the theme where the word still says what they do: a `realm` holds your projects,
-`forge` tests the notes in the fire and makes the roadmaps from them, and `burn` deletes closed notes past their
-time.
+The myth is where muspel started, not a vocabulary to learn. The notes have plain names: drafts, issues, epics
+and todos. A few commands keep the theme where the word still says what they do: a `realm` holds your projects,
+`forge` puts the notes to the test and makes the roadmaps from them before anything is filed upstream, and `burn`
+deletes closed notes past their time.
 
 ## License
 

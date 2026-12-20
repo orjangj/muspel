@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muspel.model import (
-    EMBER_KEYS,
+    DRAFT_KEYS,
     EPIC_KEYS,
     EVIDENCE,
     KEYS,
@@ -192,7 +192,7 @@ def _id_warnings(tree, metas):
     """A note with no id yet, a number used twice in one project, or one the project's counter would hand out
     again."""
     by_project, findings = {}, []
-    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.embers()]:
+    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]:
         if note.meta.get("id") in (None, ""):
             findings.append(Finding(note.path, "warning", "no id yet; `muspel forge` gives it one"))
         elif note.id:
@@ -217,23 +217,23 @@ def _title_errors(note):
     return [] if is_one_line(note.title) else [f"title must be one line without control characters: {note.title!r}"]
 
 
-def validate_ember(ember):
-    m = ember.meta
+def validate_draft(draft):
+    m = draft.meta
     errors = [m["__error__"]] if "__error__" in m else []
-    errors += [f"unknown key '{k}'" for k in m if k not in EMBER_KEYS and k != "__error__"] + _id_errors(ember)
+    errors += [f"unknown key '{k}'" for k in m if k not in DRAFT_KEYS and k != "__error__"] + _id_errors(draft)
     if parse_date(m.get("created")) is None:
         errors.append(f"created '{m.get('created', '')}' must be a date, YYYY-MM-DD")
-    return _title_errors(ember) + errors
+    return _title_errors(draft) + errors
 
 
-def _blocked_by_ember(note):
-    """Warnings for an open issue or todo that waits for an ember: the ember needs triage before the work can go."""
+def _blocked_by_draft(note):
+    """Warnings for an open issue or todo that waits for a draft: the draft needs triage before the work can go."""
     if not note.is_open:
         return []
     return [
-        Finding(note.path, "warning", f"blocked by '{b}', which is an ember; ignite it or drop the blocker")
+        Finding(note.path, "warning", f"blocked by '{b}', which is a draft; convert it or drop the blocker")
         for b in note.blocked_by
-        if not is_url(b) and (note.path.parent / b).resolve().parent.name == "embers"
+        if not is_url(b) and (note.path.parent / b).resolve().parent.name == "drafts"
     ]
 
 
@@ -370,14 +370,14 @@ def check_tree(tree, today):
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
-    for ember in tree.embers():
-        findings += [Finding(ember.path, "error", e) for e in validate_ember(ember)]
-    findings += [Finding(p, "warning", "no frontmatter; not an ember yet") for p in tree.unmigrated_embers()]
+    for draft in tree.drafts():
+        findings += [Finding(draft.path, "error", e) for e in validate_draft(draft)]
+    findings += [Finding(p, "warning", "no frontmatter; not a draft yet") for p in tree.unmigrated_drafts()]
     for note in [*tree.issues(), *tree.todos()]:
-        findings += _blocked_by_ember(note)
+        findings += _blocked_by_draft(note)
     findings += _id_warnings(tree, metas)
     root = tree.root.resolve()
-    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.embers()]:
+    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]:
         findings += _broken_links(note.path, root)
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE

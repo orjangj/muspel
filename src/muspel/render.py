@@ -13,7 +13,7 @@ from muspel.upstream import closed_urls
 
 JSON_VERSION = 4
 SECTION_TITLES = {
-    "embers": "Embers",
+    "drafts": "Drafts",
     "now": "Now",
     "next": "Next",
     "backlog": "Backlog",
@@ -22,7 +22,7 @@ SECTION_TITLES = {
 }
 TODOS = "todos"
 EPICS = "epics"
-EMBERS = "embers"
+DRAFTS = "drafts"
 # A roadmap row: rank, then an optional `<project>:<id>` cell (rows written before ids have none), then the link.
 ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\]\(([^)]+)\)")
 MOVE_SECTIONS = [*PLANS, "todos"]
@@ -355,25 +355,25 @@ def _epics_section(epics, base, notes, with_projects=False):
     return "\n\n## Epics\n\n" + "\n".join(lines)
 
 
-def ember_key(ember):
-    """Embers are not ranked: by project, then in the order they were written."""
-    return (ember.project, ember.created or datetime.date.max, ember.id or 0, ember.path.name)
+def draft_key(draft):
+    """Drafts are not ranked: by project, then in the order they were written."""
+    return (draft.project, draft.created or datetime.date.max, draft.id or 0, draft.path.name)
 
 
-def _embers_section(embers, base):
-    """`## Embers (<count>)` and its table, in the order written; first in a project roadmap."""
-    chosen = sorted(embers, key=ember_key)
-    lines = ["| # | ID | Ember | Created |", "|---|---|---|---|"]
-    for rank, ember in enumerate(chosen, 1):
-        created = ember.created.isoformat() if ember.created else ""
-        lines.append(f"| {rank} | {ember.ref} | [{ember.title}]({link(ember.path, base)}) | {created} |")
+def _drafts_section(drafts, base):
+    """`## Drafts (<count>)` and its table, in the order written; first in a project roadmap."""
+    chosen = sorted(drafts, key=draft_key)
+    lines = ["| # | ID | Draft | Created |", "|---|---|---|---|"]
+    for rank, draft in enumerate(chosen, 1):
+        created = draft.created.isoformat() if draft.created else ""
+        lines.append(f"| {rank} | {draft.ref} | [{draft.title}]({link(draft.path, base)}) | {created} |")
     table = "\n".join(lines) if chosen else "_None._"
-    return f"## {SECTION_TITLES[EMBERS]} ({len(chosen)})\n\n{table}\n\n"
+    return f"## {SECTION_TITLES[DRAFTS]} ({len(chosen)})\n\n{table}\n\n"
 
 
-def project_block(tree, project, issues, by_path, todos=(), epics=(), embers=()):
+def project_block(tree, project, issues, by_path, todos=(), epics=(), drafts=()):
     base = tree.project_dir(project)
-    sections = _embers_section([e for e in embers if e.project == project], base) + _sections(
+    sections = _drafts_section([e for e in drafts if e.project == project], base) + _sections(
         [i for i in issues if _belongs_to(i, project)], PLANS, base, by_path
     )
     own_epics = [e for e in epics if e.project == project]
@@ -384,16 +384,16 @@ def project_block(tree, project, issues, by_path, todos=(), epics=(), embers=())
     )
 
 
-def global_block(tree, issues, by_path, todos=(), epics=(), embers=()):
+def global_block(tree, issues, by_path, todos=(), epics=(), drafts=()):
     parts = [
         _sections(issues, ["now", "next"], tree.root, by_path, with_projects=True)
         + _epics_section(epics, tree.root, [*issues, *todos], with_projects=True)
         + _todos_section(todos, tree.root, by_path, with_projects=True)
     ]
-    rows = ["| Project | Embers | Now | Next | Backlog | Description |", "|---|---|---|---|---|---|"]
+    rows = ["| Project | Drafts | Now | Next | Backlog | Description |", "|---|---|---|---|---|---|"]
     for name in tree.projects():
         own = [i for i in issues if i.project == name and i.is_open]
-        counts = [str(sum(1 for e in embers if e.project == name))]
+        counts = [str(sum(1 for e in drafts if e.project == name))]
         counts += [str(sum(1 for i in own if i.plan == plan)) for plan in PLANS]
         description = tree.project_meta(name)["description"]
         rows.append(
@@ -653,8 +653,8 @@ def generate(tree, today, check=False):
         issues = [i for i in issues if i.path not in deleted]
     todos = tree.todos()
     epics = tree.epics()
-    embers = tree.embers()
-    by_path = note_index(tree, [*issues, *todos, *epics, *embers])
+    drafts = tree.drafts()
+    by_path = note_index(tree, [*issues, *todos, *epics, *drafts])
     since = today - datetime.timedelta(days=tree.config.retention_days)
     window = f"Closed in the last {_plural(tree.config.retention_days, 'day')}."  # a date here would change daily
 
@@ -665,13 +665,13 @@ def generate(tree, today, check=False):
     for name in tree.projects():
         folder = tree.project_dir(name)
         roadmap = folder / "ROADMAP.md"
-        outputs[roadmap] = project_roadmap(tree, name, project_block(tree, name, issues, by_path, todos, epics, embers))
+        outputs[roadmap] = project_roadmap(tree, name, project_block(tree, name, issues, by_path, todos, epics, drafts))
         result = history(tree, project=name, since=since, issues=issues)
         outputs[folder / "HISTORY.md"] = "<!-- Generated by muspel; edit the issue notes, not this file -->\n" + (
             history_markdown(result, folder, title=f"{name} history", period=window)
         )
     roadmap = tree.root / "ROADMAP.md"
-    outputs[roadmap] = f"# Roadmap\n\n{BEGIN}\n{global_block(tree, issues, by_path, todos, epics, embers)}\n{END}\n"
+    outputs[roadmap] = f"# Roadmap\n\n{BEGIN}\n{global_block(tree, issues, by_path, todos, epics, drafts)}\n{END}\n"
 
     changed = [path for path, text in outputs.items() if current(path) != text]
     notes = {n.path.resolve(): n for n in [*tree.issues(), *todos]}
@@ -717,7 +717,7 @@ def resolve_ref(tree, ref):
     if len(parts) == 3:
         project, plan, rank = parts
         tree.require_project(project)
-        plans = [EMBERS, *PLANS, EPICS, TODOS]
+        plans = [DRAFTS, *PLANS, EPICS, TODOS]
     elif len(parts) == 2:
         project = None
         plan, rank = parts

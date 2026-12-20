@@ -54,7 +54,7 @@ frontmatter: `id`, `status`,
 due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
 and `priority` for an issue or `due` for a todo.
 
-### Ember rows
+### Draft rows
 
 `path`, `project`, `ref`, `title`, then the frontmatter: `id`, `created`.
 
@@ -216,15 +216,15 @@ $ muspel epic list --children --json
 }
 ```
 
-`muspel ember list` gives the embers in the order they were written, by project.
+`muspel draft list` gives the drafts in the order they were written, by project.
 
 ```console
-$ muspel ember list --json
+$ muspel draft list --json
 {
   "version": 4,
-  "embers": [
+  "drafts": [
     {
-      "path": "projects/shop/embers/7-gift-cards.md",
+      "path": "projects/shop/drafts/7-gift-cards.md",
       "project": "shop",
       "ref": "shop:7",
       "title": "Gift cards",
@@ -235,14 +235,14 @@ $ muspel ember list --json
 }
 ```
 
-`muspel list` gives all four kinds in one document, each list as its own command gives it. Embers are left out
+`muspel list` gives all four kinds in one document, each list as its own command gives it. Drafts are left out
 when `--type` or a status other than `open` is given.
 
 ```console
 $ muspel list -p web --json
 {
   "version": 4,
-  "embers": [],
+  "drafts": [],
   "epics": [],
   "issues": [
     {
@@ -292,7 +292,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 0,
-      "embers": 0,
+      "drafts": 0,
       "now": 0,
       "next": 0,
       "backlog": 0
@@ -304,7 +304,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 2,
-      "embers": 1,
+      "drafts": 1,
       "now": 1,
       "next": 0,
       "backlog": 1
@@ -316,7 +316,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 1,
-      "embers": 0,
+      "drafts": 0,
       "now": 0,
       "next": 0,
       "backlog": 1
@@ -504,10 +504,10 @@ $ muspel issue transfer web:1 shop --json
 }
 ```
 
-`muspel ember ignite` gives the new note's path; the ember's file is among `removed`.
+`muspel draft convert` gives the new note's path; the draft's file is among `removed`.
 
 ```console
-$ muspel ember ignite shop:7 feature --json
+$ muspel draft convert shop:7 feature --json
 {
   "version": 4,
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
@@ -515,7 +515,7 @@ $ muspel ember ignite shop:7 feature --json
     "~/notes/projects/shop/issues/7-gift-cards.md"
   ],
   "removed": [
-    "~/notes/projects/shop/embers/7-gift-cards.md"
+    "~/notes/projects/shop/drafts/7-gift-cards.md"
   ]
 }
 ```

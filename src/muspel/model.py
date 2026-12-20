@@ -33,7 +33,7 @@ KEYS = [
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
 TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
 EPIC_KEYS = ["id", "status", "since", "created", "due"]
-EMBER_KEYS = ["id", "created"]
+DRAFT_KEYS = ["id", "created"]
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -374,9 +374,9 @@ class Epic(DatedNote):
 
 
 @dataclass
-class Ember(DatedNote):
+class Draft(DatedNote):
     """An idea, finding or unknown written down to triage later: no type, plan, score or status. It stays open until
-    it is ignited into an issue or epic, merged or deleted."""
+    it is converted into an issue or epic, merged or deleted."""
 
     @property
     def status(self):
@@ -392,7 +392,7 @@ class Ember(DatedNote):
             "project": self.project,
             "ref": self.ref,
             "title": self.title,
-            **{k: self.meta.get(k) for k in EMBER_KEYS if k in self.meta},
+            **{k: self.meta.get(k) for k in DRAFT_KEYS if k in self.meta},
         }
 
 
