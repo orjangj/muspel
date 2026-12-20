@@ -237,18 +237,49 @@ def _blocker_errors(note, kind):
 
 
 def _blocked_by_later_plan(issue):
-    """Warnings for an issue in now whose open issue blockers are planned for next or backlog."""
-    if not (issue.is_open and issue.plan == "now"):
+    """Warnings for an open issue whose open issue blockers are planned for a later section."""
+    if not (issue.is_open and issue.plan in PLANS):
         return []
+    later = PLANS[PLANS.index(issue.plan) + 1 :]
     warnings = []
     for blocker in issue.blocked_by:
         target = (issue.path.parent / blocker).resolve()
         if is_url(blocker) or not target.is_file() or target.parent.name != "issues":
             continue
         meta = parse_note(target.read_text())[0] or {}
-        if meta.get("status") == "open" and meta.get("plan") in ("next", "backlog"):
-            warnings.append(f"in now but blocked by '{blocker}', planned for {meta['plan']}")
+        if meta.get("status") == "open" and meta.get("plan") in later:
+            warnings.append(f"in {issue.plan} but blocked by '{blocker}', planned for {meta['plan']}")
     return warnings
+
+
+def _cycle_errors(notes):
+    """One error on each open issue or todo in a cycle of blocked_by links between open notes: such notes wait for
+    each other forever, and no priority can pass along the cycle."""
+    by_path = {n.path.resolve(): n for n in notes if n.is_open}
+    edges = {
+        path: [
+            t for b in n.blocked_by if "://" not in b and (t := (n.path.parent / b).resolve()) in by_path and t != path
+        ]
+        for path, n in by_path.items()
+    }
+    found, done = [], set()
+    for start in edges:
+        stack, on_path = [(start, iter(edges[start]))], [start]
+        while stack:
+            node, children = stack[-1]
+            child = next(children, None)
+            if child is None:
+                stack.pop()
+                on_path.pop()
+                done.add(node)
+            elif child in on_path:
+                cycle = on_path[on_path.index(child) :]
+                names = " -> ".join(p.name for p in [*cycle, child])
+                found += [Finding(by_path[p].path, "error", f"blocked_by forms a cycle: {names}") for p in cycle]
+            elif child not in done:
+                stack.append((child, iter(edges[child])))
+                on_path.append(child)
+    return list({(f.path, f.message): f for f in found}.values())
 
 
 def _issue_parent_warnings(tree):
@@ -301,6 +332,7 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
     findings += _issue_parent_warnings(tree)
+    findings += _cycle_errors([*tree.issues(), *tree.todos()])
     for todo in tree.todos():
         findings += [Finding(todo.path, "error", e) for e in validate_todo(todo)]
     findings += [Finding(p, "warning", "no frontmatter; not a todo yet") for p in tree.unmigrated_todos()]

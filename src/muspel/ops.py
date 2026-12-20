@@ -21,7 +21,16 @@ from muspel.model import (
     parse_date,
     split_frontmatter,
 )
-from muspel.render import JSON_VERSION, epic_children, epic_key, epic_progress, note_index, open_blockers, resolve_ref
+from muspel.render import (
+    JSON_VERSION,
+    epic_children,
+    epic_key,
+    epic_progress,
+    note_index,
+    open_blockers,
+    rank_key,
+    resolve_ref,
+)
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
     PROJECT_FILE,
@@ -343,8 +352,9 @@ def list_json(
         issues = [i for i in issues if i.is_open and not i.scored]
     if types:
         issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
-    issues.sort(key=lambda i: (i.project, i.sort_key()))
-    return issues_json(tree, issues, sort=sort)
+    by_path = note_index(tree, [*tree.issues(), *tree.todos()])
+    issues.sort(key=lambda i: (i.project, rank_key(i, by_path)))
+    return issues_json(tree, issues, sort=sort, by_path=by_path)
 
 
 REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
@@ -678,7 +688,8 @@ def _child_rows(tree, epic, notes, include_closed):
     shown = [n for n in epic_children(epic.path, notes) if include_closed or n.is_open]
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = sorted(
-        (n for n in shown if isinstance(n, Issue)), key=lambda i: (section.get(i.plan, len(PLANS)), i.sort_key())
+        (n for n in shown if isinstance(n, Issue)),
+        key=lambda i: (section.get(i.plan, len(PLANS)), rank_key(i, by_path)),
     )
     todos = sorted((n for n in shown if isinstance(n, Todo)), key=_todo_key)
     return [
@@ -962,14 +973,17 @@ def github_repos(tree, issue):
     return list(dict.fromkeys(t for t in targets if t and t.startswith("github.com/")))
 
 
-def issues_json(tree, issues, sort="rank"):
-    by_path = note_index(tree, [*tree.issues(), *tree.todos()])
-    rows = [
-        i.to_json(
+def issues_json(tree, issues, sort="rank", by_path=None):
+    by_path = by_path or note_index(tree, [*tree.issues(), *tree.todos()])
+    rows = []
+    for i in issues:
+        row = i.to_json(
             tree.root, file_to=github_repos(tree, i), open_blockers=open_blockers(i, by_path) if i.is_open else []
         )
-        for i in issues
-    ]
+        raised = by_path.raised.get(i.path.resolve())
+        row["effective_priority"] = raised.priority if raised else i.priority
+        row["raised_by"] = (raised.source.ref or None) if raised else None
+        rows.append(row)
     return json.dumps({"version": JSON_VERSION, "issues": _sorted(rows, sort)}, indent=2)
 
 

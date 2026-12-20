@@ -301,7 +301,18 @@ muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull
 A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
 what it waits for. `muspel issue list`, `todo list` and `epic list --children` show `blocked` as its status, and
 `--status blocked` lists only those. The note itself keeps `status: open`: blocked is worked out from `blocked_by`
-each time, so it clears by itself when the blocker closes. Closing a note prints the issues and todos it unblocks:
+each time, so it clears by itself when the blocker closes.
+
+A blocker ranks at the priority of the most urgent open issue that waits for it, directly or through a chain, the
+way priority inheritance works in a real-time scheduler. Say `Upgrade the driver` has priority 1.5 and
+`Retire the old importer`, priority 6, waits for it: the driver upgrade ranks as 6 in its section, and its P cell
+reads `1.5 (6 from shop:4)`. `muspel issue list --json` gives `effective_priority` and `raised_by`.
+
+Only a waiter planned in the same section or an earlier one raises its blocker, so work planned for later does not
+reorder the work planned now. muspel never moves a note to another section: `muspel trial` warns when a blocker is
+planned later than the issue that waits for it, and reports a cycle in `blocked_by` as an error.
+
+Closing a note prints the issues and todos it unblocks:
 
 ```sh
 $ muspel issue close shop:now:2

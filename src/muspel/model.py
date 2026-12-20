@@ -257,9 +257,10 @@ class Issue:
     def priority(self):
         return self.model.priority(self.score)
 
-    def sort_key(self):
-        """Higher priority first; then the model's tiebreak input, higher first; then the older note."""
-        p = self.priority
+    def sort_key(self, priority=None):
+        """Higher priority first; then the model's tiebreak input, higher first; then the older note. priority: the
+        priority to rank by in place of the note's own, such as the one it inherits as a blocker."""
+        p = self.priority if priority is None else priority
         tiebreak = self.score.get(self.model.tiebreak) if self.model.tiebreak else None
         created = self.created or datetime.date.max
         return (p is None, -(p or 0), -(tiebreak if isinstance(tiebreak, int) else 0), created, self.title)
