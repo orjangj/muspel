@@ -159,6 +159,20 @@ class GenerateCheckTest(TreeTestCase):
 
         self.assertEqual(generate(self.tree, today=TODAY, check=True).changed, [])
 
+    def test_generate_check_on_next_day_lists_nothing(self):
+        generate(self.tree, today=TODAY)
+
+        changed = generate(self.tree, today=TODAY + datetime.timedelta(days=1), check=True).changed
+
+        self.assertEqual(changed, [])
+
+    def test_generate_history_states_retention_window(self):
+        generate(self.tree, today=TODAY)
+
+        text = (self.root / "projects" / "api" / "HISTORY.md").read_text()
+
+        self.assertIn("Closed in the last 365 days.", text)
+
     def test_generate_check_does_not_delete_expired_notes(self):
         (self.root / "muspel.toml").write_text('[history]\non_expiry = "delete"\n')
         self.tree._config = None
