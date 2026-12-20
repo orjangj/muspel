@@ -1,0 +1,482 @@
+# JSON output
+
+Every muspel command that lists or reports something takes `--json` and prints one JSON document to stdout. Scripts
+and AI agents read this rather than the tables, which change shape to fit the terminal.
+
+The examples below run against one small realm: projects `shop` and `web`, an epic, three open issues (one blocked),
+one issue closed this month, one closed over a year ago, and a todo. The date is 2026-12-17. A test runs every
+example and compares its output with this page, so the page always matches the code.
+
+## Version
+
+Every document starts with `"version"`. The number goes up when a key is removed or renamed, or when a value
+changes meaning. A new key does not raise it, so a reader should ignore keys it does not know.
+
+For example, version 4 came when `tree list` became `realm list` and its key `trees` became `realms`; every
+document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4.
+
+## Paths
+
+A note's `path` is relative to the realm. The files a command wrote or deleted, in `written` and `removed`, and the
+paths in `realm list`, `burn`, `issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
+
+## Notes
+
+Issues, todos and epics each have one row shape, used by every command that lists them.
+
+### Issue rows
+
+| Key | Meaning |
+|---|---|
+| `path`, `project`, `ref`, `title` | Where the note is, and its stable reference `<project>:<id>` |
+| `priority` | The note's own priority from its scores; `null` while it is not scored |
+| `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
+| `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority |
+| `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open |
+| `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
+| `outcome` | The text of its `## Outcome` section |
+| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; a key the note leaves out is left out here too |
+
+`muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
+
+### Todo rows
+
+`path`, `project`, `ref`, `title`, `blocked` and `open_blockers` as for issues, then the frontmatter: `id`, `status`,
+`since`, `created`, `due`, `parent`, `blocked_by`.
+
+### Epic rows
+
+`path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, then the frontmatter: `id`,
+`status`, `since`, `created`, `due`. With `--children`, `children` lists the epic's issues by rank, then its todos by
+due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
+and `priority` for an issue or `due` for a todo.
+
+## Lists
+
+`muspel issue list` gives the issues in rank order, by project. Its filters (`--plan`, `--status`, `--type` and the
+rest) choose the rows; they do not change the row shape.
+
+```console
+$ muspel issue list -p shop --plan now --json
+{
+  "version": 4,
+  "issues": [
+    {
+      "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
+      "project": "shop",
+      "ref": "shop:2",
+      "title": "Cart total ignores discounts",
+      "priority": 8.0,
+      "ready_to_file": false,
+      "file_to": [],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": "",
+      "id": 2,
+      "type": "bug",
+      "subtype": "",
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "evidence": [
+        "reproduced"
+      ],
+      "plan": "now",
+      "parent": "../epics/1-checkout-rework.md",
+      "upstream": "",
+      "score": {
+        "business_value": 8,
+        "time_criticality": 5,
+        "risk_reduction": 3,
+        "job_size": 2
+      },
+      "effective_priority": 8.0,
+      "raised_by": null
+    }
+  ]
+}
+```
+
+`muspel issue search` finds issues by title or body. Its rows are issue rows.
+
+```console
+$ muspel issue search invoice --json
+{
+  "version": 4,
+  "issues": [
+    {
+      "path": "projects/shop/issues/3-pay-by-invoice.md",
+      "project": "shop",
+      "ref": "shop:3",
+      "title": "Pay by invoice",
+      "priority": 1.4,
+      "ready_to_file": false,
+      "file_to": [],
+      "blocked": true,
+      "open_blockers": [
+        "2-cart-total-ignores-discounts.md"
+      ],
+      "outcome": "",
+      "id": 3,
+      "type": "feature",
+      "subtype": "",
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "plan": "backlog",
+      "parent": "",
+      "blocked_by": [
+        "2-cart-total-ignores-discounts.md"
+      ],
+      "upstream": "",
+      "score": {
+        "business_value": 5,
+        "time_criticality": 1,
+        "risk_reduction": 1,
+        "job_size": 5
+      },
+      "effective_priority": 1.4,
+      "raised_by": null
+    }
+  ]
+}
+```
+
+`muspel todo list` gives the todos by due date.
+
+```console
+$ muspel todo list --json
+{
+  "version": 4,
+  "todos": [
+    {
+      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
+      "project": "shop",
+      "ref": "shop:4",
+      "title": "Renew the TLS certificate",
+      "blocked": false,
+      "open_blockers": [],
+      "id": 4,
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "due": "2027-01-15",
+      "parent": "",
+      "blocked_by": []
+    }
+  ]
+}
+```
+
+`muspel epic list` gives the epics by due date.
+
+```console
+$ muspel epic list --children --json
+{
+  "version": 4,
+  "epics": [
+    {
+      "path": "projects/shop/epics/1-checkout-rework.md",
+      "project": "shop",
+      "ref": "shop:1",
+      "title": "Checkout rework",
+      "done": 0,
+      "total": 1,
+      "id": 1,
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "due": "2027-02-01",
+      "children": [
+        {
+          "kind": "issue",
+          "ref": "shop:2",
+          "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
+          "title": "Cart total ignores discounts",
+          "status": "open",
+          "blocked": false,
+          "plan": "now",
+          "priority": 8.0
+        }
+      ]
+    }
+  ]
+}
+```
+
+`muspel list` gives all three kinds in one document, each list as its own command gives it.
+
+```console
+$ muspel list -p web --json
+{
+  "version": 4,
+  "epics": [],
+  "issues": [
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "project": "web",
+      "ref": "web:1",
+      "title": "Slow product page",
+      "priority": null,
+      "ready_to_file": false,
+      "file_to": [],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": "",
+      "id": 1,
+      "type": "task",
+      "subtype": "",
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "plan": "backlog",
+      "parent": "",
+      "upstream": "",
+      "score": "",
+      "effective_priority": null,
+      "raised_by": null
+    }
+  ],
+  "todos": []
+}
+```
+
+`muspel project list` gives each project's description, repos, trackers, the folders linked to it on this machine
+(`paths`), and its open issues: `open` in all, then per section.
+
+```console
+$ muspel project list --json
+{
+  "version": 4,
+  "projects": [
+    {
+      "name": "shared",
+      "description": "Issues that belong to no project, or to several.",
+      "repos": [],
+      "trackers": {},
+      "paths": [],
+      "open": 0,
+      "now": 0,
+      "next": 0,
+      "backlog": 0
+    },
+    {
+      "name": "shop",
+      "description": "Web shop",
+      "repos": [],
+      "trackers": {},
+      "paths": [],
+      "open": 2,
+      "now": 1,
+      "next": 0,
+      "backlog": 1
+    },
+    {
+      "name": "web",
+      "description": "Public website",
+      "repos": [],
+      "trackers": {},
+      "paths": [],
+      "open": 1,
+      "now": 0,
+      "next": 0,
+      "backlog": 1
+    }
+  ]
+}
+```
+
+`muspel realm list` gives the realms in the user config. `default` marks the one used when no other is found, and
+`missing` marks one whose folder is gone.
+
+```console
+$ muspel realm list --json
+{
+  "version": 4,
+  "realms": [
+    {
+      "path": "~/notes",
+      "default": true,
+      "missing": false
+    }
+  ]
+}
+```
+
+## Reports
+
+`muspel history` gives the closed issues, newest first. `since` and `until` are the dates asked for, or `null`.
+Issues closed as won't fix are left out unless `--wontfix` is given.
+
+```console
+$ muspel history -p shop --json
+{
+  "version": 4,
+  "since": null,
+  "until": null,
+  "issues": [
+    {
+      "path": "projects/shop/issues/5-upgrade-the-database-driver.md",
+      "project": "shop",
+      "ref": "shop:5",
+      "title": "Upgrade the database driver",
+      "priority": null,
+      "ready_to_file": false,
+      "file_to": [],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": "Driver 4.2 in production; connection errors gone.",
+      "id": 5,
+      "type": "task",
+      "subtype": "",
+      "status": "done",
+      "since": "2026-12-10",
+      "created": "2026-12-01",
+      "plan": "backlog",
+      "parent": "",
+      "upstream": "",
+      "score": "",
+      "epic": null
+    }
+  ]
+}
+```
+
+`muspel trial` counts the issues and todos it read and gives each finding with its level.
+
+```console
+$ muspel trial --json
+{
+  "version": 4,
+  "issues": 5,
+  "todos": 1,
+  "errors": 0,
+  "warnings": 2,
+  "findings": [
+    {
+      "path": "projects/shop/issues/6-drop-the-old-export.md",
+      "level": "warning",
+      "message": "closed more than 365 days ago (expired); `muspel burn` deletes it"
+    },
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "level": "warning",
+      "message": "not scored"
+    }
+  ]
+}
+```
+
+## Changes
+
+`muspel forge` gives the generated files that changed (`changed`, relative) and the notes it deleted at the end of
+their retention period. `moves` lists each note whose roadmap rank changed: `from` and `to` are `<section>:<rank>`,
+or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
+gave an id. With `--check` it changes nothing and `check` is `true`.
+
+```console
+$ muspel forge --json
+{
+  "version": 4,
+  "check": false,
+  "changed": [
+    "projects/shared/ROADMAP.md",
+    "projects/shared/HISTORY.md",
+    "projects/shop/ROADMAP.md",
+    "projects/shop/HISTORY.md",
+    "projects/web/ROADMAP.md",
+    "projects/web/HISTORY.md",
+    "ROADMAP.md"
+  ],
+  "deleted": [],
+  "moves": [
+    {
+      "project": "shop",
+      "title": "Cart total ignores discounts",
+      "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
+      "from": "new",
+      "to": "now:1"
+    },
+    {
+      "project": "shop",
+      "title": "Pay by invoice",
+      "path": "projects/shop/issues/3-pay-by-invoice.md",
+      "from": "new",
+      "to": "backlog:1"
+    },
+    {
+      "project": "shop",
+      "title": "Renew the TLS certificate",
+      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
+      "from": "new",
+      "to": "todos:1"
+    },
+    {
+      "project": "web",
+      "title": "Slow product page",
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "from": "new",
+      "to": "backlog:1"
+    }
+  ],
+  "numbered": [],
+  "written": [
+    "~/notes/projects/shared/ROADMAP.md",
+    "~/notes/projects/shared/HISTORY.md",
+    "~/notes/projects/shop/ROADMAP.md",
+    "~/notes/projects/shop/HISTORY.md",
+    "~/notes/projects/web/ROADMAP.md",
+    "~/notes/projects/web/HISTORY.md",
+    "~/notes/ROADMAP.md"
+  ],
+  "removed": []
+}
+```
+
+`muspel burn` gives the notes it deleted, or would delete with `--dry-run`, and for each the notes that link to it.
+
+```console
+$ muspel burn --dry-run --json
+{
+  "version": 4,
+  "dry_run": true,
+  "pruned": [
+    {
+      "path": "~/notes/projects/shop/issues/6-drop-the-old-export.md",
+      "linked_from": []
+    }
+  ],
+  "written": [],
+  "removed": []
+}
+```
+
+`muspel issue transfer` and `muspel epic from-issue` give the note's new path.
+
+```console
+$ muspel issue transfer web:1 shop --json
+{
+  "version": 4,
+  "path": "~/notes/projects/shop/issues/7-slow-product-page.md",
+  "written": [
+    "~/notes/projects/shop/issues/7-slow-product-page.md"
+  ],
+  "removed": [
+    "~/notes/projects/web/issues/1-slow-product-page.md"
+  ]
+}
+```
+
+```console
+$ muspel epic from-issue shop:3 --json
+{
+  "version": 4,
+  "path": "~/notes/projects/shop/epics/3-pay-by-invoice.md",
+  "written": [
+    "~/notes/projects/shop/epics/3-pay-by-invoice.md"
+  ],
+  "removed": [
+    "~/notes/projects/shop/issues/3-pay-by-invoice.md"
+  ]
+}
+```

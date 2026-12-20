@@ -1,0 +1,74 @@
+"""The realm the examples in docs/json.md run against."""
+
+import contextlib
+import datetime
+import io
+
+from muspel.cli import main
+
+TODAY = datetime.date(2026, 12, 17)
+
+
+def run(env, root, *args, today=TODAY):
+    """(exit code, stdout, stderr) of `muspel args` run in root."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main(list(args), env=env, cwd=root, today=today)
+    return code, out.getvalue(), err.getvalue()
+
+
+def build(env, root):
+    """A realm with projects shop and web: an epic, three open issues (one blocked), one closed this month and one
+    closed over a year ago, and a todo. Its roadmaps are not forged yet."""
+
+    def ok(*args, today=TODAY):
+        code, out, err = run(env, root, *args, today=today)
+        assert code == 0, err
+        return out.strip()
+
+    ok("realm", "init", str(root))
+    ok("project", "add", "shop", "Web shop")
+    ok("project", "add", "web", "Public website")
+    ok("epic", "new", "Checkout rework", "-p", "shop", "--due", "2027-02-01")
+    score = ["--score", "business_value=8", "--score", "time_criticality=5", "--score", "risk_reduction=3"]
+    ok(
+        "issue",
+        "new",
+        "bug",
+        "Cart total ignores discounts",
+        "-p",
+        "shop",
+        "--parent",
+        "shop:1",
+        *score,
+        "--score",
+        "job_size=2",
+    )
+    ok("issue", "edit", "shop:2", "--evidence", "reproduced")
+    ok("issue", "move", "shop:2", "now")
+    ok(
+        "issue",
+        "new",
+        "feature",
+        "Pay by invoice",
+        "-p",
+        "shop",
+        "--blocked-by",
+        "shop:2",
+        "--score",
+        "business_value=5",
+        "--score",
+        "time_criticality=1",
+        "--score",
+        "risk_reduction=1",
+        "--score",
+        "job_size=5",
+    )
+    ok("todo", "new", "Renew the TLS certificate", "-p", "shop", "--due", "2027-01-15")
+    ok("issue", "new", "task", "Upgrade the database driver", "-p", "shop", today=datetime.date(2026, 12, 1))
+    path = ok("issue", "close", "shop:5", today=datetime.date(2026, 12, 10))
+    with open(path, "a") as note:
+        note.write("Driver 4.2 in production; connection errors gone.\n")
+    ok("issue", "new", "task", "Drop the old export", "-p", "shop", today=datetime.date(2025, 6, 1))
+    ok("issue", "close", "shop:6", "--wontfix", today=datetime.date(2025, 7, 1))
+    ok("issue", "new", "task", "Slow product page", "-p", "web")

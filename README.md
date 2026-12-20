@@ -4,7 +4,8 @@
 
 muspel keeps your work as markdown files, one issue per file, and builds ranked roadmaps from them. Each issue
 note has a few lines of frontmatter: its type, status, three scores and a plan. The `muspel` command checks the
-notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents.
+notes and writes the roadmaps, the history of closed work, and JSON for scripts and AI agents
+([docs/json.md](docs/json.md)).
 
 The notes are plain markdown in a folder you own, so they work with any editor and with git. muspel also ships as
 a Claude Code plugin. With the plugin, Claude writes and scores issue notes, triages findings, plans a quarter and
