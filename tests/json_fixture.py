@@ -18,8 +18,8 @@ def run(env, root, *args, today=TODAY):
 
 
 def build(env, root):
-    """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this month and one
-    closed over a year ago, and a todo. Its roadmaps are not forged yet."""
+    """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this
+    month and one closed over a year ago, and a todo. Its roadmaps are not forged yet."""
 
     def ok(*args, today=TODAY):
         code, out, err = run(env, root, *args, today=today)
