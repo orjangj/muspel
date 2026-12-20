@@ -438,10 +438,10 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
-| `muspel list [-p P] [--status\|--all] [--sort KEY] [--json]` | Lists open epics, issues and todos in one table, epics first, then issues by section and priority, then todos. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, todo and epic lists take the same `--sort` |
+| `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics, issues and todos in one table, epics first, then issues by section and priority, then todos. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, todo and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
 | `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
 | `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--paths` adds each note's path |
+| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |

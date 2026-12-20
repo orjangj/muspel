@@ -80,6 +80,8 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+TYPE_FILTERS = [*TYPES, *(sub for subs in TYPES.values() for sub in subs if sub)]
+TYPE_FILTER_HELP = "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS)
 STATUS_FILTER_HELP = "only notes with this status; blocked: open with an open blocker, and open includes those"
 SORT_HELP = (
     "rank (default): the list's own order; priority: highest first; due: soonest first; created: oldest first; "
@@ -158,6 +160,9 @@ def build_parser():
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP + "; any but rank mixes kinds")
+    p.add_argument(
+        "--type", action="append", choices=TYPE_FILTERS, metavar="TYPE", help=TYPE_FILTER_HELP + "; only issues"
+    )
     p.add_argument("--json", action="store_true")
     group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
@@ -196,6 +201,7 @@ def build_parser():
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
+    p.add_argument("--type", action="append", choices=TYPE_FILTERS, metavar="TYPE", help=TYPE_FILTER_HELP)
     p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
@@ -329,7 +335,9 @@ def _names(text):
 
 
 def _run_list(args, tree):
-    text = notes_json(tree, project=args.project, status=args.status, include_closed=args.all, sort=args.sort)
+    text = notes_json(
+        tree, project=args.project, status=args.status, include_closed=args.all, sort=args.sort, types=args.type
+    )
     if args.json:
         print(text)
         return 0
@@ -493,6 +501,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             status=args.status,
             include_closed=args.all,
             unscored=args.unscored,
+            types=args.type,
             parent=_epic_path(tree, args.parent, cwd),
             sort=args.sort,
         )

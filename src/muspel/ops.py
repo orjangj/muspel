@@ -320,9 +320,18 @@ def _sorted(rows, sort):
 
 
 def list_json(
-    tree, project=None, plan=None, status=None, unscored=False, include_closed=False, parent=None, sort="rank"
+    tree,
+    project=None,
+    plan=None,
+    status=None,
+    unscored=False,
+    include_closed=False,
+    parent=None,
+    sort="rank",
+    types=None,
 ):
-    """Open issues, or all with include_closed, or those with one status. parent: an epic's path; only its issues."""
+    """Open issues, or all with include_closed, or those with one status. parent: an epic's path; only its issues.
+    types: types or subtypes; only issues of one of them."""
     issues = tree.issues() if parent is None else epic_children(parent, tree.issues())
     if project:
         tree.require_project(project)
@@ -332,6 +341,8 @@ def list_json(
     issues = _with_status(tree, issues, status, include_closed)
     if unscored:
         issues = [i for i in issues if i.is_open and not i.scored]
+    if types:
+        issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
     issues.sort(key=lambda i: (i.project, i.sort_key()))
     return issues_json(tree, issues, sort=sort)
 
@@ -350,18 +361,19 @@ def _with_status(tree, notes, status, include_closed):
     return notes if include_closed else [n for n in notes if n.is_open]
 
 
-def notes_json(tree, project=None, status=None, include_closed=False, sort="rank"):
+def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
     """Epics, issues and todos in one document, each list as its own `list` command gives it, with the issues by
-    project, section and rank. sort: a key of SORTS, applied to each list."""
+    project, section and rank. sort: a key of SORTS, applied to each list. types: only issues of these types or
+    subtypes, and no epics or todos, which have no type."""
     kwargs = {"project": project, "status": status, "include_closed": include_closed}
     section = {plan: n for n, plan in enumerate(PLANS)}
-    issues = json.loads(list_json(tree, **kwargs))["issues"]
+    issues = json.loads(list_json(tree, **kwargs, types=types))["issues"]
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
     data = {
         "version": JSON_VERSION,
-        "epics": json.loads(epics_json(tree, **kwargs))["epics"],
+        "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
-        "todos": json.loads(todos_json(tree, **kwargs))["todos"],
+        "todos": [] if types else json.loads(todos_json(tree, **kwargs))["todos"],
     }
     for kind in ("epics", "issues", "todos"):
         data[kind] = _sorted(data[kind], sort)
