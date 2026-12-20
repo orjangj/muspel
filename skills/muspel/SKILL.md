@@ -24,10 +24,11 @@ results; it is versioned (`"version": 1`).
 muspel.toml
 ROADMAP.md                      global: Now and Next across projects, then counts per project
 projects/<project>/PROJECT.md   frontmatter (description, repos with their trackers, uses), then free text
-projects/<project>/ROADMAP.md   generated: the project's Now, Next and Backlog
+projects/<project>/ROADMAP.md   generated: the project's Embers, Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes
 projects/<project>/todos/*.md  the todo notes: dated work outside the ranking
+projects/<project>/embers/*.md the ember notes: ideas and findings not judged yet
 projects/shared/                issues with no project, or with several
 ```
 
@@ -102,6 +103,51 @@ value, write it as a todo (`muspel todo new <title> [--due] [--parent <issue|epi
 not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel forge --fetch` reads it as closed. Change todos with
 `muspel todo edit|close|reopen`, never by hand. Rows of the Todos tables are `<project>:todos:<n>` and
 `todos:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
+
+## Embers
+
+An ember is an idea, a finding or an unknown that nobody has judged yet: no type, plan or score. It grows into an
+issue or an epic when it is ignited, keeping its id and text. Rows of the Embers table are `<project>:embers:<n>`.
+
+**Write an ember or an issue?** Write an issue when the work is understood: its type is clear, you can score it,
+and a bug has at least `static` evidence. Write an ember for anything else: an idea, a hunch, a question, a
+finding seen during other work, a design proposal not yet accepted. Search first
+(`muspel issue search <words> --json`, `muspel ember list --json`), then
+`muspel ember new "<title>" [-p <project>]` and add a few lines below the heading: what was seen or thought, and
+where. Do not score it, type it or plan it.
+
+**Capture during other work.** A finding or idea that is not part of the work at hand becomes an ember. Write it,
+name it in one line of the reply, and go on with the work. Do not ignite it in the same turn.
+
+**Triage embers.** When the user asks, or the session-start hook reports embers, read `muspel ember list --json`
+and each ember. Propose one action per ember in one table, with columns `#`, `ID`, `Title`, `Action`, `Why`:
+
+| Action | When |
+|---|---|
+| ignite `bug` | A defect with a symptom you can state. Evidence starts `assumed`; raise it only for what is shown |
+| ignite `feature`, `new` or `enhancement` | An idea that adds or changes behaviour, and fits one issue: one outcome |
+| ignite `task`, `maintenance` | Work that changes no behaviour: an upgrade, a cleanup |
+| ignite `investigation` | An unknown that has to be answered before anyone can say what the work is |
+| ignite `epic` | An idea that needs several issues for one goal, or a design proposal (an RFC) accepted for work |
+| merge into `<ref>` | An existing note already covers it: `muspel ember merge <ember> --into <note>` |
+| delete | Not worth doing, already done, or no longer true |
+| keep | Not enough is known to judge it; say what would settle it |
+
+Apply only the rows the user approves; triage is a planning decision. Never ignite into a todo.
+
+**Ignite.** For each approved row:
+
+1. Retitle first if the title does not follow the title rule below: `muspel ember edit <ember> --title "<title>"`.
+2. `muspel ember ignite <ember> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. For
+   an issue, give the scores (see Score) and the plan the user approved; for an epic, only `--due`.
+3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
+   epic: Goal), keeping every fact the ember held. Set a bug's evidence with `muspel issue edit --evidence`.
+4. For an epic, write its first child issues with `--parent <epic>`, or list them in the epic if the user wants
+   to plan them later.
+
+An RFC or design proposal starts as an ember: its title names the proposal, its body says what it would change
+and links the design document. Ignite it into an epic when the user accepts the proposal; the epic links the
+document, and the work is planned as its child issues.
 
 ## Workflows
 
@@ -199,8 +245,8 @@ When the realm sits in a larger git repo and you commit it, name exactly the fil
 `[findings] capture` in `muspel.toml` sets what happens to findings: defects, risks and open questions that come
 up during any work, not only planning.
 
-- `always` (default): before the turn ends, write each finding to an issue note and each decision to the note it
-  concerns. Search the realm for an existing note first. Say in the reply where it was written.
+- `always` (default): before the turn ends, write each finding to a note and each decision to the note it
+  concerns. A finding nobody has judged yet is an ember (see Embers). Search the realm for an existing note first. Say in the reply where it was written.
 - `ask`: at the end of the turn, list the findings that are not in a note yet and offer to write them.
 - `off`: no rule.
 

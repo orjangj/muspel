@@ -54,6 +54,10 @@ frontmatter: `id`, `status`,
 due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
 and `priority` for an issue or `due` for a todo.
 
+### Ember rows
+
+`path`, `project`, `ref`, `title`, then the frontmatter: `id`, `created`.
+
 ## Lists
 
 `muspel issue list` gives the issues in rank order, by project. Its filters (`--plan`, `--status`, `--type` and the
@@ -212,12 +216,33 @@ $ muspel epic list --children --json
 }
 ```
 
-`muspel list` gives all three kinds in one document, each list as its own command gives it.
+`muspel ember list` gives the embers in the order they were written, by project.
+
+```console
+$ muspel ember list --json
+{
+  "version": 4,
+  "embers": [
+    {
+      "path": "projects/shop/embers/7-gift-cards.md",
+      "project": "shop",
+      "ref": "shop:7",
+      "title": "Gift cards",
+      "id": 7,
+      "created": "2026-12-17"
+    }
+  ]
+}
+```
+
+`muspel list` gives all four kinds in one document, each list as its own command gives it. Embers are left out
+when `--type` or a status other than `open` is given.
 
 ```console
 $ muspel list -p web --json
 {
   "version": 4,
+  "embers": [],
   "epics": [],
   "issues": [
     {
@@ -267,6 +292,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 0,
+      "embers": 0,
       "now": 0,
       "next": 0,
       "backlog": 0
@@ -278,6 +304,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 2,
+      "embers": 1,
       "now": 1,
       "next": 0,
       "backlog": 1
@@ -289,6 +316,7 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 1,
+      "embers": 0,
       "now": 0,
       "next": 0,
       "backlog": 1
@@ -466,12 +494,28 @@ $ muspel burn --dry-run --json
 $ muspel issue transfer web:1 shop --json
 {
   "version": 4,
-  "path": "~/notes/projects/shop/issues/7-slow-product-page.md",
+  "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
-    "~/notes/projects/shop/issues/7-slow-product-page.md"
+    "~/notes/projects/shop/issues/8-slow-product-page.md"
   ],
   "removed": [
     "~/notes/projects/web/issues/1-slow-product-page.md"
+  ]
+}
+```
+
+`muspel ember ignite` gives the new note's path; the ember's file is among `removed`.
+
+```console
+$ muspel ember ignite shop:7 feature --json
+{
+  "version": 4,
+  "path": "~/notes/projects/shop/issues/7-gift-cards.md",
+  "written": [
+    "~/notes/projects/shop/issues/7-gift-cards.md"
+  ],
+  "removed": [
+    "~/notes/projects/shop/embers/7-gift-cards.md"
   ]
 }
 ```

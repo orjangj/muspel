@@ -13,6 +13,7 @@ from muspel.model import (
     PLANS,
     SHARED,
     TYPES,
+    Ember,
     Epic,
     Issue,
     Todo,
@@ -24,6 +25,7 @@ from muspel.model import (
 )
 from muspel.render import (
     JSON_VERSION,
+    ember_key,
     epic_children,
     epic_key,
     epic_progress,
@@ -204,10 +206,23 @@ def template_body(tree, project, kind, template=None, cwd=None):
 
 
 def new_issue(
-    tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None, due=None
+    tree,
+    project,
+    kind,
+    title,
+    today,
+    template=None,
+    cwd=None,
+    blocked_by=(),
+    parent=None,
+    scores=None,
+    due=None,
+    plan="backlog",
+    ember=None,
 ):
     """scores: inputs of the realm's scoring model, by name. A score the model refuses writes no note. due: the
-    date the work is due, YYYY-MM-DD."""
+    date the work is due, YYYY-MM-DD. ember: the Ember this issue is ignited from; the issue takes its id, file name,
+    created date and text."""
     _require_one_line("title", title)
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
@@ -218,29 +233,50 @@ def new_issue(
         kind, subtype = SUBTYPE_TO_TYPE[kind], kind
     else:
         raise MuspelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
+    if plan not in PLANS:
+        raise MuspelError(f"plan '{plan}' must be one of {PLANS}")
     folder = tree.project_dir(project) / "issues"
-    folder.mkdir(parents=True, exist_ok=True)
-    number = _next_id(tree, project)
-    path = _new_note_path(folder, title, number)
+    number, path, created = _new_place(tree, project, folder, title, today, ember)
     meta = {"id": number, "type": kind, "subtype": subtype}
     if project == SHARED:
         meta["projects"] = []
-    meta.update({"status": "open", "since": today.isoformat(), "created": today.isoformat()})
+    meta.update({"status": "open", "since": today.isoformat(), "created": created})
     if kind == "bug":
         meta["evidence"] = ["assumed"]
-    meta["plan"] = "backlog"
+    meta["plan"] = plan
     meta["due"] = due or ""
     meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
     meta.update({"upstream": "", "score": ""})
-    body = template_body(tree, project, kind, template=template, cwd=cwd)
+    body = _ember_body(ember, folder) if ember else template_body(tree, project, kind, template=template, cwd=cwd)
     if scores:
         _check_new_score(tree, project, title, path, meta, body, today, scores)
         meta["score"] = _score_block(tree.config.model, {}, scores)
+    folder.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
-    _take_ids(tree, project, number + 1)
+    if not ember:
+        _take_ids(tree, project, number + 1)
     return path
+
+
+def _new_place(tree, project, folder, title, today, ember=None):
+    """(id, path, created) of a new note in folder: the next id of the project, or the id, file name and created
+    date of the ember it is ignited from."""
+    if ember is None:
+        number = _next_id(tree, project)
+        return number, _new_note_path(folder, title, number), today.isoformat()
+    if ember.id is None:
+        raise MuspelError(f"{ember.path.name} has no id yet; run `muspel forge` to number it")
+    path = folder / ember.path.name
+    if path.exists():
+        raise MuspelError(f"{path.relative_to(tree.root)} exists")
+    return ember.id, path, str(ember.meta.get("created") or today.isoformat())
+
+
+def _ember_body(ember, folder):
+    """An ember's text below its heading, with its links rewritten for a note in folder."""
+    return rebase_links(ember.body, ember.path.parent, folder).strip()
 
 
 def _score_block(model, current, scores):
@@ -386,15 +422,18 @@ def _with_status(tree, notes, status, include_closed):
 
 
 def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
-    """Epics, issues and todos in one document, each list as its own `list` command gives it, with the issues by
-    project, section and rank. sort: a key of SORTS, applied to each list. types: only issues of these types or
-    subtypes, and no epics or todos, which have no type."""
+    """Embers, epics, issues and todos in one document, each list as its own `list` command gives it, with the
+    issues by project, section and rank. sort: a key of SORTS, applied to each list but the embers, which keep the
+    order they were written in. types: only issues of these types or subtypes, and no embers, epics or todos, which
+    have no type. Embers are open notes, so a status other than open leaves them out."""
     kwargs = {"project": project, "status": status, "include_closed": include_closed}
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = json.loads(list_json(tree, **kwargs, types=types))["issues"]
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
+    with_embers = not types and status in (None, "open")
     data = {
         "version": JSON_VERSION,
+        "embers": json.loads(embers_json(tree, project=project))["embers"] if with_embers else [],
         "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
         "todos": [] if types else json.loads(todos_json(tree, **kwargs))["todos"],
@@ -453,6 +492,30 @@ def _blocker(tree, arg, base_dir, cwd):
     return arg if "://" in arg else _relative(_note_path(tree, arg, cwd), base_dir)
 
 
+EMBER_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?embers:\d+$")
+
+
+def resolve_ember(tree, arg, cwd):
+    """An ember from a reference (`api:3`, `api:embers:1`) or a note path, relative to cwd."""
+    if not EMBER_REF.match(arg) and ID_REF.match(arg):
+        return _ref_of_kind(tree, arg, Ember, "an ember")
+    path = resolve_ref(tree, arg) if EMBER_REF.match(arg) else (Path(cwd) / arg).resolve()
+    for ember in tree.embers():
+        if ember.path.resolve() == path:
+            return ember
+    raise MuspelError(f"'{arg}' is not an ember note in {tree.root}")
+
+
+def embers_json(tree, project=None):
+    """The embers, by project, in the order they were written."""
+    embers = tree.embers()
+    if project:
+        tree.require_project(project)
+        embers = [e for e in embers if e.project == project]
+    embers.sort(key=ember_key)
+    return json.dumps({"version": JSON_VERSION, "embers": [e.to_json(tree.root) for e in embers]}, indent=2)
+
+
 EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
 
 
@@ -503,7 +566,7 @@ def _free_path(path):
 
 
 def _project_notes(tree, project):
-    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics()] if n.project == project]
+    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.embers()] if n.project == project]
 
 
 def _next_id(tree, project):
@@ -648,21 +711,57 @@ def reopen_todo(todo, today):
     set_fields(todo.path, {"status": "open", "since": today.isoformat()})
 
 
-def new_epic(tree, project, title, today, due=""):
+def new_epic(tree, project, title, today, due="", ember=None):
+    """ember: the Ember this epic is ignited from; the epic takes its id, file name, created date and text."""
     from muspel.check import validate_epic
 
     tree.require_project(project)
     folder = tree.project_dir(project) / "epics"
-    number = _next_id(tree, project)
-    path = _new_note_path(folder, title, number)
-    meta = {"id": number, "status": "open", "since": today.isoformat(), "created": today.isoformat(), "due": due or ""}
+    number, path, created = _new_place(tree, project, folder, title, today, ember)
+    meta = {"id": number, "status": "open", "since": today.isoformat(), "created": created, "due": due or ""}
     errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
     if errors:
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Goal\n")
+    body = _ember_body(ember, folder) if ember else "## Goal"
+    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
+    if not ember:
+        _take_ids(tree, project, number + 1)
+    return path
+
+
+def new_ember(tree, project, title, today):
+    """Write an ember: a title, an id and the date; the text below the heading is left to the writer."""
+    _require_one_line("title", title)
+    tree.require_project(project)
+    folder = tree.project_dir(project) / "embers"
+    number, path, created = _new_place(tree, project, folder, title, today)
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{dump_frontmatter({'id': number, 'created': created})}\n# {title}\n")
     _take_ids(tree, project, number + 1)
     return path
+
+
+EPIC = "epic"
+
+
+def ignite_ember(tree, ember, kind, today, plan="backlog", scores=None, due="", touched=None):
+    """Turn an ember into an issue of type or subtype kind, or into an epic: the new note keeps the ember's id, file
+    name, created date and text; links, parent and blocked_by that name the ember name the new note; the ember is
+    removed. Returns the new note's path."""
+    touched = touched if touched is not None else Touched()
+    if kind == EPIC:
+        if scores or plan != "backlog":
+            raise MuspelError("an epic is not scored or planned; leave out --score and --plan")
+        new = new_epic(tree, ember.project, ember.title, today, due=due, ember=ember)
+    else:
+        new = new_issue(tree, ember.project, kind, ember.title, today, scores=scores, due=due, plan=plan, ember=ember)
+    old = ember.path.resolve()
+    _repoint(tree, old, new.resolve(), touched)
+    old.unlink()
+    touched.write(new)
+    touched.remove(old)
+    return new
 
 
 def edit_epic(epic, due=None):
@@ -983,7 +1082,7 @@ def merge_note(tree, note, other, today, touched=None):
     old, new = note.path.resolve(), other.path.resolve()
     if old == new:
         raise MuspelError("a note cannot be merged into itself")
-    if type(note) is not type(other):
+    if type(note) is not type(other) and not isinstance(note, Ember):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
     _repoint(tree, old, new, touched)
     _, rest = split_frontmatter(old.read_text())
@@ -1104,6 +1203,7 @@ def issues_json(tree, issues, sort="rank", by_path=None):
 
 def projects_json(tree, config_home=None):
     issues = [i for i in tree.issues() if i.is_open]
+    embers = tree.embers()
     paths = path_links(tree, config_home) if config_home is not None else {}
     rows = []
     for name in tree.projects():
@@ -1117,6 +1217,7 @@ def projects_json(tree, config_home=None):
                 "trackers": meta["trackers"],
                 "paths": paths.get(name, []),
                 "open": len(own),
+                "embers": sum(1 for e in embers if e.project == name),
                 **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},
             }
         )

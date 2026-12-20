@@ -13,6 +13,7 @@ from muspel.check import check_tree
 from muspel.model import BLOCKED, EVIDENCE, LIST_STATUSES, PLANS, STATUSES, TYPES, parse_note
 from muspel.ops import (
     SORTS,
+    SUBTYPE_TO_TYPE,
     Touched,
     apply_link,
     close_issue,
@@ -22,14 +23,17 @@ from muspel.ops import (
     edit_issue,
     edit_project,
     edit_todo,
+    embers_json,
     epic_from_issue,
     epics_json,
     fetch_upstream,
+    ignite_ember,
     issues_json,
     link_repo,
     list_json,
     merge_note,
     move_issue,
+    new_ember,
     new_epic,
     new_issue,
     new_todo,
@@ -39,6 +43,7 @@ from muspel.ops import (
     prune,
     reopen_issue,
     reopen_todo,
+    resolve_ember,
     resolve_epic,
     resolve_issue,
     resolve_todo,
@@ -105,6 +110,8 @@ ROOT_HELP = (
 ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
 TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"
 EPIC_HELP = "an id (<project>:<id>), a rank (<project>:epics:<n> or epics:<n>) or a note path"
+EMBER_HELP = "an id (<project>:<id>), a rank (<project>:embers:<n>) or a note path"
+IGNITE_TYPES = [*TYPES, *SUBTYPE_TO_TYPE, "epic"]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "a note it waits for (issue or todo: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
@@ -302,6 +309,40 @@ def build_parser():
     p = command(sub, "reopen", "reopen a closed todo")
     p.add_argument("todo", help=TODO_HELP)
 
+    # Embers.
+    group = command(top, "ember", "write down ideas and findings to triage later, and ignite them into issues or epics")
+    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
+    p = command(sub, "new", "write a new ember: an idea, finding or unknown, with no type, plan or score")
+    p.add_argument("title")
+    p.add_argument("-p", "--project", help=PROJECT_HELP)
+    p = command(sub, "show", "print ember notes")
+    p.add_argument("embers", nargs="+", metavar="ember", help=EMBER_HELP)
+    p.add_argument("--path", action="store_true", help="print only the path")
+    p = command(sub, "list", "list embers in the order they were written")
+    p.add_argument("-p", "--project")
+    p.add_argument("--json", action="store_true")
+    p = command(
+        sub,
+        "ignite",
+        "turn an ember into an issue or epic that keeps its id and text; links to it follow",
+    )
+    p.add_argument("ember", help=EMBER_HELP)
+    p.add_argument("type", choices=IGNITE_TYPES, metavar="type", help=f"one of {', '.join(IGNITE_TYPES)}")
+    p.add_argument("--plan", choices=PLANS, default="backlog", help="the issue's section (default: backlog)")
+    p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=SCORE_HELP)
+    p.add_argument("--due", default="", metavar="YYYY-MM-DD", help=DUE_HELP)
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
+    p = command(sub, "edit", "change the title")
+    p.add_argument("ember", help=EMBER_HELP)
+    _title_options(p)
+    p = command(sub, "delete", "delete an ember nothing links to")
+    p.add_argument("ember", help=EMBER_HELP)
+    p.add_argument("--json", action="store_true", help="print the file removed")
+    p = command(sub, "merge", "merge an ember into any note: its text is appended, links to it are repointed")
+    p.add_argument("ember", help=EMBER_HELP)
+    p.add_argument("--into", required=True, metavar="NOTE", help="the issue, todo, epic or ember that stays")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
+
     # Epics.
     group = command(top, "epic", "create, change and find epics: groups of issues and todos that serve one goal")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
@@ -384,7 +425,7 @@ def _edit_fields(args, edit):
 
 def _note_of_any_kind(tree, arg, cwd):
     """The issue, todo or epic that arg names, so merge can refuse a target of another kind by name."""
-    for resolve in (resolve_issue, resolve_todo, resolve_epic):
+    for resolve in (resolve_issue, resolve_todo, resolve_epic, resolve_ember):
         try:
             return resolve(tree, arg, cwd)
         except MuspelError:
@@ -588,7 +629,7 @@ def _run_project(args, tree, cwd, config_home):
             print(text)
         else:
             for row in json.loads(text)["projects"]:
-                counts = f"now {row['now']}, next {row['next']}, backlog {row['backlog']}"
+                counts = f"embers {row['embers']}, now {row['now']}, next {row['next']}, backlog {row['backlog']}"
                 print(f"{row['name']:<12} {counts:<32} {row['description']}")
     return 0
 
@@ -743,6 +784,49 @@ def _run_todo(args, tree, cwd, today, config_home):
     return 0
 
 
+def _run_ember(args, tree, cwd, today, config_home):
+    if args.action == "new":
+        project = args.project or which_project(tree, cwd, config_home=config_home)
+        if project is None:
+            raise MuspelError("no project given (-p), and this folder is not linked to a project")
+        print(new_ember(tree, project, args.title, today))
+    elif args.action == "show":
+        for arg in args.embers:
+            path = resolve_ember(tree, arg, cwd).path
+            print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "list":
+        text = embers_json(tree, project=args.project)
+        if args.json:
+            print(text)
+        else:
+            rows = [[_ref(e), str(e.get("created") or ""), e["title"]] for e in json.loads(text)["embers"]]
+            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+            print(text_table(["ID", "CREATED", "TITLE"], rows, width=width))
+    elif args.action == "ignite":
+        touched = Touched()
+        ember = resolve_ember(tree, args.ember, cwd)
+        new = ignite_ember(
+            tree,
+            ember,
+            args.type,
+            today,
+            plan=args.plan,
+            scores=dict(args.score),
+            due=args.due,
+            touched=touched,
+        )
+        _print_moved(new, touched, args.json)
+    elif args.action == "edit":
+        if args.title is None:
+            raise MuspelError("nothing to change; see `muspel ember edit --help`")
+        return _retitled(tree, resolve_ember(tree, args.ember, cwd), args) or 0
+    else:
+        ember = resolve_ember(tree, args.ember, cwd)
+        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
+        return _delete_or_merge(tree, ember, other, args, today)
+    return 0
+
+
 def _run_epic(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
@@ -855,6 +939,8 @@ def _run(args, env, cwd, today):
         return _run_todo(args, tree, cwd, today, config_home)
     if args.command == "epic":
         return _run_epic(args, tree, cwd, today, config_home)
+    if args.command == "ember":
+        return _run_ember(args, tree, cwd, today, config_home)
     if args.command == "list":
         return _run_list(args, tree)
     if args.command == "forge":
@@ -972,6 +1058,9 @@ def _session_start(payload, env):
                 lines.append(f"- {project}:now:{rank} {title}")
             if len(rows) > NOW_LIMIT:
                 lines.append(f"- … {len(rows) - NOW_LIMIT} more in {project}'s ROADMAP.md")
+            embers = sum(1 for e in tree.embers() if e.project == project)
+            if embers:
+                lines.append(f"Embers: {embers} to triage.")
     if CAPTURE_RULES[capture]:
         lines.append(CAPTURE_RULES[capture])
     print("\n".join(lines))

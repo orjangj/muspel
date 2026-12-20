@@ -70,3 +70,4 @@ def build(env, root):
     ok("issue", "new", "task", "Drop the old export", "-p", "shop", today=datetime.date(2025, 6, 1))
     ok("issue", "close", "shop:6", "--wontfix", today=datetime.date(2025, 7, 1))
     ok("issue", "new", "task", "Slow product page", "-p", "web")
+    ok("ember", "new", "Gift cards", "-p", "shop")

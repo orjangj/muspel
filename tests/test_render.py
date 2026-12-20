@@ -137,7 +137,7 @@ class GlobalRoadmapTest(TreeTestCase):
         text = self.roadmap()
 
         self.assertNotIn("Waiting", text)
-        self.assertIn("| [api](projects/api/ROADMAP.md) | 1 | 0 | 1 | A project |", text)
+        self.assertIn("| [api](projects/api/ROADMAP.md) | 0 | 1 | 0 | 1 | A project |", text)
 
 
 class GenerateCheckTest(TreeTestCase):

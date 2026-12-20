@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import PROJECT_NAME, SHARED, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
+from muspel.model import PROJECT_NAME, SHARED, Ember, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
 from muspel.repo import canonical_id, checkout_repo, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -461,6 +461,12 @@ class Tree:
 
     def unmigrated_epics(self):
         return self._unmigrated("epics")
+
+    def embers(self):
+        return self._dated("embers", Ember)
+
+    def unmigrated_embers(self):
+        return self._unmigrated("embers")
 
     def _epic_dues(self):
         return {e.path.resolve(): e.due for e in self.epics() if e.due is not None}
