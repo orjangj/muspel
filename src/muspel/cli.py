@@ -40,6 +40,7 @@ from muspel.ops import (
     resolve_epic,
     resolve_issue,
     resolve_todo,
+    retitle,
     search_issues,
     todos_json,
     transfer_issue,
@@ -226,6 +227,7 @@ def build_parser():
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="for an issue in shared: the projects it affects")
+    _title_options(p)
     p = command(sub, "close", "close an issue: set status and since, add an Outcome section")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't fix, without an Outcome section")
@@ -265,6 +267,7 @@ def build_parser():
     p.add_argument("--parent", metavar="ISSUE|EPIC", help="a reference or a note path; '' to clear")
     p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
+    _title_options(p)
     p = command(sub, "close", "close a todo: set status and since")
     p.add_argument("todo", help=TODO_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
@@ -288,9 +291,10 @@ def build_parser():
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--children", action="store_true", help="list each epic's issues, then its todos, below it")
     p.add_argument("--json", action="store_true")
-    p = command(sub, "edit", "change the due date; validated before anything is written")
+    p = command(sub, "edit", "change the due date or title; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
     p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
+    _title_options(p)
     p = command(sub, "close", "close an epic: set status and since; lists children still open")
     p.add_argument("epic", help=EPIC_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
@@ -326,6 +330,30 @@ def _evidence(text):
     if bad:
         raise argparse.ArgumentTypeError(f"{bad} not in {EVIDENCE}")
     return values
+
+
+def _title_options(p):
+    p.add_argument("--title", help="set the heading and rename the file to match, rewriting links to it")
+    p.add_argument("--keep-name", action="store_true", help="with --title: keep the file name")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
+
+
+def _edit_fields(args, edit):
+    """Run edit, the field changes of an edit command; with --title alone there are none, and that is fine."""
+    try:
+        edit()
+    except MuspelError as err:
+        if args.title is None or not str(err).startswith("nothing to change"):
+            raise
+
+
+def _retitled(tree, note, args):
+    """Apply --title after the other edits, and print the note's path, or the JSON of what was written."""
+    touched = Touched()
+    path = note.path
+    if args.title is not None:
+        path = retitle(tree, note, args.title, keep_name=args.keep_name, touched=touched)
+    _print_moved(path, touched, args.json)
 
 
 def _names(text):
@@ -517,19 +545,22 @@ def _run_issue(args, tree, cwd, today, config_home):
         parent = args.parent
         if parent == "":
             updates["parent"], parent = "", None
-        edit_issue(
-            tree,
-            issue,
-            today,
-            updates=updates,
-            add_evidence=args.add_evidence,
-            parent=parent,
-            blocked_by=None if args.blocked_by is None else [b for b in args.blocked_by if b],
-            add_blocked_by=args.add_blocked_by,
-            cwd=cwd,
-            scores=dict(args.score),
+        _edit_fields(
+            args,
+            lambda: edit_issue(
+                tree,
+                issue,
+                today,
+                updates=updates,
+                add_evidence=args.add_evidence,
+                parent=parent,
+                blocked_by=None if args.blocked_by is None else [b for b in args.blocked_by if b],
+                add_blocked_by=args.add_blocked_by,
+                cwd=cwd,
+                scores=dict(args.score),
+            ),
         )
-        print(issue.path)
+        _retitled(tree, resolve_issue(tree, str(issue.path), cwd), args)
     elif args.action == "transfer":
         touched = Touched()
         issue = resolve_issue(tree, args.issue, cwd)
@@ -581,15 +612,19 @@ def _run_todo(args, tree, cwd, today, config_home):
         todo = resolve_todo(tree, args.todo, cwd)
         if args.action == "edit":
             blocked_by = None if args.blocked_by is None else [b for b in args.blocked_by if b]
-            edit_todo(
-                tree,
-                todo,
-                due=args.due,
-                parent=args.parent,
-                blocked_by=blocked_by,
-                add_blocked_by=args.add_blocked_by,
-                cwd=cwd,
+            _edit_fields(
+                args,
+                lambda: edit_todo(
+                    tree,
+                    todo,
+                    due=args.due,
+                    parent=args.parent,
+                    blocked_by=blocked_by,
+                    add_blocked_by=args.add_blocked_by,
+                    cwd=cwd,
+                ),
             )
+            return _retitled(tree, resolve_todo(tree, str(todo.path), cwd), args) or 0
         elif args.action == "close":
             close_todo(todo, today, wontfix=args.wontfix)
         else:
@@ -638,7 +673,8 @@ def _run_epic(args, tree, cwd, today, config_home):
     else:
         epic = resolve_epic(tree, args.epic, cwd)
         if args.action == "edit":
-            edit_epic(epic, due=args.due)
+            _edit_fields(args, lambda: edit_epic(epic, due=args.due))
+            return _retitled(tree, resolve_epic(tree, str(epic.path), cwd), args) or 0
         elif args.action == "close":
             close_todo(epic, today, wontfix=args.wontfix)
         else:

@@ -923,6 +923,33 @@ def _move_note(tree, old, new, touched=None):
     touched.remove(old)
 
 
+def retitle(tree, note, title, keep_name=False, touched=None):
+    """Set the `# ` heading of an issue, todo or epic to title and, unless keep_name, rename its file to
+    `<id>-<slug of title>.md`, rewriting links, parent and blocked_by that name it. Returns the note's path.
+    The same title changes nothing."""
+    title = title.strip()
+    if not title or not is_one_line(title):
+        raise MuspelError("the title must be one line of text")
+    path = note.path.resolve()
+    if title != note.title:
+        text = path.read_text()
+        _, rest = split_frontmatter(text)
+        head = text[: len(text) - len(rest)]
+        heading = re.compile(r"^# .+$", re.M)
+        rest = heading.sub(lambda _: f"# {title}", rest, count=1) if heading.search(rest) else f"\n# {title}\n{rest}"
+        path.write_text(head + rest)
+        if touched is not None:
+            touched.write(path)
+    if keep_name:
+        return path
+    name = f"{note.id}-{slugify(title)}.md" if note.id else f"{slugify(title)}.md"
+    if name == path.name:
+        return path
+    new = _free_path(path.parent / name)
+    _move_note(tree, path, new, touched)
+    return new
+
+
 def transfer_issue(tree, issue, project, projects=None, touched=None):
     """Move a note to another project, keeping every link to it and from it working."""
     tree.require_project(project)

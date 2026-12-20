@@ -449,17 +449,17 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue show [--path] <issue>…` | Prints notes |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
-| `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by` |
+| `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
 | `muspel todo new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new todo note |
 | `muspel todo show [--path] <todo>…` | Prints todo notes |
 | `muspel todo list [-p P] [--status\|--all] [--sort KEY] [--parent EPIC] [--json]` | Lists open todos by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's todos |
-| `muspel todo edit <todo> [--due] [--parent] [--blocked-by] [--add-blocked-by]` | Changes due date, parent or blockers |
+| `muspel todo edit <todo> [--due] [--parent] [--blocked-by] [--add-blocked-by] [--title]` | Changes due date, parent, blockers or title |
 | `muspel todo close\|reopen <todo> [--wontfix]` | Changes state |
 | `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
 | `muspel epic show [--path] <epic>…` | Prints epic notes |
 | `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and todos below it |
-| `muspel epic edit <epic> [--due]` | Changes the due date |
+| `muspel epic edit <epic> [--due] [--title]` | Changes the due date or title |
 | `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
 | `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
 
