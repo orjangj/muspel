@@ -87,6 +87,9 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths.
+- Delete a note with `muspel issue|todo|epic delete`, only when it holds nothing worth keeping (noise). A note
+  whose text matters elsewhere is merged instead: `muspel issue|todo|epic merge <note> --into <other>`, then edit
+  the appended `## Merged from` section into place. Never `rm` a note. Run `muspel forge` after either.
 - Change a note's title with `muspel issue|todo|epic edit <note> --title "<title>" --json`, never by hand: it
   renames the file and rewrites links inside the realm. muspel writes nothing outside the realm, so search the
   folders around it for the old file name from `removed` and fix those links yourself.
@@ -187,7 +190,7 @@ for work in progress and `--plan next` for what comes next. For repos on github.
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
 When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
-`forge`, `burn`, `issue transfer`, `epic from-issue` and `edit --title` with `--json` and take the paths from `written` and
+`forge`, `burn`, `issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` with `--json` and take the paths from `written` and
 `removed`, plus the notes you edited yourself.
 
 ## Findings

@@ -470,6 +470,8 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
+| `muspel issue\|todo\|epic delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
+| `muspel issue\|todo\|epic merge <note> --into <other> [--json]` | Appends the note's text to another of the same kind under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note |
 | `muspel todo new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new todo note |
 | `muspel todo show [--path] <todo>…` | Prints todo notes |
 | `muspel todo list [-p P] [--status\|--all] [--sort KEY] [--parent EPIC] [--json]` | Lists open todos by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's todos |
@@ -485,7 +487,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 `muspel <command> --help` shows every option.
 
 When the realm sits inside a larger git repository, commit only the files a command changed. `forge`, `burn`,
-`issue transfer` and `epic from-issue` take `--json` and list them as absolute paths, in `written` and `removed`,
+`issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` take `--json` and list them as absolute paths, in `written` and `removed`,
 ready to name after `git commit --`:
 
 ```sh
