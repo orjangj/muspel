@@ -161,7 +161,7 @@ score:
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `trial` warns until the key is renamed |
-| `score` | the inputs of the realm's scoring model | Empty until the issue is scored; see [Priority](#priority) |
+| `score` | the four WSJF inputs | Empty until the issue is scored; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
@@ -201,16 +201,8 @@ repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or m
 
 ## Priority
 
-muspel ranks each roadmap section by a priority, higher first. A realm chooses how the priority is set, in
-`muspel.toml`:
-
-```toml
-[scoring]
-model = "wsjf"   # or "manual"
-```
-
-With `wsjf`, the default, each issue gets four inputs from Weighted Shortest Job First, each 1, 2, 3, 5, 8, 13 or
-20, and muspel computes the priority to one decimal:
+muspel ranks each roadmap section by a priority, higher first. Each issue gets four inputs from Weighted Shortest
+Job First (WSJF), each 1, 2, 3, 5, 8, 13 or 20, and muspel computes the priority to one decimal:
 
 ```
 priority = (business_value + time_criticality + risk_reduction) / job_size
@@ -219,18 +211,19 @@ priority = (business_value + time_criticality + risk_reduction) / job_size
 The top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. A serious
 bug with a quick fix (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature with no deadline
 (value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, a blocker comes before the issues that
-wait for it, then the higher time criticality, then the older note. The priority runs from 0.2 to 60; most issues land between 0.5 and 8.
+wait for it, then the higher time criticality, then the older note. The priority runs from 0.2 to 60; most issues
+land between 0.5 and 8.
 
 WSJF is an established model, and close to the one muspel used before: impact became business value, risk became
 risk reduction and complexity became job size. Time criticality is new.
 
-With `manual`, you set the priority yourself, a whole number from 0 to 10: `--score priority=7`.
+WSJF is the one scoring model. muspel's ranking features, such as the tiebreak and priority inheritance, are built
+around its inputs, and a second model would have to be kept in step with each of them.
 
-`muspel issue new` and `issue edit` take `--score`. It accepts only the inputs of the realm's model, and only
-values on its scale. The priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
+`muspel issue new` and `issue edit` take `--score`. It accepts only the four WSJF inputs, and only values on their
+scale. The priority sorts a section; it does not move issues between sections. You decide what goes in Now and Next.
 
-The inputs sit together in the note, as a block under `score:`. When a realm switches model, the old scores stay in
-the notes and `muspel trial` warns about each one until the issue is scored again. These issues rank as unscored.
+The inputs sit together in the note, as a block under `score:`.
 [skills/muspel/scoring.md](skills/muspel/scoring.md) gives the anchors for each input.
 
 ## Daily use
@@ -619,7 +612,7 @@ claude plugin install muspel@muspel
 ```
 
 The skill covers writing notes, scoring, triaging review findings, resolving references, planning, closing,
-filing on GitHub and reports. Claude scores the issues itself with the realm's model, and asks you
+filing on GitHub and reports. Claude scores the issues itself, and asks you
 only about inputs it cannot place. It never files an issue on GitHub without your approval: it shows you the repo, title and body
 and waits for your yes.
 

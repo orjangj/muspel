@@ -1,15 +1,7 @@
 # Scoring
 
-A realm scores its issues with one model, named in `muspel.toml`. WSJF is the default; `manual` lets you set the
-priority by hand.
-
-```toml
-[scoring]
-model = "wsjf"   # or "manual"
-```
-
-The priority sorts a roadmap section, higher first. It never moves an issue between Now, Next and Backlog. Each
-model has its own scale, given below; a realm uses one model, so its priorities are always comparable.
+muspel scores every issue with WSJF. The priority sorts a roadmap section, higher first. It never moves an issue
+between Now, Next and Backlog.
 
 ## WSJF
 
@@ -81,20 +73,6 @@ score:
   risk_reduction: 8
   job_size: 2
 ```
-
-## Manual
-
-The priority is a whole number from 0 to 10 that you set, higher first: `muspel issue edit <issue> --score
-priority=7`, written as `score:` with the line `priority: 7` below it. Among equal priorities, the older note comes first.
-
-| Priority | Meaning |
-|---|---|
-| 9, 10 | Drop other work: an outage, a security hole, a release or customer at stake |
-| 7, 8 | Next up: it hurts users or blocks planned work |
-| 5, 6 | Worth doing soon: real value or real harm, no pressure |
-| 3, 4 | Worth doing when there is room |
-| 1, 2 | Nice to have |
-| 0 | Kept for the record; not planned |
 
 ## Evidence
 

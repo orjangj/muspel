@@ -52,7 +52,7 @@ plan: now                 # now | next | backlog
 parent: ../epics/x.md     # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or todos) or URLs this issue waits for
 upstream:                 # set when filed
-score:                    # the scoring model's inputs, wsjf by default; see scoring.md
+score:                    # the four WSJF inputs; see scoring.md
   business_value: 3
   time_criticality: 5
   risk_reduction: 8
@@ -123,7 +123,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 - Put the parts under one epic, and set `blocked_by` where one part must wait for another.
 - Show the proposed split to the user before writing more than one note.
 
-**Score.** You score, not the user. The realm's model is `[scoring] model` in `muspel.toml`, `wsjf` when unset.
+**Score.** You score, not the user, with WSJF.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score time_criticality=5
 --score risk_reduction=8 --score job_size=2`. When you cannot place an input, write in the note what you are unsure

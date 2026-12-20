@@ -1,10 +1,8 @@
-"""The built-in scoring models. A tree picks one in muspel.toml; an issue's priority comes from its model."""
+"""The scoring model: WSJF. An issue's priority comes from it."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-
-from muspel.errors import MuspelError
 
 FIBONACCI = (1, 2, 3, 5, 8, 13, 20)
 OLD_SCORE_KEYS = ("complexity", "risk", "impact")  # the scoring before the model pool
@@ -60,19 +58,4 @@ WSJF = Model(
     ),
     tiebreak="time_criticality",
 )
-MANUAL = Model(
-    name="manual", inputs={"priority": tuple(range(0, 11))}, formula=lambda priority: priority, tiebreak=None
-)
-MODELS = {m.name: m for m in (MANUAL, WSJF)}
-DEFAULT_MODEL = WSJF
-
-
-def model_named(name):
-    if name not in MODELS:
-        raise MuspelError(f"unknown scoring model '{name}'; use one of {', '.join(sorted(MODELS))}")
-    return MODELS[name]
-
-
-def model_of(score):
-    """The model whose inputs are exactly the keys of score, or None."""
-    return next((m for m in MODELS.values() if set(score) == set(m.inputs)), None)
+DEFAULT_MODEL = WSJF  # the one scoring model; a second comes back only when a user asks for one

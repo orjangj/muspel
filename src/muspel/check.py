@@ -20,8 +20,8 @@ from muspel.model import (
 )
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
-from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES, model_of
-from muspel.tree import PROJECT_FILE
+from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES
+from muspel.tree import CONFIG_FILE, PROJECT_FILE
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 
@@ -75,13 +75,10 @@ def _validate(issue, tree, today, projects, repos_of):
     errors += [f"`{k}` is from the old scoring; this realm scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
     raw = m.get("score")
     score = issue.score
-    owner = model_of(score)
     if raw in OLD_SCORE_VALUES:
         errors.append(f"`score: {raw}` is from the old scoring; this realm scores with {model.name}")
     elif raw not in (None, "") and not isinstance(raw, dict):
         errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
-    elif owner is not None and owner is not model:
-        warnings.append(f"score has the inputs of the {owner.name} model; this realm scores with {model.name}")
     else:
         for key, value in score.items():
             if key not in model.inputs:
@@ -352,6 +349,7 @@ def check_tree(tree, today):
             if not is_repo_id(repo)
         ]
     findings += [Finding(folder, "warning", f"no {PROJECT_FILE}; not a project") for folder in tree.not_projects()]
+    findings += [Finding(tree.root / CONFIG_FILE, "error", problem) for problem in tree.config.problems]
     return findings
 
 

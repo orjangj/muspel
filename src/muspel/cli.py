@@ -90,10 +90,7 @@ SORT_HELP = (
 )
 PARENT_FILTER_HELP = "only the children of this epic: an id like api:4, a rank like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
-SCORE_HELP = (
-    "set an input of the realm's scoring model (wsjf: business_value, time_criticality, risk_reduction, job_size; "
-    "manual: priority). Repeat for several"
-)
+SCORE_HELP = "set a WSJF input: business_value, time_criticality, risk_reduction or job_size. Repeat for several"
 ROOT_HELP = (
     "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, the listed realm that "
     "links this checkout, then the default realm; see `muspel realm which`)"

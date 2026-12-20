@@ -5,11 +5,11 @@ import sys
 import unittest
 from pathlib import Path
 
-from muspel.check import validate_issue
+from muspel.check import check_tree, validate_issue
 from muspel.errors import MuspelError
 from muspel.model import Issue
 from muspel.ops import edit_issue, new_issue
-from muspel.scoring import MANUAL, WSJF, model_named
+from muspel.scoring import WSJF
 from muspel.tree import CONFIG_FILE, Tree
 from tests.helpers import TreeTestCase
 
@@ -57,32 +57,22 @@ class WsjfPriorityTest(unittest.TestCase):
         self.assertLess(older.sort_key(), newer.sort_key())
 
 
-class ManualPriorityTest(unittest.TestCase):
-    def test_manual_priority_is_the_stored_number(self):
-        issue = Issue(path=None, project="api", title="t", meta={"score": {"priority": 7}}, body="", model=MANUAL)
-        self.assertEqual(issue.priority, 7)
-
-
-class ModelNamedTest(unittest.TestCase):
-    def test_model_named_unknown_raises_with_the_known_names(self):
-        with self.assertRaisesRegex(MuspelError, "manual, wsjf"):
-            model_named("rice")
-
-
 class ScoringConfigTest(TreeTestCase):
-    def test_tree_without_scoring_section_uses_wsjf(self):
+    """muspel scores with WSJF only; the `[scoring]` table of muspel.toml is gone."""
+
+    def test_new_realm_config_has_no_scoring_table(self):
+        self.assertNotIn("[scoring]", (self.root / CONFIG_FILE).read_text())
+
+    def test_tree_scores_with_wsjf(self):
         self.assertIs(self.tree.config.model, WSJF)
 
-    def test_tree_set_to_manual_uses_manual(self):
+    def test_check_leftover_scoring_table_is_error_naming_it(self):
         config = self.root / CONFIG_FILE
-        config.write_text(config.read_text().replace('model = "wsjf"', 'model = "manual"'))
-        self.assertIs(Tree(self.root).config.model, MANUAL)
+        config.write_text(config.read_text() + '\n[scoring]\nmodel = "manual"\n')
 
-    def test_tree_set_to_unknown_model_is_an_error(self):
-        config = self.root / CONFIG_FILE
-        config.write_text(config.read_text().replace('model = "wsjf"', 'model = "rice"'))
-        with self.assertRaisesRegex(MuspelError, "scoring.model"):
-            Tree(self.root).config  # noqa: B018
+        errors = [f.message for f in check_tree(Tree(self.root), today=TODAY) if f.level == "error"]
+
+        self.assertTrue(any("[scoring]" in m and "WSJF" in m for m in errors), errors)
 
     def test_issues_carry_the_tree_model(self):
         self.add("api")
@@ -112,10 +102,13 @@ class ScoringCheckTest(TreeTestCase):
         _, warnings = self.check(**UNSCORED)
         self.assertIn("not scored", warnings)
 
-    def test_check_score_of_another_model_warns(self):
-        errors, warnings = self.check(score={"priority": 7})
-        self.assertIn("score has the inputs of the manual model; this realm scores with wsjf", warnings)
-        self.assertEqual(errors, [])
+    def test_check_manual_priority_score_is_an_unknown_input(self):
+        errors, _ = self.check(score={"priority": 7})
+        self.assertIn(
+            "score has an unknown input 'priority'; wsjf takes business_value, time_criticality, risk_reduction "
+            "and job_size",
+            errors,
+        )
 
     def test_check_unknown_input_is_an_error(self):
         errors, _ = self.check(score={"reach": 7})
