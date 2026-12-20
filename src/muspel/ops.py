@@ -19,6 +19,7 @@ from muspel.model import (
     dump_frontmatter,
     is_one_line,
     parse_date,
+    parse_note,
     split_frontmatter,
 )
 from muspel.render import (
@@ -29,6 +30,7 @@ from muspel.render import (
     note_index,
     open_blockers,
     rank_key,
+    rebase_links,
     resolve_ref,
 )
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
@@ -895,6 +897,26 @@ def _move_note(tree, old, new, touched=None):
     name it, and rewrite its own relative links for its new folder. Frontmatter paths of the moved note itself are
     left to the caller. With touched, record every file written and the one removed."""
     touched = touched if touched is not None else Touched()
+    _repoint(tree, old, new, touched)
+
+    # The moved note's own relative links now start from a different folder.
+    text = old.read_text()
+    text = LINK.sub(
+        lambda m: (
+            m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
+        ),
+        text,
+    )
+    new.parent.mkdir(parents=True, exist_ok=True)
+    new.write_text(text)
+    old.unlink()
+    touched.write(new)
+    touched.remove(old)
+
+
+def _repoint(tree, old, new, touched):
+    """Rewrite links to the note at old across the realm, and the parent and blocked_by fields that name it, to
+    name new instead."""
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old:
             continue
@@ -919,19 +941,73 @@ def _move_note(tree, old, new, touched=None):
             set_fields(note.path, updates)
             touched.write(note.path)
 
-    # The moved note's own relative links now start from a different folder.
-    text = old.read_text()
-    text = LINK.sub(
-        lambda m: (
-            m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
-        ),
-        text,
+
+GENERATED = ("ROADMAP.md", "HISTORY.md")  # written by `forge`, which drops links to deleted notes
+
+
+def referrers(tree, path):
+    """The notes and other markdown files in the realm that name the note at path: a link in their text, or a
+    `parent` or `blocked_by` field. Generated files do not count."""
+    target = Path(path).resolve()
+    found = []
+    for md in sorted(tree.root.rglob("*.md")):
+        if md.resolve() == target or md.name in GENERATED:
+            continue
+        links = (t for t in LINK.findall(md.read_text()) if "://" not in t)
+        if any((md.parent / t).resolve() == target for t in links):
+            found.append(md)
+    for note in [*tree.issues(), *tree.todos()]:
+        named = [n for n in (note.parent, *note.blocked_by) if n and "://" not in n]
+        if note.path not in found and any((note.path.parent / n).resolve() == target for n in named):
+            found.append(note.path)
+    return found
+
+
+def delete_note(tree, note, touched=None):
+    """Delete a note nothing names. Refuses, listing them, while a note or file in the realm links to it or names it
+    in `parent` or `blocked_by`: merge it instead, or fix those first."""
+    named_by = referrers(tree, note.path)
+    if named_by:
+        names = ", ".join(str(p.relative_to(tree.root)) for p in named_by)
+        raise MuspelError(f"{note.path.name} is named by {names}; fix those first, or merge it into another note")
+    note.path.unlink()
+    if touched is not None:
+        touched.remove(note.path.resolve())
+
+
+def merge_note(tree, note, other, today, touched=None):
+    """Merge note into other, of the same kind: other keeps its fields and gains note's text under `## Merged from
+    <title> (<date>)`, with note's upstream link and blockers; links, parent and blocked_by that name note name
+    other; note is removed. Returns other's path."""
+    touched = touched if touched is not None else Touched()
+    old, new = note.path.resolve(), other.path.resolve()
+    if old == new:
+        raise MuspelError("a note cannot be merged into itself")
+    if type(note) is not type(other):
+        raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
+    _repoint(tree, old, new, touched)
+    _, rest = split_frontmatter(old.read_text())
+    body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
+    upstream = str(note.meta.get("upstream") or "")
+    section = f"## Merged from {note.title} ({today.isoformat()})\n\n" + (
+        f"Upstream: {upstream}\n\n" if upstream else ""
     )
-    new.parent.mkdir(parents=True, exist_ok=True)
+    text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     new.write_text(text)
-    old.unlink()
+    blockers = getattr(note, "blocked_by", [])
+    if isinstance(other, (Issue, Todo)):
+        current = parse_note(new.read_text())[0].get("blocked_by") or []
+        carried = [b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in blockers]
+        kept = []
+        for b in [*current, *carried]:
+            if b not in kept and ("://" in b or (new.parent / b).resolve() not in (new, old)):
+                kept.append(b)
+        if kept != current:
+            set_fields(new, {"blocked_by": kept})
     touched.write(new)
+    old.unlink()
     touched.remove(old)
+    return new
 
 
 def retitle(tree, note, title, keep_name=False, touched=None):

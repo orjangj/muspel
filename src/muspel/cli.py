@@ -17,6 +17,7 @@ from muspel.ops import (
     apply_link,
     close_issue,
     close_todo,
+    delete_note,
     edit_epic,
     edit_issue,
     edit_project,
@@ -27,6 +28,7 @@ from muspel.ops import (
     issues_json,
     link_repo,
     list_json,
+    merge_note,
     move_issue,
     new_epic,
     new_issue,
@@ -237,6 +239,13 @@ def build_parser():
     p = command(sub, "close", "close an issue: set status and since, add an Outcome section")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't fix, without an Outcome section")
+    p = command(sub, "delete", "delete a issue nothing links to; merge it instead when its text matters")
+    p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--json", action="store_true", help="print the file removed")
+    p = command(sub, "merge", "merge a issue into another: its text is appended, links to it are repointed")
+    p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--into", required=True, metavar="ISSUE", help="the issue that stays")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed issue")
     p.add_argument("issue", help=ISSUE_HELP)
     p = command(sub, "move", "move an open issue to another roadmap section")
@@ -277,6 +286,13 @@ def build_parser():
     p = command(sub, "close", "close a todo: set status and since")
     p.add_argument("todo", help=TODO_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
+    p = command(sub, "delete", "delete a todo nothing links to; merge it instead when its text matters")
+    p.add_argument("todo", help=TODO_HELP)
+    p.add_argument("--json", action="store_true", help="print the file removed")
+    p = command(sub, "merge", "merge a todo into another: its text is appended, links to it are repointed")
+    p.add_argument("todo", help=TODO_HELP)
+    p.add_argument("--into", required=True, metavar="TODO", help="the todo that stays")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed todo")
     p.add_argument("todo", help=TODO_HELP)
 
@@ -304,6 +320,13 @@ def build_parser():
     p = command(sub, "close", "close an epic: set status and since; lists children still open")
     p.add_argument("epic", help=EPIC_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't do")
+    p = command(sub, "delete", "delete a epic nothing links to; merge it instead when its text matters")
+    p.add_argument("epic", help=EPIC_HELP)
+    p.add_argument("--json", action="store_true", help="print the file removed")
+    p = command(sub, "merge", "merge a epic into another: its text is appended, links to it are repointed")
+    p.add_argument("epic", help=EPIC_HELP)
+    p.add_argument("--into", required=True, metavar="EPIC", help="the epic that stays")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed epic")
     p.add_argument("epic", help=EPIC_HELP)
     p = command(sub, "from-issue", "turn an issue that groups others into an epic, repointing its children")
@@ -351,6 +374,30 @@ def _edit_fields(args, edit):
     except MuspelError as err:
         if args.title is None or not str(err).startswith("nothing to change"):
             raise
+
+
+def _note_of_any_kind(tree, arg, cwd):
+    """The issue, todo or epic that arg names, so merge can refuse a target of another kind by name."""
+    for resolve in (resolve_issue, resolve_todo, resolve_epic):
+        try:
+            return resolve(tree, arg, cwd)
+        except MuspelError:
+            continue
+    raise MuspelError(f"'{arg}' is not a note in {tree.root}")
+
+
+def _delete_or_merge(tree, note, other, args, today):
+    """Run `delete` or `merge --into`, and print the path or the JSON of what was written and removed."""
+    touched = Touched()
+    if args.action == "delete":
+        delete_note(tree, note, touched=touched)
+        if args.json:
+            print(json.dumps({"version": JSON_VERSION, **touched.to_json()}, indent=2))
+        else:
+            print(f"deleted {note.path}")
+        return 0
+    _print_moved(merge_note(tree, note, other, today, touched=touched), touched, args.json)
+    return 0
 
 
 def _retitled(tree, note, args):
@@ -584,6 +631,10 @@ def _run_issue(args, tree, cwd, today, config_home):
             ),
         )
         _retitled(tree, resolve_issue(tree, str(issue.path), cwd), args)
+    elif args.action in ("delete", "merge"):
+        issue = resolve_issue(tree, args.issue, cwd)
+        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
+        return _delete_or_merge(tree, issue, other, args, today)
     elif args.action == "transfer":
         touched = Touched()
         issue = resolve_issue(tree, args.issue, cwd)
@@ -635,6 +686,10 @@ def _run_todo(args, tree, cwd, today, config_home):
             ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
             print(text_table(["ID", "STATUS", "DUE", "TITLE"], rows, width=width))
+    elif args.action in ("delete", "merge"):
+        todo = resolve_todo(tree, args.todo, cwd)
+        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
+        return _delete_or_merge(tree, todo, other, args, today)
     else:
         todo = resolve_todo(tree, args.todo, cwd)
         if args.action == "edit":
@@ -698,6 +753,10 @@ def _run_epic(args, tree, cwd, today, config_home):
         touched = Touched()
         new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
         _print_moved(new, touched, args.json)
+    elif args.action in ("delete", "merge"):
+        epic = resolve_epic(tree, args.epic, cwd)
+        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
+        return _delete_or_merge(tree, epic, other, args, today)
     else:
         epic = resolve_epic(tree, args.epic, cwd)
         if args.action == "edit":
