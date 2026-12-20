@@ -30,9 +30,14 @@ copied from a real realm.
 
 ## Checks
 
-Work test-first. Before a commit, run the tests and the linter:
+Work test-first. While working, run the tests and format the code:
 
 ```sh
 PYTHONPATH=src python3 -m unittest
 uvx ruff check . && uvx ruff format .
 ```
+
+Before a push, run `make check`. It runs what CI runs, with CI's tool versions: the pinned ruff, plugin validation,
+the tests on the system's `python3`, and `scripts/smoke.sh`, which drives the CLI built from the checkout through a
+temporary realm. CI calls the same targets, so a change to a check goes in the Makefile, not in the workflow. Ruff's
+settings live in `pyproject.toml`.

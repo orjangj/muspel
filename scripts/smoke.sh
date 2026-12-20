@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Drive the installed command through a fresh realm, the way a user would. MUSPEL names the command to run
+# (default: muspel). The realm and the user config live in a temporary folder, so your own realm is never touched.
+set -euo pipefail
+
+read -r -a muspel <<< "${MUSPEL:-muspel}"
+tmp="$(mktemp -d)"
+trap 'rm -r "$tmp"' EXIT
+export XDG_CONFIG_HOME="$tmp/config"
+unset MUSPEL_REALM
+realm="$tmp/realm"
+
+set -x
+"${muspel[@]}" --version
+"${muspel[@]}" realm init "$realm"
+"${muspel[@]}" --realm "$realm" project add demo "Demo project"
+"${muspel[@]}" issue new bug "Smoke test bug" -p demo --realm "$realm"
+"${muspel[@]}" draft new "Smoke test idea" -p demo --realm "$realm"
+"${muspel[@]}" --realm "$realm" forge
+"${muspel[@]}" --realm "$realm" forge --check
+"${muspel[@]}" --realm "$realm" draft convert demo:2 feature
+"${muspel[@]}" --realm "$realm" forge --prune
+"${muspel[@]}" --realm "$realm" list --json > /dev/null

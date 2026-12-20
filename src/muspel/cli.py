@@ -100,8 +100,8 @@ SCORE_HELP = (
 )
 DUE_HELP = "the date the work is due; it sets time_criticality, as does its epic's due date"
 ROOT_HELP = (
-    "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, the listed realm that "
-    "links this checkout, then the default realm; see `muspel realm which`)"
+    "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, then your realm; see "
+    "`muspel realm which`)"
 )
 ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
 TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"

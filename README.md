@@ -694,12 +694,19 @@ The hooks do nothing outside a muspel realm, and nothing when the `muspel` comma
 ## Development
 
 ```sh
-python -m unittest                              # tests; need git, no Python packages
-uvx ruff check . && uvx ruff format --check .   # lint and format, 120 columns
-claude plugin validate --strict .               # plugin manifest, skill and hooks
+python -m unittest   # tests; need git, no Python packages
+make check           # everything CI checks, before a push
+make fmt             # fix lint findings and formatting in place
+make lint test       # only some checks: lint, plugin, test, smoke
 ```
 
-CI runs all three on every push and pull request, and the tests on Python 3.11 to 3.14 on Linux. The tests run on macOS (Python 3.14) once a week and on demand,
+The Makefile needs uv, and npx for `make plugin`. It uses the ruff and Claude Code versions CI uses; ruff's settings
+are in `pyproject.toml`. `make test` runs the tests on the system's `python3`. To run them on other
+versions, name them: `make test PYTHONS="3.11 3.14"`, after `uv python install 3.11 3.14`. CI names each version it
+tests this way. `make smoke` builds muspel from the
+checkout and drives it through a realm and user config in a temporary folder, so your own realm is not touched.
+
+CI calls the same targets on every push and pull request, and runs the tests on Python 3.11 to 3.14 on Linux. The tests run on macOS (Python 3.14) once a week and on demand,
 since hosted macOS runners can keep a job waiting for an hour.
 
 ## Name
