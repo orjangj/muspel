@@ -91,7 +91,11 @@ SORT_HELP = (
 )
 PARENT_FILTER_HELP = "only the children of this epic: an id like api:4, a rank like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
-SCORE_HELP = "set a WSJF input: business_value, time_criticality, risk_reduction or job_size. Repeat for several"
+SCORE_HELP = (
+    "set a WSJF input: business_value, risk_reduction or job_size. Repeat for several. time_criticality comes "
+    "from the due date"
+)
+DUE_HELP = "the date the work is due; it sets time_criticality, as does its epic's due date"
 ROOT_HELP = (
     "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, the listed realm that "
     "links this checkout, then the default realm; see `muspel realm which`)"
@@ -190,6 +194,7 @@ def build_parser():
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP)
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
     p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=SCORE_HELP)
+    p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP)
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -218,6 +223,7 @@ def build_parser():
         help=SCORE_HELP + "; NAME= clears it",
     )
     p.add_argument("--type", choices=list(TYPES))
+    p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP + "; '' to clear")
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
     p.add_argument("--add-evidence", type=_evidence, default=[], metavar="E[,E]", help="add to the list")
@@ -374,7 +380,11 @@ def _run_list(args, tree):
             for row in data[key]:
                 if row["project"] != project:
                     continue
-                when = row.get("plan") if kind == "issue" and row.get("status") == "open" else row.get("due")
+                when = (
+                    row.get("plan")
+                    if kind == "issue" and row.get("status") == "open"
+                    else _days(row.get("effective_due") or row.get("due"), tree.today or datetime.date.today())
+                )
                 rows.append([_ref(row), kind, _shown_status(row), when or "-", row["title"]])
                 sources.append(row)
     if SORTS[args.sort]:
@@ -395,17 +405,29 @@ def _shown_status(row):
     return BLOCKED if row.get("status") == "open" and row.get("blocked") else row.get("status", "")
 
 
+def _days(date, today):
+    """A due date as days left, signed: `+12d`, `0d` for today, `-3d` overdue; `-` for none."""
+    if not date:
+        return "-"
+    left = (datetime.date.fromisoformat(str(date)) - today).days
+    return f"{left:+d}d" if left else "0d"
+
+
 def _print_issues(tree, text, as_json, paths=False):
     if as_json:
         print(text)
         return
-    headers = ["ID", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
+    items = json.loads(text)["issues"]
+    with_due = any(item.get("effective_due") for item in items)
+    today = tree.today or datetime.date.today()
+    headers = ["ID", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TYPE", "TITLE"]
     rows = []
-    for item in json.loads(text)["issues"]:
+    for item in items:
         raised = item.get("raised_by")
         priority = priority_text(item["priority"], item["effective_priority"] if raised else None, raised or "")
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
-        row = [_ref(item), _shown_status(item), plan, priority, item.get("type", ""), item["title"]]
+        due = [_days(item.get("effective_due"), today)] if with_due else []
+        row = [_ref(item), _shown_status(item), plan, priority, *due, item.get("type", ""), item["title"]]
         rows.append([*row, item["path"]] if paths else row)
     if paths:
         headers.append("PATH")
@@ -514,6 +536,7 @@ def _run_issue(args, tree, cwd, today, config_home):
             blocked_by=args.blocked_by,
             parent=args.parent,
             scores=dict(args.score),
+            due=args.due,
         )
         print(path)
     elif args.action == "show":
@@ -539,7 +562,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         issue = resolve_issue(tree, args.issue, cwd)
         updates = {
             key: getattr(args, key)
-            for key in ["type", "subtype", "evidence", "upstream", "projects"]
+            for key in ["type", "subtype", "evidence", "upstream", "projects", "due"]
             if getattr(args, key) is not None
         }
         parent = args.parent
@@ -605,7 +628,11 @@ def _run_todo(args, tree, cwd, today, config_home):
         if args.json:
             print(text)
         else:
-            rows = [[_ref(c), _shown_status(c), c.get("due") or "-", c["title"]] for c in json.loads(text)["todos"]]
+            today = tree.today or datetime.date.today()
+            rows = [
+                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today), c["title"]]
+                for c in json.loads(text)["todos"]
+            ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
             print(text_table(["ID", "STATUS", "DUE", "TITLE"], rows, width=width))
     else:
@@ -659,9 +686,10 @@ def _run_epic(args, tree, cwd, today, config_home):
         else:
             rows = []
             for e in json.loads(text)["epics"]:
-                rows.append([_ref(e), e["status"], e.get("due") or "-", f"{e['done']}/{e['total']}", e["title"]])
+                today = tree.today or datetime.date.today()
+                rows.append([_ref(e), e["status"], _days(e.get("due"), today), f"{e['done']}/{e['total']}", e["title"]])
                 rows += [
-                    [c["ref"], _shown_status(c), c.get("due") or "-", "", f"  {c['kind']}  {c['title']}"]
+                    [c["ref"], _shown_status(c), _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
                     for c in e.get("children", [])
                 ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
@@ -732,7 +760,7 @@ def _run(args, env, cwd, today):
         return _run_tree(args, env, cwd)
 
     config_home = default_config_home(env)
-    tree = Tree(find_root(cli_root=args.realm, env=env, cwd=cwd, config_home=config_home))
+    tree = Tree(find_root(cli_root=args.realm, env=env, cwd=cwd, config_home=config_home), today=today)
 
     if args.command == "project":
         return _run_project(args, tree, cwd, config_home)
@@ -893,7 +921,7 @@ def _hook(event, stdin, env, today):
         root = tree_above(path.parent) if path.suffix == ".md" else None
         if root is None:
             return 0
-        tree = Tree(root)
+        tree = Tree(root, today=today)
         if path.name in ("ROADMAP.md", "HISTORY.md"):
             try:
                 stale = path.resolve() in [p.resolve() for p in generate(tree, today=today, check=True).changed]
@@ -915,7 +943,9 @@ def _hook(event, stdin, env, today):
     if payload.get("stop_hook_active"):
         return 0
     try:
-        tree = Tree(find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)))
+        tree = Tree(
+            find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)), today=today
+        )
         result = generate(tree, today=today, check=True)
     except MuspelError:
         return 0

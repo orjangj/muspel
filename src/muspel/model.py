@@ -6,7 +6,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel.scoring import DEFAULT_MODEL, Model
+from muspel.scoring import DEFAULT_MODEL, DERIVED, Model, time_criticality
 
 TYPES = {"bug": [""], "feature": ["new", "enhancement"], "task": ["maintenance", "investigation"]}
 STATUSES = ["open", "done", "wontfix"]
@@ -24,6 +24,7 @@ KEYS = [
     "created",
     "evidence",
     "plan",
+    "due",
     "parent",
     "blocked_by",
     "upstream",
@@ -185,6 +186,8 @@ class Issue:
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     model: Model = DEFAULT_MODEL
+    today: datetime.date | None = None  # for the days left to the due date; the real date when None
+    inherited_due: datetime.date | None = None  # the due date of the epic it belongs to
 
     @property
     def status(self):
@@ -254,14 +257,28 @@ class Issue:
         return self.model.values(self.score) is not None
 
     @property
+    def due(self):
+        return parse_date(self.meta.get("due")) if self.meta.get("due") else None
+
+    @property
+    def effective_due(self):
+        """The due date it is worked to: its own, its epic's, or the earlier of both."""
+        dates = [d for d in (self.due, self.inherited_due) if d is not None]
+        return min(dates) if dates else None
+
+    @property
+    def time_criticality(self):
+        return time_criticality(self.effective_due, self.today or datetime.date.today())
+
+    @property
     def priority(self):
-        return self.model.priority(self.score)
+        return self.model.priority(self.score, time_criticality=self.time_criticality)
 
     def sort_key(self, priority=None):
         """Higher priority first; then the model's tiebreak input, higher first; then the older note. priority: the
         priority to rank by in place of the note's own, such as the one it inherits as a blocker."""
         p = self.priority if priority is None else priority
-        tiebreak = self.score.get(self.model.tiebreak) if self.model.tiebreak else None
+        tiebreak = self.time_criticality if self.model.tiebreak == DERIVED else self.score.get(self.model.tiebreak)
         created = self.created or datetime.date.max
         return (p is None, -(p or 0), -(tiebreak if isinstance(tiebreak, int) else 0), created, self.title)
 
@@ -289,6 +306,8 @@ class Issue:
             "ref": self.ref,
             "title": self.title,
             "priority": self.priority,
+            "time_criticality": self.time_criticality,
+            "effective_due": self.effective_due.isoformat() if self.effective_due else "",
             "ready_to_file": self.evidence_ready and bool(file_to),
             "file_to": list(file_to),
             "blocked": bool(open_blockers),
@@ -357,6 +376,14 @@ class Epic(DatedNote):
 class Todo(DatedNote):
     """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
 
+    inherited_due: datetime.date | None = None  # the due date of the epic it belongs to
+
+    @property
+    def effective_due(self):
+        """The due date it is worked to: its own, its epic's, or the earlier of both."""
+        dates = [d for d in (self.due, self.inherited_due) if d is not None]
+        return min(dates) if dates else None
+
     @property
     def parent(self):
         return str(self.meta.get("parent") or "")
@@ -374,5 +401,6 @@ class Todo(DatedNote):
             "title": self.title,
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),
+            "effective_due": self.effective_due.isoformat() if self.effective_due else "",
             **{k: self.meta.get(k) for k in TODO_KEYS if k in self.meta},
         }

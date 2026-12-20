@@ -28,11 +28,11 @@ class MuspelListTest(EpicTestCase):
         self.assertEqual(
             rows,
             [
-                ["api:1", "epic", "open", "2027-01-31", "Login rework"],
+                ["api:1", "epic", "open", "+45d", "Login rework"],
                 ["api:3", "issue", "open", "now", "Urgent"],
                 ["api:2", "issue", "open", "backlog", "Gate"],
                 ["api:4", "issue", "blocked", "backlog", "Waiting"],
-                ["api:5", "todo", "open", "2027-02-01", "Rotate keys"],
+                ["api:5", "todo", "open", "+46d", "Rotate keys"],
             ],
         )
 
@@ -71,7 +71,7 @@ class SortFixture(EpicTestCase):
 
     @staticmethod
     def scores(value):
-        inputs = ("business_value", "time_criticality", "risk_reduction")
+        inputs = ("business_value", "risk_reduction")
         return [arg for name in inputs for arg in ("--score", f"{name}={value}")] + ["--score", "job_size=1"]
 
     def titles(self, *args):

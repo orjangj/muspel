@@ -49,12 +49,12 @@ since: 2026-12-17         # date the issue entered its status
 created: 2026-12-17       # never changes
 evidence: [static]        # bugs only: assumed | static | observed | reproduced
 plan: now                 # now | next | backlog
+due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
 parent: ../epics/x.md     # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or todos) or URLs this issue waits for
 upstream:                 # set when filed
-score:                    # the four WSJF inputs; see scoring.md
+score:                    # three WSJF inputs; time_criticality comes from due. See scoring.md
   business_value: 3
-  time_criticality: 5
   risk_reduction: 8
   job_size: 2
 ---
@@ -130,8 +130,9 @@ Split only when parts deliver results on their own, each worth closing even if t
 
 **Score.** You score, not the user, with WSJF.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
-`muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score time_criticality=5
---score risk_reduction=8 --score job_size=2`. When you cannot place an input, write in the note what you are unsure
+`muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8
+--score job_size=2`. Ask "is there a deadline?" and set `--due YYYY-MM-DD` when there is one; time_criticality
+comes from it. When you cannot place an input, write in the note what you are unsure
 about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
 what is left.
 

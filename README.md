@@ -173,7 +173,7 @@ Change the frontmatter with commands rather than by hand. Each takes a reference
 `shop:now:1` (see [References](#references)) or the path of the note, and checks the result before it writes anything:
 
 ```sh
-muspel issue edit shop:now:2 --score business_value=3 --score time_criticality=5 --score risk_reduction=8 --score job_size=2
+muspel issue edit shop:now:2 --score business_value=3 --score risk_reduction=8 --score job_size=2 --due 2027-01-10
 muspel issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
 muspel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
 muspel issue transfer shop:now:2 app       # move the note to another project
@@ -201,18 +201,37 @@ repo's `.github/ISSUE_TEMPLATE/`, the `[templates]` table in `muspel.toml`, or m
 
 ## Priority
 
-muspel ranks each roadmap section by a priority, higher first. Each issue gets four inputs from Weighted Shortest
-Job First (WSJF), each 1, 2, 3, 5, 8, 13 or 20, and muspel computes the priority to one decimal:
+muspel ranks each roadmap section by a priority, higher first. It uses Weighted Shortest Job First (WSJF), which
+has four inputs. You score three of them, each 1, 2, 3, 5, 8, 13 or 20: business value, risk reduction and job
+size. The fourth, time criticality, comes from the due date. muspel computes the priority to one decimal:
 
 ```
 priority = (business_value + time_criticality + risk_reduction) / job_size
 ```
 
 The top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. A serious
-bug with a quick fix (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature with no deadline
-(value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, a blocker comes before the issues that
-wait for it, then the higher time criticality, then the older note. The priority runs from 0.2 to 60; most issues
-land between 0.5 and 8.
+bug with a quick fix, due in two weeks (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature
+with no deadline (value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, a blocker comes before
+the issues that wait for it, then the higher time criticality, then the older note. The priority runs from 0.2 to
+48; most issues land between 0.5 and 8.
+
+Time criticality follows from the days left to the issue's due date, worked out each time muspel ranks:
+
+| Days left | Time criticality |
+|---|---|
+| No due date, or more than 90 | 1 |
+| 30 to 90 | 3 |
+| 7 to 29 | 5 |
+| Fewer than 7, or overdue | 8 |
+
+An issue without a due date of its own takes its epic's, and with both, the earlier one. So an epic due on
+2027-02-01 lifts every open child as the date comes closer: to 3 on 2026-11-03, to 5 on 2027-01-03 and to 8 on
+2027-01-26. Set the date with `muspel issue new|edit --due`. The list commands show it as days left (`+12d`, `0d`,
+`-3d`); notes, JSON and roadmaps keep the date.
+
+Urgency comes from dates only because a stored number goes stale while the date it stood for comes closer. A
+`time_criticality` left in a note's score is not read; `muspel trial` warns when it differs from the one the date
+gives.
 
 WSJF is an established model, and close to the one muspel used before: impact became business value, risk became
 risk reduction and complexity became job size. Time criticality is new.

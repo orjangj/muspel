@@ -18,7 +18,7 @@ def run(env, root, *args, today=TODAY):
 
 
 def build(env, root):
-    """A realm with projects shop and web: an epic, three open issues (one blocked), one closed this month and one
+    """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this month and one
     closed over a year ago, and a todo. Its roadmaps are not forged yet."""
 
     def ok(*args, today=TODAY):
@@ -30,7 +30,7 @@ def build(env, root):
     ok("project", "add", "shop", "Web shop")
     ok("project", "add", "web", "Public website")
     ok("epic", "new", "Checkout rework", "-p", "shop", "--due", "2027-02-01")
-    score = ["--score", "business_value=8", "--score", "time_criticality=5", "--score", "risk_reduction=3"]
+    score = ["--score", "business_value=8", "--score", "risk_reduction=3", "--due", "2027-01-10"]
     ok(
         "issue",
         "new",
@@ -57,8 +57,6 @@ def build(env, root):
         "shop:2",
         "--score",
         "business_value=5",
-        "--score",
-        "time_criticality=1",
         "--score",
         "risk_reduction=1",
         "--score",

@@ -32,6 +32,7 @@ from muspel.render import (
     resolve_ref,
 )
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from muspel.scoring import DERIVED
 from muspel.tree import (
     PROJECT_FILE,
     MuspelError,
@@ -200,9 +201,14 @@ def template_body(tree, project, kind, template=None, cwd=None):
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
-def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None):
-    """scores: inputs of the realm's scoring model, by name. A score the model refuses writes no note."""
+def new_issue(
+    tree, project, kind, title, today, template=None, cwd=None, blocked_by=(), parent=None, scores=None, due=None
+):
+    """scores: inputs of the realm's scoring model, by name. A score the model refuses writes no note. due: the
+    date the work is due, YYYY-MM-DD."""
     _require_one_line("title", title)
+    if due and parse_date(due) is None:
+        raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     tree.require_project(project)
     if kind in TYPES:
         kind, subtype = kind, ""
@@ -221,6 +227,7 @@ def new_issue(tree, project, kind, title, today, template=None, cwd=None, blocke
     if kind == "bug":
         meta["evidence"] = ["assumed"]
     meta["plan"] = "backlog"
+    meta["due"] = due or ""
     meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
     if blocked_by:
         meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
@@ -238,6 +245,10 @@ def _score_block(model, current, scores):
     """The score block after setting scores over current: the model's non-empty inputs, in its order, or ""."""
     score = dict(current)
     for name, value in scores.items():
+        if name == DERIVED and value not in (None, ""):
+            raise MuspelError(f"{name} comes from the due date; set it with --due YYYY-MM-DD")
+        if name == DERIVED:
+            continue
         if name not in model.inputs:
             raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
         score[name] = value

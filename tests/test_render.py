@@ -49,9 +49,9 @@ class ProjectRoadmapTest(TreeTestCase):
         self.assertNotIn("Gone", self.roadmap("api"))
 
     def test_roadmap_fractional_priority_shows_one_decimal(self):
-        self.write_issue("api", "x", business_value=5, time_criticality=3, risk_reduction=2, job_size=3)
+        self.write_issue("api", "x", business_value=5, risk_reduction=2, job_size=3)
 
-        self.assertIn("| 3.3 |", self.roadmap("api"))
+        self.assertIn("| 2.7 |", self.roadmap("api"))
 
     def test_roadmap_unscored_issue_shows_question_mark(self):
         self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None)

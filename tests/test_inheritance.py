@@ -8,8 +8,8 @@ from tests.helpers import TreeTestCase
 from tests.test_epics import EpicTestCase
 
 TODAY = datetime.date(2026, 12, 17)
-HIGH = {"business_value": 8, "time_criticality": 8, "risk_reduction": 8, "job_size": 1}  # priority 24
-LOW = {"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 8}  # priority 0.4
+HIGH = {"business_value": 8, "risk_reduction": 8, "job_size": 1}  # priority 17
+LOW = {"business_value": 1, "risk_reduction": 1, "job_size": 8}  # priority 0.4
 
 
 class InheritanceFixture(TreeTestCase):
@@ -47,7 +47,7 @@ class InheritanceTest(InheritanceFixture):
 
         gate = next(row for row in self.rows() if "Gate" in row[2])
 
-        self.assertIn("0.4 (24 from api:9)", gate)
+        self.assertIn("0.4 (17 from api:9)", gate)
 
     def test_roadmap_blocker_without_raise_shows_its_own_priority(self):
         self.write_issue("api", "gate", title="Gate", **HIGH)
@@ -55,7 +55,7 @@ class InheritanceTest(InheritanceFixture):
 
         gate = next(row for row in self.rows() if "Gate" in row[2])
 
-        self.assertIn("24", gate)
+        self.assertIn("17", gate)
 
     def test_roadmap_blocker_of_a_blocker_is_raised_through_the_chain(self):
         self.write_issue("api", "root", title="Root", **LOW)
@@ -63,7 +63,7 @@ class InheritanceTest(InheritanceFixture):
         self.write_issue("api", "x", title="X", id=9, blocked_by=["gate.md"], **HIGH)
 
         self.assertEqual(self.titles()[0], "Root")
-        self.assertIn("0.4 (24 from api:9)", self.rows()[0])
+        self.assertIn("0.4 (17 from api:9)", self.rows()[0])
 
     def test_roadmap_waiter_planned_later_does_not_raise_its_blocker(self):
         self.write_issue("api", "gate", title="Gate", **LOW)
@@ -131,7 +131,7 @@ class InheritanceListTest(EpicTestCase):
 
         rows = {r["title"]: r for r in json.loads(self.cli_ok("issue", "list", "--json"))["issues"]}
 
-        self.assertEqual(rows["Gate"]["effective_priority"], 24)
+        self.assertEqual(rows["Gate"]["effective_priority"], 17)
         self.assertEqual(rows["Gate"]["raised_by"], rows["X"]["ref"])
         self.assertIsNone(rows["X"]["raised_by"])
 
@@ -194,4 +194,4 @@ class PriorityCellTest(EpicTestCase):
 
         line = next(line for line in self.cli_ok("issue", "list").splitlines() if "Gate" in line)
 
-        self.assertIn(f"0.4 (24 from api:{ref})", line)
+        self.assertIn(f"0.4 (17 from api:{ref})", line)

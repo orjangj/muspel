@@ -12,7 +12,7 @@ DEFAULT_META = {
     "since": "2026-12-01",
     "created": "2026-12-01",
     "plan": "now",
-    "score": {"business_value": 2, "time_criticality": 2, "risk_reduction": 2, "job_size": 2},
+    "score": {"business_value": 2, "risk_reduction": 3, "job_size": 2},  # priority 3: time_criticality 1, no due date
 }
 SCORE_INPUTS = ("business_value", "time_criticality", "risk_reduction", "job_size")
 

@@ -17,9 +17,9 @@ TODAY = datetime.date(2026, 12, 18)
 UNSCORED = {"score": ""}
 
 
-def wsjf_issue(created="2026-12-01", **inputs):
-    meta = {"status": "open", "created": created, "score": inputs}
-    return Issue(path=None, project="api", title="t", meta=meta, body="", model=WSJF)
+def wsjf_issue(created="2026-12-01", due="", **inputs):
+    meta = {"status": "open", "created": created, "due": due, "score": inputs}
+    return Issue(path=None, project="api", title="t", meta=meta, body="", model=WSJF, today=TODAY)
 
 
 class WsjfPriorityTest(unittest.TestCase):
@@ -30,28 +30,30 @@ class WsjfPriorityTest(unittest.TestCase):
         self.assertIsNone(wsjf_issue(business_value=5, job_size=2).priority)
 
     def test_priority_is_cost_of_delay_over_job_size(self):
-        issue = wsjf_issue(business_value=5, time_criticality=3, risk_reduction=8, job_size=2)
-        self.assertEqual(issue.priority, 8.0)
+        issue = wsjf_issue(business_value=5, risk_reduction=8, job_size=2)
+        self.assertEqual(issue.priority, 7.0)  # (5 + 1 + 8) / 2: no due date, time_criticality 1
 
     def test_priority_is_rounded_to_one_decimal(self):
-        issue = wsjf_issue(business_value=5, time_criticality=3, risk_reduction=2, job_size=3)
-        self.assertEqual(issue.priority, 3.3)
+        issue = wsjf_issue(business_value=5, risk_reduction=3, job_size=3)
+        self.assertEqual(issue.priority, 3.0)
+        issue = wsjf_issue(business_value=5, risk_reduction=2, job_size=3)
+        self.assertEqual(issue.priority, 2.7)  # 8 / 3
 
     def test_priority_rounds_half_up(self):
-        issue = wsjf_issue(business_value=1, time_criticality=1, risk_reduction=1, job_size=20)
+        issue = wsjf_issue(business_value=1, risk_reduction=1, job_size=20)
         self.assertEqual(issue.priority, 0.2)  # 0.15
 
-    def test_priority_highest_is_sixty(self):
-        issue = wsjf_issue(business_value=20, time_criticality=20, risk_reduction=20, job_size=1)
-        self.assertEqual(issue.priority, 60.0)
+    def test_priority_highest_is_forty_eight(self):
+        issue = wsjf_issue(business_value=20, risk_reduction=20, job_size=1, due=TODAY.isoformat())
+        self.assertEqual(issue.priority, 48.0)  # time_criticality 8: due today
 
     def test_equal_priority_ranks_higher_time_criticality_first(self):
-        urgent = wsjf_issue(business_value=1, time_criticality=5, risk_reduction=2, job_size=2)
-        valuable = wsjf_issue(business_value=5, time_criticality=1, risk_reduction=2, job_size=2)
+        urgent = wsjf_issue(business_value=1, risk_reduction=2, job_size=2, due="2027-01-01")  # time_criticality 5
+        valuable = wsjf_issue(business_value=5, risk_reduction=2, job_size=2)  # time_criticality 1
         self.assertLess(urgent.sort_key(), valuable.sort_key())
 
     def test_equal_priority_and_time_criticality_ranks_older_note_first(self):
-        inputs = {"business_value": 3, "time_criticality": 3, "risk_reduction": 3, "job_size": 3}
+        inputs = {"business_value": 3, "risk_reduction": 3, "job_size": 3}
         older = wsjf_issue(created="2026-11-01", **inputs)
         newer = wsjf_issue(created="2026-12-01", **inputs)
         self.assertLess(older.sort_key(), newer.sort_key())
@@ -91,12 +93,12 @@ class ScoringCheckTest(TreeTestCase):
         return validate_issue(issue, Tree(self.root), TODAY)
 
     def test_check_input_off_the_scale_is_an_error(self):
-        errors, _ = self.check(score={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 4})
+        errors, _ = self.check(score={"business_value": 1, "risk_reduction": 1, "job_size": 4})
         self.assertIn("job_size '4' must be one of 1, 2, 3, 5, 8, 13, 20", errors)
 
     def test_check_some_inputs_set_is_an_error(self):
         errors, _ = self.check(score={"business_value": 5})
-        self.assertIn("business_value, time_criticality, risk_reduction and job_size are set together", errors)
+        self.assertIn("business_value, risk_reduction and job_size are set together", errors)
 
     def test_check_open_issue_without_inputs_warns_not_scored(self):
         _, warnings = self.check(**UNSCORED)
@@ -105,16 +107,14 @@ class ScoringCheckTest(TreeTestCase):
     def test_check_manual_priority_score_is_an_unknown_input(self):
         errors, _ = self.check(score={"priority": 7})
         self.assertIn(
-            "score has an unknown input 'priority'; wsjf takes business_value, time_criticality, risk_reduction "
-            "and job_size",
+            "score has an unknown input 'priority'; wsjf takes business_value, risk_reduction and job_size",
             errors,
         )
 
     def test_check_unknown_input_is_an_error(self):
         errors, _ = self.check(score={"reach": 7})
         self.assertIn(
-            "score has an unknown input 'reach'; wsjf takes business_value, time_criticality, risk_reduction "
-            "and job_size",
+            "score has an unknown input 'reach'; wsjf takes business_value, risk_reduction and job_size",
             errors,
         )
 
@@ -139,8 +139,8 @@ class ScoreEditTest(TreeTestCase):
         return Tree(self.root).issues()[0]
 
     def test_edit_scores_sets_every_input(self):
-        issue = self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
-        self.assertEqual(issue.priority, 8.0)
+        issue = self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 2})
+        self.assertEqual(issue.priority, 7.0)
 
     def test_edit_score_of_another_model_is_refused(self):
         with self.assertRaisesRegex(MuspelError, "wsjf has no input 'priority'; its inputs are business_value"):
@@ -149,28 +149,28 @@ class ScoreEditTest(TreeTestCase):
     def test_edit_score_off_the_scale_is_refused_and_writes_nothing(self):
         before = self.path.read_text()
         with self.assertRaisesRegex(MuspelError, "job_size '4' must be one of"):
-            self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 4})
+            self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 4})
         self.assertEqual(self.path.read_text(), before)
 
     def test_edit_writes_the_inputs_as_a_score_block(self):
-        self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
+        self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 2})
         self.assertIn(
-            "score:\n  business_value: 5\n  time_criticality: 3\n  risk_reduction: 8\n  job_size: 2\n---",
+            "score:\n  business_value: 5\n  risk_reduction: 8\n  job_size: 2\n---",
             self.path.read_text(),
         )
 
     def test_edit_one_input_keeps_the_others(self):
-        self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
+        self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 2})
         issue = self.edit({"job_size": 1})
-        self.assertEqual(issue.priority, 16.0)
+        self.assertEqual(issue.priority, 14.0)
 
     def test_edit_empty_score_clears_the_input(self):
-        self.edit({"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2})
-        issue = self.edit({"business_value": "", "time_criticality": "", "risk_reduction": "", "job_size": ""})
+        self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 2})
+        issue = self.edit({"business_value": "", "risk_reduction": "", "job_size": ""})
         self.assertEqual((issue.priority, issue.meta["score"]), (None, ""))
 
 
-INPUTS = {"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2}
+INPUTS = {"business_value": 5, "risk_reduction": 8, "job_size": 2}
 
 
 class ScoreNewTest(TreeTestCase):
@@ -183,7 +183,7 @@ class ScoreNewTest(TreeTestCase):
 
     def test_new_with_scores_writes_the_score_block(self):
         self.new(INPUTS)
-        self.assertEqual(Tree(self.root).issues()[0].priority, 8.0)
+        self.assertEqual(Tree(self.root).issues()[0].priority, 7.0)
 
     def test_new_without_scores_writes_an_empty_score(self):
         self.new(None)
@@ -222,21 +222,19 @@ class ScoreCliTest(TreeTestCase):
     def test_cli_score_options_set_the_score_block(self):
         result = self.run_cli(
             "issue", "edit", str(self.path),
-            "--score", "business_value=5", "--score", "time_criticality=3",
-            "--score", "risk_reduction=8", "--score", "job_size=2",
+            "--score", "business_value=5", "--score", "risk_reduction=8", "--score", "job_size=2",
         )  # fmt: skip
         self.assertEqual(result.returncode, 0, result.stderr)
         item = json.loads(self.run_cli("issue", "list", "--json").stdout)["issues"][0]
         self.assertEqual(
             (item["priority"], item["score"]),
-            (8.0, {"business_value": 5, "time_criticality": 3, "risk_reduction": 8, "job_size": 2}),
+            (7.0, {"business_value": 5, "risk_reduction": 8, "job_size": 2}),
         )
 
     def test_cli_new_with_score_options_sets_the_score_block(self):
         result = self.run_cli(
             "issue", "new", "task", "Clean up", "-p", "api",
-            "--score", "business_value=1", "--score", "time_criticality=1",
-            "--score", "risk_reduction=2", "--score", "job_size=1",
+            "--score", "business_value=1", "--score", "risk_reduction=2", "--score", "job_size=1",
         )  # fmt: skip
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("score:\n  business_value: 1", Path(result.stdout.strip()).read_text())

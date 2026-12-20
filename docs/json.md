@@ -30,18 +30,21 @@ Issues, todos and epics each have one row shape, used by every command that list
 |---|---|
 | `path`, `project`, `ref`, `title` | Where the note is, and its stable reference `<project>:<id>` |
 | `priority` | The note's own priority from its scores; `null` while it is not scored |
+| `time_criticality` | Worked out from `effective_due` today; not stored |
+| `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both; `""` when none |
 | `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
 | `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority |
 | `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open |
 | `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
 | `outcome` | The text of its `## Outcome` section |
-| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; a key the note leaves out is left out here too |
+| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; a key the note leaves out is left out here too |
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
 ### Todo rows
 
-`path`, `project`, `ref`, `title`, `blocked` and `open_blockers` as for issues, then the frontmatter: `id`, `status`,
+`path`, `project`, `ref`, `title`, `blocked`, `open_blockers` and `effective_due` as for issues, then the
+frontmatter: `id`, `status`,
 `since`, `created`, `due`, `parent`, `blocked_by`.
 
 ### Epic rows
@@ -67,6 +70,8 @@ $ muspel issue list -p shop --plan now --json
       "ref": "shop:2",
       "title": "Cart total ignores discounts",
       "priority": 8.0,
+      "time_criticality": 5,
+      "effective_due": "2027-01-10",
       "ready_to_file": false,
       "file_to": [],
       "blocked": false,
@@ -82,11 +87,11 @@ $ muspel issue list -p shop --plan now --json
         "reproduced"
       ],
       "plan": "now",
+      "due": "2027-01-10",
       "parent": "../epics/1-checkout-rework.md",
       "upstream": "",
       "score": {
         "business_value": 8,
-        "time_criticality": 5,
         "risk_reduction": 3,
         "job_size": 2
       },
@@ -110,6 +115,8 @@ $ muspel issue search invoice --json
       "ref": "shop:3",
       "title": "Pay by invoice",
       "priority": 1.4,
+      "time_criticality": 1,
+      "effective_due": "",
       "ready_to_file": false,
       "file_to": [],
       "blocked": true,
@@ -124,6 +131,7 @@ $ muspel issue search invoice --json
       "since": "2026-12-17",
       "created": "2026-12-17",
       "plan": "backlog",
+      "due": "",
       "parent": "",
       "blocked_by": [
         "2-cart-total-ignores-discounts.md"
@@ -131,7 +139,6 @@ $ muspel issue search invoice --json
       "upstream": "",
       "score": {
         "business_value": 5,
-        "time_criticality": 1,
         "risk_reduction": 1,
         "job_size": 5
       },
@@ -156,6 +163,7 @@ $ muspel todo list --json
       "title": "Renew the TLS certificate",
       "blocked": false,
       "open_blockers": [],
+      "effective_due": "2027-01-15",
       "id": 4,
       "status": "open",
       "since": "2026-12-17",
@@ -218,6 +226,8 @@ $ muspel list -p web --json
       "ref": "web:1",
       "title": "Slow product page",
       "priority": null,
+      "time_criticality": 1,
+      "effective_due": "",
       "ready_to_file": false,
       "file_to": [],
       "blocked": false,
@@ -230,6 +240,7 @@ $ muspel list -p web --json
       "since": "2026-12-17",
       "created": "2026-12-17",
       "plan": "backlog",
+      "due": "",
       "parent": "",
       "upstream": "",
       "score": "",
@@ -321,6 +332,8 @@ $ muspel history -p shop --json
       "ref": "shop:5",
       "title": "Upgrade the database driver",
       "priority": null,
+      "time_criticality": 1,
+      "effective_due": "",
       "ready_to_file": false,
       "file_to": [],
       "blocked": false,
@@ -333,6 +346,7 @@ $ muspel history -p shop --json
       "since": "2026-12-10",
       "created": "2026-12-01",
       "plan": "backlog",
+      "due": "",
       "parent": "",
       "upstream": "",
       "score": "",

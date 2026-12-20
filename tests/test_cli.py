@@ -656,8 +656,6 @@ class IssueEditTransferSearchTest(CliTestCase):
             "--score",
             "business_value=3",
             "--score",
-            "time_criticality=1",
-            "--score",
             "risk_reduction=5",
             "--score",
             "job_size=2",

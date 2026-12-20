@@ -299,7 +299,7 @@ class TodoCliTest(CliTestCase):
 
         _, out, _ = self.run_cli("todo", "list")
 
-        self.assertEqual(out.splitlines()[1].split(), ["api:2", "open", "2026-12-20", "Review"])
+        self.assertEqual(out.splitlines()[1].split(), ["api:2", "open", "+3d", "Review"])
 
     def test_todo_close_sets_done_and_since(self):
         path = self.new()

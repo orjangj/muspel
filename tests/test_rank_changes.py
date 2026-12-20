@@ -19,7 +19,7 @@ class RankChangesTest(TreeTestCase):
 
     def issue(self, slug, priority, **meta):
         """priority 3-10 through business_value, with the other inputs 1: priority = business_value + 2."""
-        inputs = {"business_value": priority - 2, "time_criticality": 1, "risk_reduction": 1, "job_size": 1}
+        inputs = {"business_value": priority - 2, "risk_reduction": 1, "job_size": 1}
         return self.write_issue("api", slug, title=slug.title(), **inputs, **meta)
 
     def test_roadmap_without_generated_block_reports_no_moves(self):

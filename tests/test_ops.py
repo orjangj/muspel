@@ -532,11 +532,9 @@ class EditIssueTest(TreeTestCase):
         return resolve_issue(self.tree, str(path or self.path), self.root)
 
     def test_edit_issue_sets_all_scores(self):
-        meta = self.edit(scores={"business_value": 3, "time_criticality": 1, "risk_reduction": 5, "job_size": 2})
+        meta = self.edit(scores={"business_value": 3, "risk_reduction": 5, "job_size": 2})
 
-        self.assertEqual(
-            meta["score"], {"business_value": 3, "time_criticality": 1, "risk_reduction": 5, "job_size": 2}
-        )
+        self.assertEqual(meta["score"], {"business_value": 3, "risk_reduction": 5, "job_size": 2})
 
     def test_edit_issue_partial_scores_raise_and_write_nothing(self):
         before = self.path.read_text()
@@ -575,7 +573,7 @@ class EditIssueTest(TreeTestCase):
     def test_edit_issue_existing_error_does_not_block_edit(self):
         self.path.write_text(self.path.read_text().replace("since: 2026-12-01", "since: soon"))
 
-        meta = self.edit(scores={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 1})
+        meta = self.edit(scores={"business_value": 1, "risk_reduction": 1, "job_size": 1})
 
         self.assertEqual(meta["score"]["job_size"], 1)
 

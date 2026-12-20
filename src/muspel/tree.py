@@ -363,9 +363,10 @@ class Config:
 
 
 class Tree:
-    def __init__(self, root):
+    def __init__(self, root, today=None):
         self.root = Path(root).resolve()
         self._config = None
+        self.today = today  # for the days left to due dates; the real date when None
 
     @property
     def config(self):
@@ -446,7 +447,11 @@ class Tree:
         return [p for name in self.projects() for p in self._notes(name, kind) if parse_note(p.read_text())[0] is None]
 
     def todos(self):
-        return self._dated("todos", Todo)
+        todos = self._dated("todos", Todo)
+        dues = self._epic_dues()
+        for todo in todos:
+            todo.inherited_due = self._inherited_due(todo.path, todo.meta, dues)
+        return todos
 
     def unmigrated_todos(self):
         return self._unmigrated("todos")
@@ -457,8 +462,16 @@ class Tree:
     def unmigrated_epics(self):
         return self._unmigrated("epics")
 
+    def _epic_dues(self):
+        return {e.path.resolve(): e.due for e in self.epics() if e.due is not None}
+
+    def _inherited_due(self, path, meta, dues):
+        parent = meta.get("parent")
+        return dues.get((path.parent / str(parent)).resolve()) if parent else None
+
     def issues(self):
         result = []
+        dues = self._epic_dues()
         for name in self.projects():
             for path in self._notes(name):
                 meta, title, body = parse_note(path.read_text())
@@ -471,6 +484,8 @@ class Tree:
                             meta=meta,
                             body=body,
                             model=self.config.model,
+                            today=self.today,
+                            inherited_due=self._inherited_due(path, meta, dues),
                         )
                     )
         return result

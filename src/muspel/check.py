@@ -20,7 +20,7 @@ from muspel.model import (
 )
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
-from muspel.scoring import OLD_SCORE_KEYS, OLD_SCORE_VALUES
+from muspel.scoring import DERIVED, OLD_SCORE_KEYS, OLD_SCORE_VALUES
 from muspel.tree import CONFIG_FILE, PROJECT_FILE
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
@@ -80,7 +80,15 @@ def _validate(issue, tree, today, projects, repos_of):
     elif raw not in (None, "") and not isinstance(raw, dict):
         errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
     else:
+        stored = score.get(DERIVED)
+        if stored not in (None, "") and stored != issue.time_criticality:
+            warnings.append(
+                f"{DERIVED} {stored} is no longer read: it comes from the due date, which gives "
+                f"{issue.time_criticality}; set `due` with `muspel issue edit --due`, or drop it with `--score`"
+            )
         for key, value in score.items():
+            if key == DERIVED:
+                continue
             if key not in model.inputs:
                 errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
             elif value not in (None, "") and value not in model.inputs[key]:
@@ -89,6 +97,11 @@ def _validate(issue, tree, today, projects, repos_of):
             warnings.append("not scored")
         elif issue.is_open and not issue.scored:
             errors.append(f"{model.together_text()} are set together")
+
+    if m.get("due") not in (None, "") and issue.due is None:
+        errors.append(f"due '{m.get('due')}' must be a date, YYYY-MM-DD")
+    elif issue.due and issue.inherited_due and issue.due > issue.inherited_due:
+        warnings.append(f"due {issue.due} is after its epic's ({issue.inherited_due}); it is ranked by the epic's date")
 
     if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")

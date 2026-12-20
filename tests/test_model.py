@@ -13,7 +13,6 @@ evidence: [static, observed]
 plan: now
 score:
   business_value: 5
-  time_criticality: 3
   risk_reduction: 8
   job_size: 2
 ---
@@ -135,7 +134,7 @@ class PriorityTest(unittest.TestCase):
         self.assertIsNone(issue_with(score={"business_value": 2, "job_size": 3}).priority)
 
     def test_sort_key_unscored_sorts_after_lowest_priority(self):
-        lowest = issue_with(score={"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 20})
+        lowest = issue_with(score={"business_value": 1, "risk_reduction": 1, "job_size": 20})
         unscored = issue_with()
 
         self.assertLess(lowest.sort_key(), unscored.sort_key())
