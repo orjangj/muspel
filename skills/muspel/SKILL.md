@@ -73,6 +73,8 @@ score:                    # the four WSJF inputs; see scoring.md
   issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
   their own; steps toward one result stay in one issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
+  Do it whenever a note's goal or steps say it needs another note's work ("reuses the delete command", "after
+  api:14"): ranking reads only `blocked_by`, never the prose. Say in your reply which links you set.
   A blocked issue keeps its place by priority. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. A blocker ranks at the
   priority of the most urgent issue waiting for it in the same or an earlier section (P shows `own (raised from
