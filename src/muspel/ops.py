@@ -867,7 +867,11 @@ def todos_json(tree, project=None, status=None, include_closed=False, parent=Non
     todos = _with_status(tree, todos, status, include_closed)
     by_path = note_index(tree, [*tree.issues(), *tree.todos()])
     todos.sort(key=_todo_key)
-    rows = [c.to_json(tree.root, open_blockers(c, by_path) if c.is_open else []) for c in todos]
+    refs = _note_refs(tree)
+    rows = []
+    for c in todos:
+        blockers = open_blockers(c, by_path) if c.is_open else []
+        rows.append({**c.to_json(tree.root, blockers), "open_blocker_refs": blocker_refs(c, blockers, refs)})
     return json.dumps({"version": JSON_VERSION, "todos": _sorted(rows, sort)}, indent=2)
 
 
@@ -1187,13 +1191,34 @@ def github_repos(tree, issue):
     return list(dict.fromkeys(t for t in targets if t and t.startswith("github.com/")))
 
 
+def _note_refs(tree):
+    """{resolved path: `<project>:<id>`} of every note that has an id."""
+    notes = [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]
+    return {n.path.resolve(): n.ref for n in notes if n.ref}
+
+
+def blocker_refs(note, blockers, refs):
+    """How a list names each of note's blockers: a note by its `<project>:<id>` (its file name while it has no id),
+    a URL by its last part, `#12` for a number."""
+    names = []
+    for blocker in blockers:
+        if "://" in blocker:
+            tail = blocker.rstrip("/").rsplit("/", 1)[-1]
+            names.append(f"#{tail}" if tail.isdigit() else tail)
+        else:
+            target = (note.path.parent / blocker).resolve()
+            names.append(refs.get(target) or target.name)
+    return names
+
+
 def issues_json(tree, issues, sort="rank", by_path=None):
     by_path = by_path or note_index(tree, [*tree.issues(), *tree.todos()])
+    refs = _note_refs(tree)
     rows = []
     for i in issues:
-        row = i.to_json(
-            tree.root, file_to=github_repos(tree, i), open_blockers=open_blockers(i, by_path) if i.is_open else []
-        )
+        blockers = open_blockers(i, by_path) if i.is_open else []
+        row = i.to_json(tree.root, file_to=github_repos(tree, i), open_blockers=blockers)
+        row["open_blocker_refs"] = blocker_refs(i, blockers, refs)
         raised = by_path.raised.get(i.path.resolve())
         row["effective_priority"] = raised.priority if raised else i.priority
         row["raised_by"] = (raised.source.ref or None) if raised else None

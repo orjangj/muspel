@@ -505,15 +505,18 @@ def _print_issues(tree, text, as_json, paths=False):
         return
     items = json.loads(text)["issues"]
     with_due = any(item.get("effective_due") for item in items)
+    with_blockers = any(item.get("open_blocker_refs") for item in items)
     today = tree.today or datetime.date.today()
-    headers = ["ID", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TYPE", "TITLE"]
+    headers = ["ID", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TYPE"]
+    headers += [*(["BLOCKED BY"] if with_blockers else []), "TITLE"]
     rows = []
     for item in items:
         raised = item.get("raised_by")
         priority = priority_text(item["priority"], item["effective_priority"] if raised else None, raised or "")
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
         due = [_days(item.get("effective_due"), today)] if with_due else []
-        row = [_ref(item), _shown_status(item), plan, priority, *due, item.get("type", ""), item["title"]]
+        blockers = [", ".join(item.get("open_blocker_refs", []))] if with_blockers else []
+        row = [_ref(item), _shown_status(item), plan, priority, *due, item.get("type", ""), *blockers, item["title"]]
         rows.append([*row, item["path"]] if paths else row)
     if paths:
         headers.append("PATH")
@@ -741,12 +744,17 @@ def _run_todo(args, tree, cwd, today, config_home):
             print(text)
         else:
             today = tree.today or datetime.date.today()
+            todos = json.loads(text)["todos"]
+            with_blockers = any(c.get("open_blocker_refs") for c in todos)
             rows = [
-                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today), c["title"]]
-                for c in json.loads(text)["todos"]
+                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today)]
+                + ([", ".join(c["open_blocker_refs"])] if with_blockers else [])
+                + [c["title"]]
+                for c in todos
             ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["ID", "STATUS", "DUE", "TITLE"], rows, width=width))
+            headers = ["ID", "STATUS", "DUE", *(["BLOCKED BY"] if with_blockers else []), "TITLE"]
+            print(text_table(headers, rows, width=width))
     elif args.action in ("delete", "merge"):
         todo = resolve_todo(tree, args.todo, cwd)
         other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None

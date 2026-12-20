@@ -35,6 +35,7 @@ Issues, todos and epics each have one row shape, used by every command that list
 | `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
 | `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority |
 | `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open |
+| `open_blocker_refs` | The same open blockers as a list names them: `<project>:<id>` for a note, the last part of a URL (`#12` for a number) |
 | `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
 | `outcome` | The text of its `## Outcome` section |
 | `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; a key the note leaves out is left out here too |
@@ -43,7 +44,7 @@ Issues, todos and epics each have one row shape, used by every command that list
 
 ### Todo rows
 
-`path`, `project`, `ref`, `title`, `blocked`, `open_blockers` and `effective_due` as for issues, then the
+`path`, `project`, `ref`, `title`, `blocked`, `open_blockers`, `open_blocker_refs` and `effective_due` as for issues, then the
 frontmatter: `id`, `status`,
 `since`, `created`, `due`, `parent`, `blocked_by`.
 
@@ -99,6 +100,7 @@ $ muspel issue list -p shop --plan now --json
         "risk_reduction": 3,
         "job_size": 2
       },
+      "open_blocker_refs": [],
       "effective_priority": 8.0,
       "raised_by": null
     }
@@ -146,6 +148,9 @@ $ muspel issue search invoice --json
         "risk_reduction": 1,
         "job_size": 5
       },
+      "open_blocker_refs": [
+        "shop:2"
+      ],
       "effective_priority": 1.4,
       "raised_by": null
     }
@@ -174,7 +179,8 @@ $ muspel todo list --json
       "created": "2026-12-17",
       "due": "2027-01-15",
       "parent": "",
-      "blocked_by": []
+      "blocked_by": [],
+      "open_blocker_refs": []
     }
   ]
 }
@@ -269,6 +275,7 @@ $ muspel list -p web --json
       "parent": "",
       "upstream": "",
       "score": "",
+      "open_blocker_refs": [],
       "effective_priority": null,
       "raised_by": null
     }
