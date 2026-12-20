@@ -64,7 +64,7 @@ What a link stores depends on the folder:
 
 muspel reads the `origin` remote, or the only remote when there is no `origin`, and stores its host and path, so
 SSH and HTTPS clones of a repo match. The host is taken as written: a remote through an SSH alias, such as
-`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `muspel trial` warns about it. Point
+`git@github-work:acme/shop.git`, is stored as `github-work/acme/shop`, and `muspel forge` warns about it. Point
 `origin` at the real host, or link the checkout by path. A host that serves only SSH is stored as its web host:
 `git@ssh.bitbucket.org:acme/shop.git` is stored as `bitbucket.org/acme/shop`, the same as an HTTPS clone. A remote name, unlike a path, is
 the same on every machine, so it can live in the realm and work for everyone who uses it. A folder with no remote
@@ -98,7 +98,7 @@ uses: [github.com/acme/common-lib]
 ```
 
 An issue's `upstream` link may then point at an issue or pull request in `common-lib` without a warning from
-`muspel trial`. A used repo is not linked to a checkout and is never a filing target.
+`muspel forge`. A used repo is not linked to a checkout and is never a filing target.
 
 The realm then looks like this:
 
@@ -160,12 +160,12 @@ score:
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
 | `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
-| `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `trial` warns until the key is renamed |
+| `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `forge` warns until the key is renamed |
 | `score` | the four WSJF inputs | Empty until the issue is scored; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
-project belongs in that project's folder, and `muspel trial` says so.
+project belongs in that project's folder, and `muspel forge` says so.
 
 An issue can belong to an epic, named in `parent`; see [Epics](#epics).
 
@@ -230,7 +230,7 @@ An issue without a due date of its own takes its epic's, and with both, the earl
 `-3d`); notes, JSON and roadmaps keep the date.
 
 Urgency comes from dates only because a stored number goes stale while the date it stood for comes closer. A
-`time_criticality` left in a note's score is not read; `muspel trial` warns when it differs from the one the date
+`time_criticality` left in a note's score is not read; `muspel forge` warns when it differs from the one the date
 gives.
 
 WSJF is an established model, and close to the one muspel used before: impact became business value, risk became
@@ -247,27 +247,34 @@ The inputs sit together in the note, as a block under `score:`.
 
 ## Daily use
 
-Check the notes after editing them. Errors make the command exit with 1; warnings, such as an unscored issue, do
-not:
-
-```sh
-$ muspel trial
-projects/shop/issues/2-upgrade-the-database-driver.md: warning: not scored
-4 issues, 0 errors, 1 warnings
-```
-
-Check also warns about a link in an issue, todo or epic to a `.md` file in the realm that does not exist, such as a
-note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder in `projects/` without a
-`PROJECT.md` is not a project: muspel skips its notes, and trial warns about it.
-
-Then forge the roadmaps:
+After editing notes, forge the roadmaps. `forge` checks the notes first, then rewrites each `ROADMAP.md` and
+`HISTORY.md`:
 
 ```sh
 $ muspel forge
 update projects/shop/ROADMAP.md
 update ROADMAP.md
-…
+4 issues, 0 errors, 1 warnings
 ```
+
+A warning, such as an unscored issue, does not stop `forge`; the last line counts them. An error does: a note with
+a broken field, such as `type: story`, makes `forge` list the errors, write nothing and exit with 1. Fix the note
+and run it again. This keeps a broken note from reaching the roadmaps.
+
+`muspel forge --check` changes nothing. It lists every error and warning, and exits with 1 on an error or when a
+generated file is out of date:
+
+```sh
+$ muspel forge --check
+projects/shop/issues/2-upgrade-the-database-driver.md: warning: not scored
+4 issues, 0 errors, 1 warnings
+```
+
+`--strict` treats warnings as errors, for CI.
+
+The checks also warn about a link in an issue, todo or epic to a `.md` file in the realm that does not exist, such
+as a note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder
+in `projects/` without a `PROJECT.md` is not a project: muspel skips its notes and warns about it.
 
 After the files it rewrote, `forge` prints the rank changes in each project roadmap:
 
@@ -278,6 +285,7 @@ update ROADMAP.md
 shop: "Upgrade the database driver" next:1 -> now:2
 shop: "Password reset link never expires" new -> now:1
 shop: "Drop the legacy cart" backlog:4 -> done
+4 issues, 0 errors, 0 warnings
 ```
 
 A row is listed when it is new, when it left (done, won't fix, or removed), when it changed section, or when it
@@ -286,8 +294,7 @@ not listed. `--json` gives the same as data.
 
 `ROADMAP.md` and `HISTORY.md` are fully generated. Text about a project, such as its decisions or where its
 analyses live, goes in its `PROJECT.md`, which muspel only reads. A hand edit to a generated file is lost at the
-next `forge`; with the Claude Code plugin, Claude is told so right after the edit. `muspel forge --check` changes
-nothing and exits with 1 when a file is out of date.
+next `forge`; with the Claude Code plugin, Claude is told so right after the edit.
 
 A project roadmap ranks its open issues in each section. Issues in `shared` that name the project appear there
 too:
@@ -323,7 +330,7 @@ roadmap reads in the order the work can be done. `muspel issue list` ranks the s
 `effective_priority` and `raised_by`.
 
 Only a waiter planned in the same section or an earlier one raises its blocker, so work planned for later does not
-reorder the work planned now. muspel never moves a note to another section: `muspel trial` warns when a blocker is
+reorder the work planned now. muspel never moves a note to another section: `muspel forge` warns when a blocker is
 planned later than the issue that waits for it, and reports a cycle in `blocked_by` as an error.
 
 Closing a note prints the issues and todos it unblocks:
@@ -336,7 +343,7 @@ shop: "Retire the old importer" unblocked
 
 A note is listed only when the closed note was its last open blocker. A URL counts as open until
 `muspel forge --fetch` reads it as closed; see [Linked issues and pull requests](#linked-issues-and-pull-requests).
-`muspel trial` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
+`muspel forge` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
 ## Todos
@@ -403,7 +410,7 @@ children still open, and closes it anyway.
 
 An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
 
-Older realms used an issue as the epic. `muspel trial` warns about each issue whose parent is an issue, and
+Older realms used an issue as the epic. `muspel forge` warns about each issue whose parent is an issue, and
 `muspel epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
 rewrites the links to it across the realm, and deletes the issue note. The issue's scores and plan are dropped, so
 move any work of its own into a new issue under the epic first.
@@ -435,7 +442,7 @@ written upstream.
 A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
 only for the site `twg` is signed in to.
 
-The states are kept in `.cache/upstream.json` in the realm. `trial`, `forge` without `--fetch` and the roadmaps read
+The states are kept in `.cache/upstream.json` in the realm. `forge` without `--fetch` and the roadmaps read
 that cache and never go online, so the hooks stay fast and work offline. The folder holds its own `.gitignore`, so git ignores it wherever the realm lives. When a tool is
 missing or fails, the last state read stays in the cache.
 
@@ -454,8 +461,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm list [--json]` | Lists the realms, marking the default and any that are missing |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel realm default [<path> \| --unset]` | Shows, sets or clears the default realm |
-| `muspel trial [--json]` | Puts the notes to the test: reports errors and warnings |
-| `muspel forge [--check \| --fetch] [--json]` | Numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. `--fetch` first reads the state of linked issues and pull requests |
+| `muspel forge [--check \| --fetch] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
@@ -511,7 +517,7 @@ muspel gives a new note the project's next number. The counter is `next_id` in t
 number stays taken after its note is deleted. A note moved to another project with `muspel issue transfer` gets a
 new number there.
 
-A note written by hand has no number yet, and `muspel trial` warns about it. The next `muspel forge` gives it one,
+A note written by hand has no number yet, and `muspel forge --check` warns about it. The next `muspel forge` gives it one,
 in the order such notes were created, starts its file name with it and repoints the links to it:
 
 ```sh
@@ -536,7 +542,7 @@ muspel issue show --path now:2         # prints only its path
 A rank reads the roadmap as last generated. When scores change, ranks move, so a rank is for the conversation at
 hand. Use the number anywhere it has to last, and link to the note's file in notes.
 
-Two sessions that create notes in one project at the same time can take the same number. `muspel trial` warns
+Two sessions that create notes in one project at the same time can take the same number. `muspel forge` warns
 about a number used twice; renumber one of the notes by hand, or remove its `id` and run `muspel forge`.
 
 ## History and reports
@@ -592,7 +598,7 @@ ends, and that is the problem muspel was made for.
 | `off` | Nothing; findings are written down only when you ask |
 
 With `on_expiry = "drop"`, an expired note stays until you run `muspel burn`, and `history` can still report on
-it. `muspel trial` lists expired notes as warnings.
+it. `muspel forge --check` lists expired notes as warnings.
 
 Each realm has its own `muspel.toml`, committed with the realm. The list of realms is per machine, in
 `~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel realm` commands write it; you can also
@@ -671,8 +677,8 @@ world took shape there. muspel does the same for work: raw ideas, bugs and featu
 ranked and planned.
 
 A few commands keep the theme where the word still says what they do: a `realm` holds your projects,
-`forge` makes the roadmaps from the notes, `trial` puts them to the test of fire, and `burn` deletes closed notes
-past their time.
+`forge` tests the notes in the fire and makes the roadmaps from them, and `burn` deletes closed notes past their
+time.
 
 ## License
 

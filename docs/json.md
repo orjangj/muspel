@@ -356,12 +356,22 @@ $ muspel history -p shop --json
 }
 ```
 
-`muspel trial` counts the issues and todos it read and gives each finding with its level.
+## Changes
+
+`muspel forge` gives the generated files that changed (`changed`, relative) and the notes it deleted at the end of
+their retention period. `moves` lists each note whose roadmap rank changed: `from` and `to` are `<section>:<rank>`,
+or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
+gave an id. With `--check` it changes nothing and `check` is `true`.
+
+`forge` checks the notes first. `issues` and `todos` count the notes it read, and `findings` gives each error and
+warning with its level. An error, or with `--strict` a warning, stops it: it then writes nothing, `check` is `true`
+and it exits with 1.
 
 ```console
-$ muspel trial --json
+$ muspel forge --json
 {
   "version": 4,
+  "check": false,
   "issues": 5,
   "todos": 1,
   "errors": 0,
@@ -377,22 +387,7 @@ $ muspel trial --json
       "level": "warning",
       "message": "not scored"
     }
-  ]
-}
-```
-
-## Changes
-
-`muspel forge` gives the generated files that changed (`changed`, relative) and the notes it deleted at the end of
-their retention period. `moves` lists each note whose roadmap rank changed: `from` and `to` are `<section>:<rank>`,
-or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
-gave an id. With `--check` it changes nothing and `check` is `true`.
-
-```console
-$ muspel forge --json
-{
-  "version": 4,
-  "check": false,
+  ],
   "changed": [
     "projects/shared/ROADMAP.md",
     "projects/shared/HISTORY.md",

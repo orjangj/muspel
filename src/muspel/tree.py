@@ -359,7 +359,7 @@ class Config:
     templates: dict = None
     capture: str = "always"
     model: Model = DEFAULT_MODEL
-    problems: list = field(default_factory=list)  # for `trial`: keys muspel no longer reads
+    problems: list = field(default_factory=list)  # for `forge`: keys muspel no longer reads
 
 
 class Tree:

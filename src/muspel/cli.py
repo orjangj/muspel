@@ -1,4 +1,4 @@
-"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `trial` found errors, 2 usage or realm error."""
+"""Command line: `muspel <command>`. Exit codes: 0 ok, 1 `forge` found errors or stale files, 2 usage or realm error."""
 
 import argparse
 import datetime
@@ -141,10 +141,16 @@ def build_parser():
     group.add_argument("--unset", action="store_true", help="clear the default")
 
     # Tree-wide commands.
-    p = command(top, "trial", "put the notes to the test: report errors and warnings")
-    p.add_argument("--json", action="store_true")
-    p = command(top, "forge", "rewrite the roadmaps and HISTORY.md files, and print the ranks that moved")
-    p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a file is out of date")
+    p = command(
+        top,
+        "forge",
+        "check the notes, then rewrite the roadmaps and HISTORY.md files and print the ranks that moved; "
+        "an error in a note stops it",
+    )
+    p.add_argument(
+        "--check", action="store_true", help="change nothing; list every finding; exit 1 on an error or a stale file"
+    )
+    p.add_argument("--strict", action="store_true", help="treat warnings as errors")
     p.add_argument(
         "--fetch", action="store_true", help="first read the state of linked issues and pull requests through gh or twg"
     )
@@ -496,6 +502,26 @@ def _print_generated(tree, result, check):
         print("up to date")
 
 
+def _findings_json(tree, findings):
+    errors = sum(1 for f in findings if f.level == "error")
+    return {
+        "issues": len(tree.issues()),
+        "todos": len(tree.todos()),
+        "errors": errors,
+        "warnings": len(findings) - errors,
+        "findings": [
+            {"path": str(f.path.relative_to(tree.root)), "level": f.level, "message": f.message} for f in findings
+        ],
+    }
+
+
+def _findings_summary(tree, findings):
+    """`<n> issues[, <n> todos], <n> errors, <n> warnings`."""
+    data = _findings_json(tree, findings)
+    counted = f"{data['issues']} issues, {data['todos']} todos" if data["todos"] else f"{data['issues']} issues"
+    return f"{counted}, {data['errors']} errors, {data['warnings']} warnings"
+
+
 def _print_fetched(result):
     print(f"{result.read} links read")
     for url, state in result.changed:
@@ -831,47 +857,24 @@ def _run(args, env, cwd, today):
         return _run_epic(args, tree, cwd, today, config_home)
     if args.command == "list":
         return _run_list(args, tree)
-    if args.command == "trial":
-        findings = check_tree(tree, today=today)
-        errors = sum(1 for f in findings if f.level == "error")
-        count, todos = len(tree.issues()), len(tree.todos())
-        if args.json:
-            items = [
-                {"path": str(f.path.relative_to(tree.root)), "level": f.level, "message": f.message} for f in findings
-            ]
-            print(
-                json.dumps(
-                    {
-                        "version": JSON_VERSION,
-                        "issues": count,
-                        "todos": todos,
-                        "errors": errors,
-                        "warnings": len(findings) - errors,
-                        "findings": items,
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            for finding in findings:
-                print(finding.format(tree.root))
-            counted = f"{count} issues, {todos} todos" if todos else f"{count} issues"
-            print(f"{counted}, {errors} errors, {len(findings) - errors} warnings")
-        return 1 if errors else 0
     if args.command == "forge":
         if args.fetch and args.check:
             raise MuspelError("--fetch writes the cache; it can not run with --check")
-        fetched = fetch_upstream(tree, today=today) if args.fetch else None
+        findings = check_tree(tree, today=today)
+        errors = sum(1 for f in findings if f.level == "error" or args.strict)
+        check = args.check or bool(errors)
+        fetched = fetch_upstream(tree, today=today) if args.fetch and not check else None
         if fetched and not args.json:
             _print_fetched(fetched)
-        result = generate(tree, today=today, check=args.check)
+        result = generate(tree, today=today, check=check)
         if args.json:
             print(
                 json.dumps(
                     {
                         "version": JSON_VERSION,
-                        "check": args.check,
+                        "check": check,
                         **({"fetched": fetched.to_json()} if fetched else {}),
+                        **_findings_json(tree, findings),
                         "changed": [str(p.relative_to(tree.root)) for p in result.changed],
                         "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
                         "moves": [m.to_json(tree.root) for m in result.moves],
@@ -883,13 +886,21 @@ def _run(args, env, cwd, today):
                             }
                             for n in result.numbered
                         ],
-                        **_generated_touched(result, args.check).to_json(),
+                        **_generated_touched(result, check).to_json(),
                     },
                     indent=2,
                 )
             )
         else:
-            _print_generated(tree, result, args.check)
+            listed = findings if args.check or args.strict else [f for f in findings if f.level == "error"]
+            for finding in listed:
+                print(finding.format(tree.root))
+            _print_generated(tree, result, check)
+            print(_findings_summary(tree, findings))
+            if errors and not args.check:
+                print(f"{errors} errors; nothing written")
+        if errors:
+            return 1
         if args.check:
             return 1 if result.changed or result.deleted or result.numbered else 0
     elif args.command == "history":
@@ -997,7 +1008,7 @@ def _hook(event, stdin, env, today):
             return 0
         errors = [f for f in check_tree(tree, today=today) if f.level == "error" and f.path.resolve() == path.resolve()]
         for finding in errors:
-            print(f"muspel trial: {finding.format(tree.root)}", file=sys.stderr)
+            print(f"muspel: {finding.format(tree.root)}", file=sys.stderr)
         return 2 if errors else 0
     if payload.get("stop_hook_active"):
         return 0

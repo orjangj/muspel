@@ -30,7 +30,7 @@ KEYS = [
     "upstream",
     "score",
 ]
-LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `trial` warns
+LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
 TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
 EPIC_KEYS = ["id", "status", "since", "created", "due"]
 SHARED = "shared"

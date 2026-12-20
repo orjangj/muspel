@@ -37,7 +37,8 @@ class EpicTestCase(CliTestCase):
         return text[start : end if end != -1 else len(text)]
 
     def check(self):
-        code, out, _ = self.run_cli("trial", "--json")
+        self.run_cli("forge")
+        code, out, _ = self.run_cli("forge", "--check", "--json")
         return code, json.loads(out)
 
 

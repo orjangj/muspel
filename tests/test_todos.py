@@ -367,7 +367,7 @@ class TodoCliTest(CliTestCase):
     def test_check_summary_counts_todos(self):
         self.new()
 
-        _, out, _ = self.run_cli("trial")
+        _, out, _ = self.run_cli("forge", "--check")
 
         self.assertEqual(out.splitlines()[-1], "1 issues, 1 todos, 0 errors, 1 warnings")
 

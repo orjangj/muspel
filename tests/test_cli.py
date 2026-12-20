@@ -48,7 +48,7 @@ class InitAddTest(CliTestCase):
         self.assertIn("reserved", err)
 
     def test_no_tree_fails_with_hint(self):
-        code, _, err = self.run_cli("trial")
+        code, _, err = self.run_cli("forge")
 
         self.assertEqual(code, 2)
         self.assertIn("muspel realm init", err)
@@ -237,15 +237,16 @@ class NewCheckGenerateShowTest(CliTestCase):
     def test_check_errors_exit_one(self):
         (self.root / "projects" / "api" / "issues" / "bad.md").write_text("---\ntype: story\n---\n# Bad\n")
 
-        code, out, _ = self.run_cli("trial")
+        code, out, _ = self.run_cli("forge", "--check")
 
         self.assertEqual(code, 1)
         self.assertIn("projects/api/issues/bad.md: error: type 'story'", out)
 
     def test_check_warnings_only_exit_zero(self):
         self.run_cli("issue", "new", "-p", "api", "task", "Unscored")
+        self.run_cli("forge")
 
-        code, out, _ = self.run_cli("trial")
+        code, out, _ = self.run_cli("forge", "--check")
 
         self.assertEqual(code, 0)
         self.assertIn("warning: not scored", out)
@@ -541,8 +542,9 @@ class CommandSurfaceTest(CliTestCase):
 
     def test_check_json_lists_findings(self):
         self.new("Unscored")
+        self.run_cli("forge")
 
-        code, out, _ = self.run_cli("trial", "--json")
+        code, out, _ = self.run_cli("forge", "--check", "--json")
 
         data = json.loads(out)
         self.assertEqual((code, data["version"], data["errors"]), (0, 4, 0))

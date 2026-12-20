@@ -124,7 +124,12 @@ class GenerateCliMovesTest(CliTestCase):
 
         self.assertEqual(
             out.splitlines(),
-            ["update projects/api/ROADMAP.md", "update ROADMAP.md", 'api: "Second" new -> backlog:2'],
+            [
+                "update projects/api/ROADMAP.md",
+                "update ROADMAP.md",
+                'api: "Second" new -> backlog:2',
+                "2 issues, 0 errors, 2 warnings",
+            ],
         )
 
     def test_generate_json_lists_files_and_moves(self):
