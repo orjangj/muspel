@@ -64,7 +64,8 @@ Examples:
 | Feature a release waits for | 5 | 3 | 1 | 5 | 1.8 |
 | Month-long feature, no deadline | 5 | 1 | 1 | 8 | 0.9 |
 
-Among equal priorities, the higher time_criticality comes first, then the older note.
+Among equal priorities, a blocker comes before the issues that wait for it, then the higher time_criticality, then
+the older note.
 
 Set the inputs together. muspel writes them as a block under `score:`:
 

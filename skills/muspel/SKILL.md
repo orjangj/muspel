@@ -73,10 +73,10 @@ score:                    # the scoring model's inputs, wsjf by default; see sco
   issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
   their own; steps toward one result stay in one issue.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
-  A blocked issue ranks last in its section. `issue close` and `todo close` print the notes they unblock
+  A blocked issue keeps its place by priority. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. A blocker ranks at the
   priority of the most urgent issue waiting for it in the same or an earlier section (P shows `own (raised from
-  <ref>)`). Never plan an issue earlier than a blocker it waits for; `trial` warns about that. Ask the user whether
+  <ref>)`), and before its waiters on a tie. Never plan an issue earlier than a blocker it waits for; `trial` warns about that. Ask the user whether
   to move the blocker up or the waiter down, and fix a `blocked_by` cycle that `trial` reports.
 - A URL in `blocked_by` or `upstream` counts as open until `muspel forge --fetch` reads it as closed through `gh`
   or `twg`. Run `forge --fetch` when the user asks what is unblocked or whether linked work merged, and before

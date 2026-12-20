@@ -74,12 +74,18 @@ def generated_block(text):
     return match.group(0) if match else None
 
 
+def priority_text(priority, effective=None, source=""):
+    """A priority as the roadmap and the issue list show it: `3`, `?` when unscored, or `1.2 (5 from api:4)` when
+    it is raised by the issue source."""
+    own = "?" if priority is None else f"{priority:g}"
+    return own if effective is None else f"{own} ({effective:g} from {source})"
+
+
 def _priority_cell(issue, by_path):
-    own = "?" if issue.priority is None else f"{issue.priority:g}"
     raised = by_path.raised.get(issue.path.resolve())
     if raised is None:
-        return own
-    return f"{own} ({raised.priority:g} from {raised.source.ref or raised.source.title})"
+        return priority_text(issue.priority)
+    return priority_text(issue.priority, raised.priority, raised.source.ref or raised.source.title)
 
 
 def _parent_cell(issue, by_path, base):
@@ -104,7 +110,7 @@ def _table(issues, base, by_path, with_projects=False):
     )
     head.append("Blocked by")
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    ranked = sorted(issues, key=lambda i: (bool(open_blockers(i, by_path)), rank_key(i, by_path)))
+    ranked = sorted(issues, key=lambda i: rank_key(i, by_path))
     for rank, issue in enumerate(ranked, 1):
         cells = [str(rank), issue.ref, f"[{issue.title}]({link(issue.path, base)})"]
         if with_projects:
@@ -139,14 +145,22 @@ class NoteIndex(dict):
     def __init__(self, notes, closed=frozenset()):
         super().__init__((n.path.resolve(), n) for n in notes)
         self.closed_urls = closed
-        self._raised = None
+        self._inherited = None
 
     @property
     def raised(self):
         """The open issues that rank above their own priority as blockers, by resolved path: see raised_priorities."""
-        if self._raised is None:
-            self._raised = raised_priorities(self)
-        return self._raised
+        return self._inheritance()[0]
+
+    @property
+    def heights(self):
+        """How long the chain of open issues waiting for each blocker is, by resolved path: see _heights."""
+        return self._inheritance()[1]
+
+    def _inheritance(self):
+        if self._inherited is None:
+            self._inherited = raised_priorities(self)
+        return self._inherited
 
 
 @dataclass(frozen=True)
@@ -162,7 +176,8 @@ def raised_priorities(by_path):
     """Priority inheritance among the open issues of by_path: an open issue that blocks another open issue, directly
     or through a chain, ranks at the highest priority among those waiting for it. Only a waiter planned in the same
     section or an earlier one counts, so work planned later does not reorder work planned now. {resolved path:
-    Raised} for the issues raised above their own priority; a cycle in blocked_by is cut where it closes."""
+    Raised} for the issues raised above their own priority, and the heights of the blockers (see _heights); a
+    cycle in blocked_by is cut where it closes."""
     waiters = {}
     for waiter in by_path.values():
         if not (isinstance(waiter, Issue) and waiter.is_open):
@@ -193,7 +208,29 @@ def raised_priorities(by_path):
         own = by_path[path].priority
         if top is not None and (own is None or top.priority > own):
             raised[path] = top
-    return raised
+    return raised, _heights(waiters)
+
+
+def _heights(waiters):
+    """{resolved path: the length of the longest chain of open issues waiting for it}, for the paths something
+    waits for. A blocker's height is above that of each issue waiting for it, so ranking the higher first among
+    equal priorities puts a blocker before its waiter. A cycle is cut where it closes."""
+    heights = {}
+
+    def height(path, seen):
+        if path in heights:
+            return heights[path]
+        best = 0
+        for waiter in waiters.get(path, ()):
+            here = waiter.path.resolve()
+            if here not in seen:
+                best = max(best, 1 + height(here, seen | {here}))
+        heights[path] = best
+        return best
+
+    for path in waiters:
+        height(path, {path})
+    return heights
 
 
 def effective_priority(issue, by_path):
@@ -203,8 +240,10 @@ def effective_priority(issue, by_path):
 
 
 def rank_key(issue, by_path):
-    """The sort key of the issue within its section, by its effective priority."""
-    return issue.sort_key(priority=effective_priority(issue, by_path))
+    """The sort key of the issue within its section: effective priority, higher first; among equal ones, a blocker
+    before the issues waiting for it; then the issue's own tiebreaks."""
+    key = issue.sort_key(priority=effective_priority(issue, by_path))
+    return (*key[:2], -by_path.heights.get(issue.path.resolve(), 0), *key[2:])
 
 
 def note_index(tree, notes):

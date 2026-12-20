@@ -51,6 +51,7 @@ from muspel.render import (
     generate,
     history,
     history_markdown,
+    priority_text,
     roadmap_rows,
     text_table,
     unblocked_by,
@@ -376,7 +377,8 @@ def _print_issues(tree, text, as_json, paths=False):
     headers = ["ID", "STATUS", "PLAN", "P", "TYPE", "TITLE"]
     rows = []
     for item in json.loads(text)["issues"]:
-        priority = "?" if item["priority"] is None else f"{item['priority']:g}"
+        raised = item.get("raised_by")
+        priority = priority_text(item["priority"], item["effective_priority"] if raised else None, raised or "")
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
         row = [_ref(item), _shown_status(item), plan, priority, item.get("type", ""), item["title"]]
         rows.append([*row, item["path"]] if paths else row)

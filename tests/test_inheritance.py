@@ -12,9 +12,8 @@ HIGH = {"business_value": 8, "time_criticality": 8, "risk_reduction": 8, "job_si
 LOW = {"business_value": 1, "time_criticality": 1, "risk_reduction": 1, "job_size": 8}  # priority 0.4
 
 
-class InheritanceTest(TreeTestCase):
-    """A blocker ranks at the priority of the most urgent open issue that waits for it, directly or through a chain.
-    The issue `peer` (priority 3) sits in Now beside it."""
+class InheritanceFixture(TreeTestCase):
+    """Projects api and web; the issue `peer` (priority 3) sits in Now of api."""
 
     def setUp(self):
         super().setUp()
@@ -31,11 +30,16 @@ class InheritanceTest(TreeTestCase):
     def titles(self, project="api"):
         return [row[2].split("]")[0].lstrip("[") for row in self.rows(project)]
 
+
+class InheritanceTest(InheritanceFixture):
+    """A blocker ranks at the priority of the most urgent open issue that waits for it, directly or through a
+    chain."""
+
     def test_roadmap_blocker_of_higher_issue_ranks_above_its_peers(self):
         self.write_issue("api", "gate", title="Gate", **LOW)
         self.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
 
-        self.assertEqual(self.titles(), ["Gate", "Peer", "X"])
+        self.assertEqual(self.titles(), ["Gate", "X", "Peer"])
 
     def test_roadmap_raised_blocker_shows_both_priorities_and_the_source(self):
         self.write_issue("api", "gate", title="Gate", **LOW)
@@ -134,3 +138,60 @@ class InheritanceListTest(EpicTestCase):
     @staticmethod
     def score(values):
         return [arg for name, value in values.items() for arg in ("--score", f"{name}={value}")]
+
+
+class PurePriorityOrderTest(InheritanceFixture):
+    """muspel:68: the roadmap and `issue list` rank by effective priority alone; a blocker comes before what waits
+    for it on a tie, and a blocked issue keeps its place."""
+
+    def list_titles(self, project="api"):
+        from muspel.ops import list_json
+
+        rows = json.loads(list_json(self.tree, project=project))["issues"]
+        return [r["title"] for r in rows if r["plan"] == "now"]
+
+    def test_roadmap_blocked_issue_keeps_its_place_by_priority(self):
+        self.write_issue("api", "gate", title="Gate", **HIGH)
+        self.write_issue("api", "x", title="X", blocked_by=["gate.md"], business_value=8, risk_reduction=8)
+
+        self.assertEqual(self.titles(), ["Gate", "X", "Peer"])
+
+    def test_roadmap_blocker_ranks_before_its_waiter_on_a_tie(self):
+        self.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+        self.write_issue("api", "gate", title="Gate", **HIGH)
+
+        self.assertEqual(self.titles(), ["Gate", "X", "Peer"])
+
+    def test_roadmap_chain_ranks_each_blocker_before_its_waiter(self):
+        self.write_issue("api", "c", title="C", blocked_by=["b.md"], **LOW)
+        self.write_issue("api", "b", title="B", blocked_by=["a.md"], **LOW)
+        self.write_issue("api", "a", title="A", **LOW)
+        self.write_issue("api", "top", title="Top", blocked_by=["c.md"], **HIGH)
+
+        self.assertEqual(self.titles(), ["A", "B", "C", "Top", "Peer"])
+
+    def test_issue_list_ranks_as_the_roadmap(self):
+        self.write_issue("api", "gate", title="Gate", **LOW)
+        self.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+
+        self.assertEqual(self.list_titles(), self.titles())
+
+    def test_issue_list_ranks_sections_in_plan_order(self):
+        self.write_issue("api", "later", title="Later", plan="backlog", **HIGH)
+        self.write_issue("api", "soon", title="Soon", plan="next", **HIGH)
+
+        from muspel.ops import list_json
+
+        rows = json.loads(list_json(self.tree, project="api"))["issues"]
+        self.assertEqual([r["title"] for r in rows], ["Peer", "Soon", "Later"])
+
+
+class PriorityCellTest(EpicTestCase):
+    def test_issue_list_text_shows_effective_priority_and_source(self):
+        gate = self.issue("Gate", *InheritanceListTest.score(LOW))
+        x = self.issue("X", "--blocked-by", str(gate), *InheritanceListTest.score(HIGH))
+        ref = self.meta(x)["id"]
+
+        line = next(line for line in self.cli_ok("issue", "list").splitlines() if "Gate" in line)
+
+        self.assertIn(f"0.4 (24 from api:{ref})", line)

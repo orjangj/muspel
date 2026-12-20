@@ -353,7 +353,8 @@ def list_json(
     if types:
         issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
     by_path = note_index(tree, [*tree.issues(), *tree.todos()])
-    issues.sort(key=lambda i: (i.project, rank_key(i, by_path)))
+    section = {plan: n for n, plan in enumerate(PLANS)}
+    issues.sort(key=lambda i: (i.project, section.get(i.plan, len(PLANS)), rank_key(i, by_path)))
     return issues_json(tree, issues, sort=sort, by_path=by_path)
 
 

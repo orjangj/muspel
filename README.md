@@ -218,8 +218,8 @@ priority = (business_value + time_criticality + risk_reduction) / job_size
 
 The top is the cost of delay: what waiting costs. Dividing by the size puts quick, valuable work first. A serious
 bug with a quick fix (value 3, time 5, risk 8, size 2) gets 16 / 2 = 8.0. A month-long feature with no deadline
-(value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, the higher time criticality comes first,
-then the older note. The priority runs from 0.2 to 60; most issues land between 0.5 and 8.
+(value 5, time 1, risk 1, size 8) gets 7 / 8 = 0.9. Among equal priorities, a blocker comes before the issues that
+wait for it, then the higher time criticality, then the older note. The priority runs from 0.2 to 60; most issues land between 0.5 and 8.
 
 WSJF is an established model, and close to the one muspel used before: impact became business value, risk became
 risk reduction and complexity became job size. Time criticality is new.
@@ -299,15 +299,16 @@ muspel issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
 muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
 ```
 
-A blocked issue stays in its section but ranks after every unblocked one there, and the Blocked by column names
-what it waits for. `muspel issue list`, `todo list` and `epic list --children` show `blocked` as its status, and
+A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list`, `todo list` and `epic list --children` show `blocked` as its status, and
 `--status blocked` lists only those. The note itself keeps `status: open`: blocked is worked out from `blocked_by`
 each time, so it clears by itself when the blocker closes.
 
 A blocker ranks at the priority of the most urgent open issue that waits for it, directly or through a chain, the
 way priority inheritance works in a real-time scheduler. Say `Upgrade the driver` has priority 1.5 and
 `Retire the old importer`, priority 6, waits for it: the driver upgrade ranks as 6 in its section, and its P cell
-reads `1.5 (6 from shop:4)`. `muspel issue list --json` gives `effective_priority` and `raised_by`.
+reads `1.5 (6 from shop:4)`. Among equal priorities, a blocker ranks before the issues that wait for it, so the
+roadmap reads in the order the work can be done. `muspel issue list` ranks the same way, and `--json` gives
+`effective_priority` and `raised_by`.
 
 Only a waiter planned in the same section or an earlier one raises its blocker, so work planned for later does not
 reorder the work planned now. muspel never moves a note to another section: `muspel trial` warns when a blocker is
