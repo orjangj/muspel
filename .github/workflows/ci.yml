@@ -61,4 +61,4 @@ jobs:
           muspel --realm "$RUNNER_TEMP/realm" project add demo "Demo project"
           muspel issue new bug "Smoke test bug" -p demo --realm "$RUNNER_TEMP/realm"
           muspel --realm "$RUNNER_TEMP/realm" forge
-          muspel --realm "$RUNNER_TEMP/realm" trial
+          muspel --realm "$RUNNER_TEMP/realm" forge --check
