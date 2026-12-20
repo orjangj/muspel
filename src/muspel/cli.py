@@ -40,7 +40,6 @@ from muspel.ops import (
     notes_json,
     plan_link,
     projects_json,
-    prune,
     reopen_issue,
     reopen_todo,
     resolve_draft,
@@ -148,6 +147,11 @@ def build_parser():
     )
     p.add_argument("--strict", action="store_true", help="treat warnings as errors")
     p.add_argument(
+        "--prune",
+        action="store_true",
+        help="also delete closed notes older than retention_days, listing the files that link to them",
+    )
+    p.add_argument(
         "--fetch", action="store_true", help="first read the state of linked issues and pull requests through gh or twg"
     )
     p.add_argument("--json", action="store_true")
@@ -157,9 +161,6 @@ def build_parser():
     p.add_argument("--until", metavar="YYYY-MM-DD")
     p.add_argument("--wontfix", action="store_true", help="include issues closed as won't fix")
     p.add_argument("--json", action="store_true")
-    p = command(top, "burn", "delete closed notes older than retention_days")
-    p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--json", action="store_true", help="print the pruned notes and every file written and removed")
 
     # Projects.
     p = command(top, "list", "list epics, issues and todos in one table")
@@ -526,6 +527,8 @@ def _print_generated(tree, result, check):
         print(f"{'would number' if check else 'numbered'} {n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
     for path in result.deleted:
         print(f"{prefix}delete expired {path.relative_to(tree.root)}")
+        for linker in result.linked_from.get(path, ()):
+            print(f"  linked from {linker.relative_to(tree.root)}")
     for path in result.changed:
         print(f"{prefix}update {path.relative_to(tree.root)}")
     for move in result.moves:
@@ -926,7 +929,7 @@ def _run(args, env, cwd, today):
         fetched = fetch_upstream(tree, today=today) if args.fetch and not check else None
         if fetched and not args.json:
             _print_fetched(fetched)
-        result = generate(tree, today=today, check=check)
+        result = generate(tree, today=today, check=check, prune=args.prune)
         if args.json:
             print(
                 json.dumps(
@@ -937,6 +940,11 @@ def _run(args, env, cwd, today):
                         **_findings_json(tree, findings),
                         "changed": [str(p.relative_to(tree.root)) for p in result.changed],
                         "deleted": [str(p.relative_to(tree.root)) for p in result.deleted],
+                        "linked_from": {
+                            str(p.relative_to(tree.root)): [str(f.relative_to(tree.root)) for f in files]
+                            for p, files in result.linked_from.items()
+                            if files
+                        },
                         "moves": [m.to_json(tree.root) for m in result.moves],
                         "numbered": [
                             {
@@ -972,30 +980,6 @@ def _run(args, env, cwd, today):
         print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
         if args.json:
             print()
-    elif args.command == "burn":
-        touched = Touched()
-        pruned = prune(tree, today=today, dry_run=args.dry_run, touched=touched)
-        if pruned and not args.dry_run:
-            generated = _generated_touched(generate(tree, today=today))
-            for path in generated.written:
-                touched.write(path)
-            for path in generated.removed:
-                touched.remove(path)
-        if args.json:
-            rows = [{"path": str(i.path), "linked_from": [str(p) for p in i.linked_from]} for i in pruned]
-            print(
-                json.dumps(
-                    {"version": JSON_VERSION, "dry_run": args.dry_run, "pruned": rows, **touched.to_json()}, indent=2
-                )
-            )
-            return 0
-        verb = "would delete" if args.dry_run else "deleted"
-        for item in pruned:
-            print(f"{verb} {item.path.relative_to(tree.root)}")
-            for linker in item.linked_from:
-                print(f"  linked from {linker.relative_to(tree.root)}")
-        if not pruned:
-            print("nothing expired")
     return 0
 
 

@@ -559,10 +559,11 @@ class Move:
 @dataclass
 class Generated:
     changed: list  # files whose content differs from what generate writes
-    deleted: list  # expired notes removed by on_expiry = "delete"
+    deleted: list  # expired notes removed by --prune or on_expiry = "delete"
     moves: list = field(default_factory=list)  # Move, for each project roadmap that had a generated block
     numbered: list = field(default_factory=list)  # Numbered, for each note that got an id or a new file name
     renamed: object = None  # Touched: the notes numbering wrote and removed
+    linked_from: dict = field(default_factory=dict)  # deleted note: the files that link to it
 
 
 def _rows(text, folder):
@@ -639,17 +640,21 @@ def _moves(project, old, new, notes):
     return sorted(moves, key=where)
 
 
-def generate(tree, today, check=False):
-    """Number the notes that need it, then rewrite every roadmap and HISTORY.md. With check, write and delete
-    nothing; report what would change."""
+def generate(tree, today, check=False, prune=False):
+    """Number the notes that need it, then rewrite every roadmap and HISTORY.md. With prune, or with
+    on_expiry = "delete", also delete closed notes past retention_days. With check, write and delete nothing;
+    report what would change."""
     from muspel.ops import Touched, number_notes
+    from muspel.ops import prune as expired_notes
 
     renamed = Touched()
     numbered = number_notes(tree, dry_run=check, touched=renamed)
     issues = tree.issues()
-    deleted = []
-    if tree.config.on_expiry == "delete":
-        deleted = [i.path for i in issues if i.expired(today, tree.config.retention_days)]
+    deleted, linked_from = [], {}
+    if prune or tree.config.on_expiry == "delete":
+        for item in expired_notes(tree, today, dry_run=True):
+            deleted.append(item.path)
+            linked_from[item.path] = item.linked_from
         issues = [i for i in issues if i.path not in deleted]
     todos = tree.todos()
     epics = tree.epics()
@@ -689,7 +694,7 @@ def generate(tree, today, check=False):
             path.unlink()
         for path in changed:
             path.write_text(outputs[path])
-    return Generated(changed, deleted, moves, numbered, renamed)
+    return Generated(changed, deleted, moves, numbered, renamed, linked_from)
 
 
 def project_roadmap(tree, name, content):

@@ -152,7 +152,7 @@ def _validate(issue, tree, today, projects, repos_of):
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
         days = tree.config.retention_days
-        warnings.append(f"closed more than {days} days ago (expired); `muspel burn` deletes it")
+        warnings.append(f"closed more than {days} days ago (expired); `muspel forge --prune` deletes it")
     return errors, warnings
 
 

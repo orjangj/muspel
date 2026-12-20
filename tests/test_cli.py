@@ -319,11 +319,41 @@ class NewCheckGenerateShowTest(CliTestCase):
             path.read_text().replace("status: open", "status: done").replace("since: 2026-12-17", "since: 2024-01-01")
         )
 
-        code, out, _ = self.run_cli("burn", "--dry-run")
+        self.run_cli("forge")
+
+        code, out, _ = self.run_cli("forge", "--check", "--prune")
+
+        self.assertEqual(code, 1)
+        self.assertIn("would delete expired projects/api/issues/1-ancient.md", out)
+        self.assertTrue(path.exists())
+
+    def test_forge_prune_deletes_expired_and_lists_linkers(self):
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Ancient")[1].strip())
+        path.write_text(
+            path.read_text().replace("status: open", "status: done").replace("since: 2026-12-17", "since: 2024-01-01")
+        )
+        linker = Path(self.run_cli("issue", "new", "-p", "api", "task", "Linker")[1].strip())
+        linker.write_text(linker.read_text() + "\nSee [it](1-ancient.md).\n")
+
+        code, out, _ = self.run_cli("forge", "--prune")
 
         self.assertEqual(code, 0)
-        self.assertIn("ancient.md", out)
+        self.assertFalse(path.exists())
+        self.assertIn("delete expired projects/api/issues/1-ancient.md", out)
+        self.assertIn("  linked from projects/api/issues/2-linker.md", out)
+
+    def test_forge_without_prune_keeps_expired_notes(self):
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "Ancient")[1].strip())
+        path.write_text(
+            path.read_text().replace("status: open", "status: done").replace("since: 2026-12-17", "since: 2024-01-01")
+        )
+
+        self.run_cli("forge")
+
         self.assertTrue(path.exists())
+
+    def test_burn_command_is_gone(self):
+        self.assertEqual(self.run_cli("burn")[0], 2)
 
 
 if __name__ == "__main__":

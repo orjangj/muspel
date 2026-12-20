@@ -18,7 +18,7 @@ document went to 4 together. When `effective_priority` was added to issue rows, 
 ## Paths
 
 A note's `path` is relative to the realm. The files a command wrote or deleted, in `written` and `removed`, and the
-paths in `realm list`, `burn`, `issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
+paths in `issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
 
 ## Notes
 
@@ -391,7 +391,7 @@ $ muspel forge --json
     {
       "path": "projects/shop/issues/6-drop-the-old-export.md",
       "level": "warning",
-      "message": "closed more than 365 days ago (expired); `muspel burn` deletes it"
+      "message": "closed more than 365 days ago (expired); `muspel forge --prune` deletes it"
     },
     {
       "path": "projects/web/issues/1-slow-product-page.md",
@@ -409,6 +409,7 @@ $ muspel forge --json
     "ROADMAP.md"
   ],
   "deleted": [],
+  "linked_from": {},
   "moves": [
     {
       "project": "shop",
@@ -453,21 +454,86 @@ $ muspel forge --json
 }
 ```
 
-`muspel burn` gives the notes it deleted, or would delete with `--dry-run`, and for each the notes that link to it.
+`muspel forge --prune` also deletes closed notes past the retention period. `deleted` lists them, and
+`linked_from` gives, for each one that other files link to, those files. With `--check` it deletes nothing.
 
 ```console
-$ muspel burn --dry-run --json
+$ muspel forge --prune --json
 {
   "version": 4,
-  "dry_run": true,
-  "pruned": [
+  "check": false,
+  "issues": 4,
+  "todos": 1,
+  "errors": 0,
+  "warnings": 2,
+  "findings": [
     {
-      "path": "~/notes/projects/shop/issues/6-drop-the-old-export.md",
-      "linked_from": []
+      "path": "projects/shop/issues/6-drop-the-old-export.md",
+      "level": "warning",
+      "message": "closed more than 365 days ago (expired); `muspel forge --prune` deletes it"
+    },
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "level": "warning",
+      "message": "not scored"
     }
   ],
-  "written": [],
-  "removed": []
+  "changed": [
+    "projects/shared/ROADMAP.md",
+    "projects/shared/HISTORY.md",
+    "projects/shop/ROADMAP.md",
+    "projects/shop/HISTORY.md",
+    "projects/web/ROADMAP.md",
+    "projects/web/HISTORY.md",
+    "ROADMAP.md"
+  ],
+  "deleted": [
+    "projects/shop/issues/6-drop-the-old-export.md"
+  ],
+  "linked_from": {},
+  "moves": [
+    {
+      "project": "shop",
+      "title": "Cart total ignores discounts",
+      "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
+      "from": "new",
+      "to": "now:1"
+    },
+    {
+      "project": "shop",
+      "title": "Pay by invoice",
+      "path": "projects/shop/issues/3-pay-by-invoice.md",
+      "from": "new",
+      "to": "backlog:1"
+    },
+    {
+      "project": "shop",
+      "title": "Renew the TLS certificate",
+      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
+      "from": "new",
+      "to": "todos:1"
+    },
+    {
+      "project": "web",
+      "title": "Slow product page",
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "from": "new",
+      "to": "backlog:1"
+    }
+  ],
+  "numbered": [],
+  "written": [
+    "~/notes/projects/shared/ROADMAP.md",
+    "~/notes/projects/shared/HISTORY.md",
+    "~/notes/projects/shop/ROADMAP.md",
+    "~/notes/projects/shop/HISTORY.md",
+    "~/notes/projects/web/ROADMAP.md",
+    "~/notes/projects/web/HISTORY.md",
+    "~/notes/ROADMAP.md"
+  ],
+  "removed": [
+    "~/notes/projects/shop/issues/6-drop-the-old-export.md"
+  ]
 }
 ```
 

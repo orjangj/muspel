@@ -46,7 +46,7 @@ class JsonDocTest(unittest.TestCase):
         commands = {args.split(" -")[0] for args, _ in examples(DOC.read_text())}
         names = ["issue list", "issue search", "issue transfer", "todo list", "epic list", "epic from-issue", "list"]
         names += ["draft list", "draft convert"]
-        names += ["project list", "history", "forge", "burn"]
+        names += ["project list", "history", "forge"]
         for name in names:
             with self.subTest(name):
                 self.assertTrue(any(c.startswith(name) for c in commands))

@@ -494,9 +494,8 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm init <path>` | Creates a realm and makes it your realm |
 | `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
-| `muspel forge [--check \| --fetch] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
+| `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
-| `muspel burn [--dry-run] [--json]` | Deletes closed notes older than the retention period, and lists the notes that link to them |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
@@ -529,7 +528,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 
 `muspel <command> --help` shows every option.
 
-When the realm sits inside a larger git repository, commit only the files a command changed. `forge`, `burn`,
+When the realm sits inside a larger git repository, commit only the files a command changed. `forge`,
 `issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` take `--json` and list them as absolute paths, in `written` and `removed`,
 ready to name after `git commit --`:
 
@@ -634,8 +633,9 @@ ends, and that is the problem muspel was made for.
 | `ask` | At the end of the turn, it lists the findings not yet in a note and offers to write them |
 | `off` | Nothing; findings are written down only when you ask |
 
-With `on_expiry = "drop"`, an expired note stays until you run `muspel burn`, and `history` can still report on
-it. `muspel forge --check` lists expired notes as warnings.
+With `on_expiry = "drop"`, an expired note stays until you run `muspel forge --prune`, and `history` can still
+report on it. `muspel forge --check` lists expired notes as warnings, and `muspel forge --check --prune` lists
+what `--prune` would delete, with the notes that link to each, without deleting anything.
 
 The realm has its own `muspel.toml`, committed with it. Where your realm is, is per machine, in
 `~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel realm` commands write it; you can also
@@ -709,9 +709,8 @@ world took shape there. muspel does the same for work: raw ideas, bugs and featu
 ranked and planned.
 
 The myth is where muspel started, not a vocabulary to learn. The notes have plain names: drafts, issues, epics
-and todos. A few commands keep the theme where the word still says what they do: a `realm` holds your projects,
-`forge` puts the notes to the test and makes the roadmaps from them before anything is filed upstream, and `burn`
-deletes closed notes past their time.
+and todos. Two words keep the theme where they still say what they mean: a `realm` holds your projects, and `forge` puts
+the notes to the test and makes the roadmaps from them before anything is filed upstream.
 
 ## License
 

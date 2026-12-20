@@ -236,7 +236,7 @@ and writes nothing, so fix each one and run it again. After the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
 When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
-`forge`, `burn`, `issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` with `--json` and take the paths from `written` and
+`forge`, `issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` with `--json` and take the paths from `written` and
 `removed`, plus the notes you edited yourself.
 
 ## Findings

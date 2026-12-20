@@ -55,13 +55,14 @@ class WrittenPathsTest(EpicTestCase):
         text = expired.read_text().replace("since: 2026-12-17", "since: 2020-01-01")
         expired.write_text(text)
 
-        data = self.json_of("burn")
+        data = self.json_of("forge", "--prune")
 
         self.assertEqual(data["removed"], [str(expired)])
         self.assertIn(str(self.root / "projects" / "api" / "ROADMAP.md"), data["written"])
 
     def test_prune_dry_run_json_writes_nothing(self):
-        data = self.json_of("burn", "--dry-run")
+        self.json_of("forge")
+        data = self.json_of("forge", "--check", "--prune")
 
         self.assertEqual((data["written"], data["removed"]), ([], []))
 
