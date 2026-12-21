@@ -17,6 +17,13 @@ def run(env, root, *args, today=TODAY):
     return code, out.getvalue(), err.getvalue()
 
 
+def fill(path, old, new):
+    """Replace the first old in the note at path with new."""
+    text = path.read_text()
+    assert old in text, path
+    path.write_text(text.replace(old, new, 1))
+
+
 def build(env, root):
     """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this
     month and one closed over a year ago, and a todo. Its roadmaps are not forged yet."""
@@ -71,3 +78,12 @@ def build(env, root):
     ok("issue", "close", "shop:6", "--wontfix", today=datetime.date(2025, 7, 1))
     ok("issue", "new", "task", "Slow product page", "-p", "web")
     ok("draft", "new", "Gift cards", "-p", "shop")
+    # Say what is true when each open note is done, so check warns only about the unscored issue in web.
+    shop = root / "projects" / "shop"
+    fill(shop / "epics" / "1-checkout-rework.md", "## Done when\n", "## Done when\n\nCheckout takes two steps.\n")
+    bug = "## Symptom\n\n- Observed: the total ignores discounts.\n- Expected: discounts lower the total.\n"
+    fill(shop / "issues" / "2-cart-total-ignores-discounts.md", "## Symptom\n", bug)
+    fill(shop / "issues" / "2-cart-total-ignores-discounts.md", "## Trigger\n", "## Trigger\n\n1. Add a discount.\n")
+    done_when = "## Done when\n"
+    fill(shop / "issues" / "3-pay-by-invoice.md", done_when, done_when + "\nAn order can be paid by invoice.\n")
+    fill(shop / "todos" / "4-renew-the-tls-certificate.md", done_when, done_when + "\nThe new certificate is live.\n")

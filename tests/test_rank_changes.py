@@ -128,7 +128,7 @@ class GenerateCliMovesTest(CliTestCase):
                 "update projects/api/ROADMAP.md",
                 "update ROADMAP.md",
                 'api: "Second" new -> backlog:2',
-                "2 issues, 0 errors, 2 warnings",
+                "2 issues, 0 errors, 4 warnings",
             ],
         )
 

@@ -18,6 +18,7 @@ from muspel.model import (
     is_one_line,
     parse_date,
     parse_note,
+    section,
 )
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
@@ -25,6 +26,13 @@ from muspel.scoring import DERIVED, OLD_SCORE_KEYS, OLD_SCORE_VALUES
 from muspel.tree import CONFIG_FILE, PROJECT_FILE
 
 GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
+# A line of a bug's Symptom that names the actual or the expected behaviour: "- Observed: …", "**Expected:** …".
+ACTUAL = re.compile(r"^[\s*_-]*(observed|actual)\b", re.I | re.M)
+EXPECTED = re.compile(r"^[\s*_-]*expected\b", re.I | re.M)
+# A Done when that holds for any epic: "Every child is closed.", "All child issues are done".
+CHILDREN_ONLY = re.compile(
+    r"(every|all)( child)? (child|children|issues?|notes?)( are| is)? (filed or )?(closed|done)\.?", re.I
+)
 
 
 @dataclass
@@ -148,12 +156,37 @@ def _validate(issue, tree, today, projects, repos_of):
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)
 
+    warnings += _outcome_warnings(issue, "bug" if kind == "bug" else "issue")
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
         days = tree.config.retention_days
         warnings.append(f"closed more than {days} days ago (expired); `muspel forge --prune` deletes it")
     return errors, warnings
+
+
+def _outcome_warnings(note, kind):
+    """Warnings for an open note that does not say what is true when it is done.
+
+    A bug says it in its Symptom (the actual and the expected behaviour) and Trigger (a step that reproduces it);
+    an issue, todo or epic in `## Done when`. An epic's Done when must say more than that its children are closed.
+    """
+    if not note.is_open:
+        return []
+    if kind == "bug":
+        warnings = []
+        symptom = section(note.body, "Symptom")
+        if not (ACTUAL.search(symptom) and EXPECTED.search(symptom)):
+            warnings.append("`## Symptom` does not give the actual and the expected behaviour")
+        if not section(note.body, "Trigger"):
+            warnings.append("`## Trigger` is empty: give at least one step that reproduces the bug")
+        return warnings
+    done_when = section(note.body, "Done when")
+    if not done_when:
+        return ["no `## Done when`: say what is true when it is done"]
+    if kind == "epic" and CHILDREN_ONLY.fullmatch(done_when):
+        return ["`## Done when` only says every child is closed: say what is true at the end"]
+    return []
 
 
 def _repos_and_uses(meta):
@@ -366,9 +399,11 @@ def check_tree(tree, today):
     findings += _cycle_errors([*tree.issues(), *tree.todos()])
     for todo in tree.todos():
         findings += [Finding(todo.path, "error", e) for e in validate_todo(todo)]
+        findings += [Finding(todo.path, "warning", w) for w in _outcome_warnings(todo, "todo")]
     findings += [Finding(p, "warning", "no frontmatter; not a todo yet") for p in tree.unmigrated_todos()]
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
+        findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
     findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
     for draft in tree.drafts():
         findings += [Finding(draft.path, "error", e) for e in validate_draft(draft)]

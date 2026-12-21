@@ -192,7 +192,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 
 **Score.** You score, not the user, with WSJF. Score only a note that says what is true when it is done
 (`## Done when`; for a bug, Symptom and Trigger): without it, job_size and business_value are guesses. If the
-note has none, write it first. If the user cannot say what is true at the end, leave the note unscored and ask
+note has none, write it first; `forge` warns about each open note without one. If the user cannot say what is true at the end, leave the note unscored and ask
 whether it is an investigation (done when its question is answered), findings to split into issues, or a draft.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8

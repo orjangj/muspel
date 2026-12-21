@@ -6,7 +6,7 @@ from muspel.check import check_tree
 from muspel.model import dump_frontmatter, parse_note
 from muspel.ops import new_epic, new_issue, new_todo, number_notes, transfer_issue
 from muspel.render import generate
-from tests.helpers import DEFAULT_META, TreeTestCase
+from tests.helpers import DEFAULT_META, DONE_WHEN, TreeTestCase
 from tests.test_cli import CliTestCase
 
 TODAY = datetime.date(2026, 12, 17)
@@ -32,7 +32,7 @@ class NoteIdTestCase(TreeTestCase):
         path = self.root / "projects" / project / folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         merged = {**DEFAULT_META, **meta} if folder == "issues" else {"status": "open", "since": "2026-12-01", **meta}
-        path.write_text(dump_frontmatter(merged) + f"\n# {name}\n")
+        path.write_text(dump_frontmatter(merged) + f"\n# {name}\n{DONE_WHEN}")
         return path
 
     def findings(self, level):

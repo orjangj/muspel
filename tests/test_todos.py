@@ -6,7 +6,7 @@ from pathlib import Path
 from muspel.check import check_tree
 from muspel.model import dump_frontmatter, parse_note
 from muspel.render import generate, resolve_ref
-from tests.helpers import TreeTestCase
+from tests.helpers import DONE_WHEN, TreeTestCase
 from tests.test_cli import CliTestCase
 
 TODAY = datetime.date(2026, 12, 17)
@@ -23,6 +23,8 @@ class TodoTestCase(TreeTestCase):
         merged = {k: v for k, v in {**first, **TODO_META, **meta}.items() if v is not None}
         path = self.root / "projects" / project / "todos" / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)
+        if "## Done when" not in body:
+            body += DONE_WHEN
         path.write_text(dump_frontmatter(merged) + f"\n# {title or slug}\n\n{body}")
         return path
 
@@ -369,7 +371,7 @@ class TodoCliTest(CliTestCase):
 
         _, out, _ = self.run_cli("forge", "--check")
 
-        self.assertEqual(out.splitlines()[-1], "1 issues, 1 todos, 0 errors, 1 warnings")
+        self.assertEqual(out.splitlines()[-1], "1 issues, 1 todos, 0 errors, 3 warnings")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ import datetime
 import unittest
 
 from muspel.check import check_tree
-from tests.helpers import TreeTestCase
+from tests.helpers import DONE_WHEN, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -169,7 +169,8 @@ class CheckTest(TreeTestCase):
     def test_check_parent_epic_passes(self):
         epic = self.root / "projects" / "api" / "epics" / "login.md"
         epic.parent.mkdir(parents=True)
-        epic.write_text("---\nid: 9\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Login\n")
+        front = "---\nid: 9\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n"
+        epic.write_text(f"{front}\n# Login\n{DONE_WHEN}")
         self.write_issue("api", "x", parent="../epics/login.md")
 
         self.assertEqual(self.messages(), [])

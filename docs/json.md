@@ -393,7 +393,7 @@ $ muspel forge --json
   "issues": 5,
   "todos": 1,
   "errors": 0,
-  "warnings": 2,
+  "warnings": 3,
   "findings": [
     {
       "path": "projects/shop/issues/6-drop-the-old-export.md",
@@ -404,6 +404,11 @@ $ muspel forge --json
       "path": "projects/web/issues/1-slow-product-page.md",
       "level": "warning",
       "message": "not scored"
+    },
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "level": "warning",
+      "message": "no `## Done when`: say what is true when it is done"
     }
   ],
   "changed": [
@@ -472,7 +477,7 @@ $ muspel forge --prune --json
   "issues": 4,
   "todos": 1,
   "errors": 0,
-  "warnings": 2,
+  "warnings": 3,
   "findings": [
     {
       "path": "projects/shop/issues/6-drop-the-old-export.md",
@@ -483,6 +488,11 @@ $ muspel forge --prune --json
       "path": "projects/web/issues/1-slow-product-page.md",
       "level": "warning",
       "message": "not scored"
+    },
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "level": "warning",
+      "message": "no `## Done when`: say what is true when it is done"
     }
   ],
   "changed": [
