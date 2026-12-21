@@ -50,7 +50,7 @@ from muspel.tree import (
 
 BUILTIN_TEMPLATES = {
     "bug": ["Symptom", "Trigger", "Mechanism", "Fix direction", "Scope", "Open questions", "Verification"],
-    "feature": ["Problem", "Proposal", "Scope", "Open questions"],
+    "feature": ["Problem", "Proposal", "Scope", "Open questions", "Done when"],
     "task": ["Goal", "Steps", "Done when"],
 }
 SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if sub}
@@ -723,7 +723,7 @@ def new_epic(tree, project, title, today, due="", draft=None):
     if errors:
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
-    body = _draft_body(draft, folder) if draft else "## Goal"
+    body = _draft_body(draft, folder) if draft else "## Goal\n\n## Done when"
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
     if not draft:
         _take_ids(tree, project, number + 1)

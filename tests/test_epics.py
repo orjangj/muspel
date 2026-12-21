@@ -50,6 +50,12 @@ class EpicNewTest(EpicTestCase):
         meta = self.meta(path)
         self.assertEqual((meta["status"], str(meta["due"])), ("open", "2027-01-31"))
 
+    def test_epic_new_writes_goal_and_done_when_sections(self):
+        path = self.epic("Login rework")
+
+        text = path.read_text()
+        self.assertLess(text.index("## Goal\n"), text.index("## Done when\n"))
+
     def test_epic_new_bad_due_fails_and_writes_nothing(self):
         code, _, err = self.run_cli("epic", "new", "Login rework", "-p", "api", "--due", "soon")
 

@@ -274,6 +274,11 @@ class NewIssueTest(RepoTestCase):
         self.assertEqual(meta["evidence"], ["assumed"])
         self.assertIn("## Mechanism", body)
 
+    def test_new_issue_feature_ends_with_done_when_section(self):
+        _, _, _, body = self.new("api", "feature", "Export roadmaps")
+
+        self.assertTrue(body.rstrip().endswith("## Done when"))
+
     def test_new_issue_shared_lists_no_projects(self):
         _, meta, _, _ = self.new("shared", "task", "Both")
 
