@@ -66,12 +66,24 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   `projects: []` or at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
-- An epic groups the issues and todos that serve one goal (`muspel epic new <title> [--due]`, in
+- Every issue, todo and epic says what is true when it is done, in `## Done when`, before it gets a score.
+  Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
+  due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
+  each, and at least one step that reproduces it. Its Verification says how to show the fix.
+- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due]`, in
   `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
   always an epic; a todo's is an epic or the issue it serves. When `forge` warns that a parent is an issue,
   suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
-  issue's own into a new issue under the epic. Use an epic only for parts that each deliver a result of
-  their own; steps toward one result stay in one issue.
+  issue's own into a new issue under the epic.
+- Write an epic only when its outcome has a `## Done when` of its own and takes at least three issues, each
+  delivering a result of its own. "Every child is closed" holds for any group, so it is not an outcome.
+  "Release api 1.0", done when 1.0 is tagged and its changelog lists every change since 0.9, is an epic.
+  These are not:
+  - Steps toward one result: one issue, with the steps in its body.
+  - Two issues, one waiting for the other: two issues linked with `blocked_by`.
+  - Findings from one source, such as "Findings from the api review": one issue per finding, each naming the
+    source in its text.
+  - Work that shares an area, such as "CI fixes": issues of their own, unless they serve one outcome.
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
   Do it whenever a note's goal or steps say it needs another note's work ("reuses the delete command", "after
   api:14"): ranking reads only `blocked_by`, never the prose. Say in your reply which links you set.
@@ -127,7 +139,7 @@ and each draft. Propose one action per draft in one table, with columns `#`, `ID
 | convert `feature`, `new` or `enhancement` | An idea that adds or changes behaviour, and fits one issue: one outcome |
 | convert `task`, `maintenance` | Work that changes no behaviour: an upgrade, a cleanup |
 | convert `investigation` | An unknown that has to be answered before anyone can say what the work is |
-| convert `epic` | An idea that needs several issues for one goal, or a design proposal (an RFC) accepted for work |
+| convert `epic` | An idea that needs at least three issues for one outcome, or a design proposal (an RFC) accepted for work |
 | merge into `<ref>` | An existing note already covers it: `muspel draft merge <draft> --into <note>` |
 | delete | Not worth doing, already done, or no longer true |
 | keep | Not enough is known to judge it; say what would settle it |
@@ -140,7 +152,7 @@ Apply only the rows the user approves; triage is a planning decision. Never conv
 2. `muspel draft convert <draft> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. For
    an issue, give the scores (see Score) and the plan the user approved; for an epic, only `--due`.
 3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
-   epic: Goal), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
+   epic: Goal and Done when), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
 4. For an epic, write its first child issues with `--parent <epic>`, or list them in the epic if the user wants
    to plan them later.
 
@@ -151,7 +163,8 @@ document, and the work is planned as its child issues.
 ## Workflows
 
 **Write down work.** First check for a note that already covers it: `muspel issue search <words> --json`. Then
-run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections. For a bug, set the
+run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections, starting with
+`## Done when` (for a bug, Symptom and Trigger). For a bug, set the
 evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
 
 **Write the title.** The title names the note in every table, and its first 80 characters, after the note's id,
@@ -173,10 +186,14 @@ Split only when parts deliver results on their own, each worth closing even if t
 - Write one note per such part, scored on its own impact, not the goal's.
 - Several symptoms of one root cause stay one bug: never cut a Mechanism chain apart.
 - A step whose whole value is another note's value is a step in that note, or a todo under it, not an issue.
-- Put the parts under one epic, and set `blocked_by` where one part must wait for another.
+- Put three or more parts under one epic; two parts need no epic. Set `blocked_by` where one part must wait for
+  another.
 - Show the proposed split to the user before writing more than one note.
 
-**Score.** You score, not the user, with WSJF.
+**Score.** You score, not the user, with WSJF. Score only a note that says what is true when it is done
+(`## Done when`; for a bug, Symptom and Trigger): without it, job_size and business_value are guesses. If the
+note has none, write it first. If the user cannot say what is true at the end, leave the note unscored and ask
+whether it is an investigation (done when its question is answered), findings to split into issues, or a draft.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8
 --score job_size=2`. Ask "is there a deadline?" and set `--due YYYY-MM-DD` when there is one; time_criticality
