@@ -102,6 +102,10 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
 - Delete a note with `muspel issue|todo|epic delete`, only when it holds nothing worth keeping (noise). A note
   whose text matters elsewhere is merged instead: `muspel issue|todo|epic merge <note> --into <other>`, then edit
   the appended `## Merged from` section into place. Never `rm` a note. Run `muspel forge` after either.
+- When unsure whether a note is noise, ask the user, and name what each choice loses: a delete drops the note's
+  text and leaves no link to it; a merge keeps the text in the other note and repoints the links.
+- Before a cleanup of several notes, show one table (note, delete or merge, into, reason) and wait for a yes
+  before changing any of them.
 - Change a note's title with `muspel issue|todo|epic edit <note> --title "<title>" --json`, never by hand: it
   renames the file and rewrites links inside the realm. muspel writes nothing outside the realm, so search the
   folders around it for the old file name from `removed` and fix those links yourself.
