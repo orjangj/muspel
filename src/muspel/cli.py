@@ -1089,6 +1089,20 @@ def _hook(event, stdin, env, today):
 
 
 def main(argv=None, env=None, cwd=None, today=None, stdin=None):
+    """Run muspel. A reader that closes stdout early, such as `head`, ends it with status 1 and no traceback, as the
+    Python docs recommend in their note on SIGPIPE."""
+    try:
+        code = _main(argv, env, cwd, today, stdin)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:
+        # Point stdout at /dev/null so the flush at exit does not raise again.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        return 1
+
+
+def _main(argv, env, cwd, today, stdin):
     env = os.environ if env is None else env
     cwd = Path(cwd or os.getcwd())
     today = today or datetime.date.today()
