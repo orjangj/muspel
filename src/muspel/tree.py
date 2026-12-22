@@ -403,9 +403,10 @@ class Tree:
     def _unmigrated(self, kind):
         return [p for name in self.projects() for p in self._notes(name, kind) if self._parse(p)[0] is None]
 
-    def todos(self):
+    def todos(self, epics=None):
+        """The todos. epics: the realm's epics when the caller has them, for the due dates todos inherit."""
         todos = self._dated("todos", Todo)
-        dues = self._epic_dues()
+        dues = self._epic_dues(epics)
         for todo in todos:
             todo.inherited_due = self._inherited_due(todo.path, todo.meta, dues)
         return todos
@@ -425,16 +426,18 @@ class Tree:
     def unmigrated_drafts(self):
         return self._unmigrated("drafts")
 
-    def _epic_dues(self):
-        return {e.path.resolve(): e.due for e in self.epics() if e.due is not None}
+    def _epic_dues(self, epics=None):
+        epics = self.epics() if epics is None else epics
+        return {e.path.resolve(): e.due for e in epics if e.due is not None}
 
     def _inherited_due(self, path, meta, dues):
         parent = meta.get("parent")
         return dues.get((path.parent / str(parent)).resolve()) if parent else None
 
-    def issues(self):
+    def issues(self, epics=None):
+        """The issues. epics: the realm's epics when the caller has them, for the due dates issues inherit."""
         result = []
-        dues = self._epic_dues()
+        dues = self._epic_dues(epics)
         for name in self.projects():
             for path in self._notes(name):
                 meta, title, body = self._parse(path)

@@ -40,6 +40,17 @@ class ParseOnceTest(CliTestCase):
         self.assertEqual(len(texts), len(set(texts)))
         self.assertGreaterEqual(len(texts), len(list(self.root.glob("projects/*/*/*.md"))))
 
+    def test_list_loads_each_kind_of_note_once(self):
+        calls = {}
+        for kind in ("issues", "todos", "epics", "drafts"):
+            calls[kind] = mock.patch.object(Tree, kind, autospec=True, side_effect=getattr(Tree, kind))
+        mocks = {kind: patch.start() for kind, patch in calls.items()}
+        self.addCleanup(mock.patch.stopall)
+
+        self.ok("list", "--json")
+
+        self.assertEqual({kind: m.call_count for kind, m in mocks.items()}, {k: 1 for k in mocks})
+
     def test_a_note_written_during_the_run_is_parsed_again(self):
         tree = Tree(self.root)
         tree.issues()

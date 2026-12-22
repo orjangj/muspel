@@ -378,6 +378,25 @@ def _sorted(rows, sort):
     return sorted(rows, key=SORTS[sort]) if SORTS[sort] else rows
 
 
+@dataclass
+class Notes:
+    """Every note of the realm, loaded once for one command, with the index and refs the JSON builders need."""
+
+    issues: list
+    todos: list
+    epics: list
+    drafts: list
+    by_path: dict  # a NoteIndex of the issues and todos
+    refs: dict  # {resolved path: `<project>:<id>`} of every note that has an id
+
+
+def load_notes(tree):
+    epics = tree.epics()
+    issues, todos, drafts = tree.issues(epics=epics), tree.todos(epics=epics), tree.drafts()
+    refs = {n.path.resolve(): n.ref for n in [*issues, *todos, *epics, *drafts] if n.ref}
+    return Notes(issues, todos, epics, drafts, note_index(tree, [*issues, *todos]), refs)
+
+
 def list_json(
     tree,
     project=None,
@@ -388,34 +407,34 @@ def list_json(
     parent=None,
     sort="rank",
     types=None,
+    notes=None,
 ):
     """Open issues, or all with include_closed, or those with one status. parent: an epic's path; only its issues.
-    types: types or subtypes; only issues of one of them."""
-    issues = tree.issues() if parent is None else epic_children(parent, tree.issues())
+    types: types or subtypes; only issues of one of them. notes: the realm's notes when the caller has loaded them."""
+    notes = notes or load_notes(tree)
+    issues = list(notes.issues) if parent is None else epic_children(parent, notes.issues)
     if project:
         tree.require_project(project)
         issues = [i for i in issues if i.project == project or (i.project == SHARED and project in i.projects)]
     if plan:
         issues = [i for i in issues if i.plan == plan and i.is_open]
-    issues = _with_status(tree, issues, status, include_closed)
+    issues = _with_status(issues, status, include_closed, notes.by_path)
     if unscored:
         issues = [i for i in issues if i.is_open and not i.scored]
     if types:
         issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
-    by_path = note_index(tree, [*tree.issues(), *tree.todos()])
     section = {plan: n for n, plan in enumerate(PLANS)}
-    issues.sort(key=lambda i: (i.project, section.get(i.plan, len(PLANS)), rank_key(i, by_path)))
-    return issues_json(tree, issues, sort=sort, by_path=by_path)
+    issues.sort(key=lambda i: (i.project, section.get(i.plan, len(PLANS)), rank_key(i, notes.by_path)))
+    return issues_json(tree, issues, sort=sort, notes=notes)
 
 
 REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
 
 
-def _with_status(tree, notes, status, include_closed):
+def _with_status(notes, status, include_closed, by_path):
     """The notes with status, where `blocked` means open with an open blocker; with no status, the open ones, or
     all with include_closed."""
     if status == BLOCKED:
-        by_path = note_index(tree, [*tree.issues(), *tree.todos()])
         return [n for n in notes if n.is_open and open_blockers(n, by_path)]
     if status:
         return [n for n in notes if n.status == status]
@@ -427,14 +446,15 @@ def notes_json(tree, project=None, status=None, include_closed=False, sort="rank
     issues by project, section and rank. sort: a key of SORTS, applied to each list but the drafts, which keep the
     order they were written in. types: only issues of these types or subtypes, and no drafts, epics or todos, which
     have no type. Drafts are open notes, so a status other than open leaves them out."""
-    kwargs = {"project": project, "status": status, "include_closed": include_closed}
+    notes = load_notes(tree)
+    kwargs = {"project": project, "status": status, "include_closed": include_closed, "notes": notes}
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = json.loads(list_json(tree, **kwargs, types=types))["issues"]
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
     with_drafts = not types and status in (None, "open")
     data = {
         **json_header(tree.root),
-        "drafts": json.loads(drafts_json(tree, project=project))["drafts"] if with_drafts else [],
+        "drafts": json.loads(drafts_json(tree, project=project, notes=notes))["drafts"] if with_drafts else [],
         "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
         "todos": [] if types else json.loads(todos_json(tree, **kwargs))["todos"],
@@ -507,9 +527,9 @@ def resolve_draft(tree, arg, cwd):
     raise MuspelError(f"'{arg}' is not a draft note in {tree.root}")
 
 
-def drafts_json(tree, project=None):
+def drafts_json(tree, project=None, notes=None):
     """The drafts, by project, in the order they were written."""
-    drafts = tree.drafts()
+    drafts = list(notes.drafts) if notes else tree.drafts()
     if project:
         tree.require_project(project)
         drafts = [e for e in drafts if e.project == project]
@@ -777,10 +797,11 @@ def edit_epic(epic, due=None):
     set_fields(epic.path, {"due": due})
 
 
-def epics_json(tree, project=None, status=None, include_closed=False, children=False, sort="rank"):
+def epics_json(tree, project=None, status=None, include_closed=False, children=False, sort="rank", notes=None):
     """Open epics, or all with include_closed, or those with one status. children: add each epic's issues, by
     rank, then its todos, by due date; closed ones only with include_closed."""
-    epics = tree.epics()
+    notes = notes or load_notes(tree)
+    epics = list(notes.epics)
     if project:
         tree.require_project(project)
         epics = [e for e in epics if e.project == project]
@@ -788,12 +809,12 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
         epics = [e for e in epics if e.status == status]
     elif not include_closed:
         epics = [e for e in epics if e.is_open]
-    notes = [*tree.issues(), *tree.todos()]
+    children_of = [*notes.issues, *notes.todos]
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
-    rows = [e.to_json(tree.root, *epic_progress(e, notes)) for e in epics]
+    rows = [e.to_json(tree.root, *epic_progress(e, children_of)) for e in epics]
     if children:
         for epic, row in zip(epics, rows, strict=True):
-            row["children"] = _child_rows(tree, epic, notes, include_closed)
+            row["children"] = _child_rows(tree, epic, children_of, include_closed)
     return json.dumps({**json_header(tree.root), "epics": _sorted(rows, sort)}, indent=2)
 
 
@@ -859,20 +880,19 @@ def epic_from_issue(tree, issue, today, touched=None):
     return new
 
 
-def todos_json(tree, project=None, status=None, include_closed=False, parent=None, sort="rank"):
+def todos_json(tree, project=None, status=None, include_closed=False, parent=None, sort="rank", notes=None):
     """Open todos, or all with include_closed, or those with one status. parent: an epic's path; only its todos."""
-    todos = tree.todos() if parent is None else epic_children(parent, tree.todos())
+    notes = notes or load_notes(tree)
+    todos = list(notes.todos) if parent is None else epic_children(parent, notes.todos)
     if project:
         tree.require_project(project)
         todos = [c for c in todos if c.project == project]
-    todos = _with_status(tree, todos, status, include_closed)
-    by_path = note_index(tree, [*tree.issues(), *tree.todos()])
+    todos = _with_status(todos, status, include_closed, notes.by_path)
     todos.sort(key=_todo_key)
-    refs = _note_refs(tree)
     rows = []
     for c in todos:
-        blockers = open_blockers(c, by_path) if c.is_open else []
-        rows.append({**c.to_json(tree.root, blockers), "open_blocker_refs": blocker_refs(c, blockers, refs)})
+        blockers = open_blockers(c, notes.by_path) if c.is_open else []
+        rows.append({**c.to_json(tree.root, blockers), "open_blocker_refs": blocker_refs(c, blockers, notes.refs)})
     return json.dumps({**json_header(tree.root), "todos": _sorted(rows, sort)}, indent=2)
 
 
@@ -1192,12 +1212,6 @@ def github_repos(tree, issue):
     return list(dict.fromkeys(t for t in targets if t and t.startswith("github.com/")))
 
 
-def _note_refs(tree):
-    """{resolved path: `<project>:<id>`} of every note that has an id."""
-    notes = [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]
-    return {n.path.resolve(): n.ref for n in notes if n.ref}
-
-
 def blocker_refs(note, blockers, refs):
     """How a list names each of note's blockers: a note by its `<project>:<id>` (its file name while it has no id),
     a URL by its last part, `#12` for a number."""
@@ -1212,9 +1226,9 @@ def blocker_refs(note, blockers, refs):
     return names
 
 
-def issues_json(tree, issues, sort="rank", by_path=None):
-    by_path = by_path or note_index(tree, [*tree.issues(), *tree.todos()])
-    refs = _note_refs(tree)
+def issues_json(tree, issues, sort="rank", notes=None):
+    notes = notes or load_notes(tree)
+    by_path, refs = notes.by_path, notes.refs
     rows = []
     for i in issues:
         blockers = open_blockers(i, by_path) if i.is_open else []
