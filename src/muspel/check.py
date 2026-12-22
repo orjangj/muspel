@@ -90,7 +90,7 @@ def _validate(issue, tree, today, projects, repos_of):
         errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
     else:
         stored = score.get(DERIVED)
-        if stored not in (None, "") and stored != issue.time_criticality:
+        if issue.is_open and stored not in (None, "") and stored != issue.time_criticality:
             warnings.append(
                 f"{DERIVED} {stored} is no longer read: it comes from the due date, which gives "
                 f"{issue.time_criticality}; set `due` with `muspel issue edit --due`, or drop it with `--score`"

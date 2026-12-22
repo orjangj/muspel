@@ -114,6 +114,11 @@ class DueRankingTest(TreeTestCase):
 
         self.assertTrue(any("time_criticality" in m and "due" in m for m in self.messages("warning")))
 
+    def test_check_stored_time_criticality_on_a_closed_issue_reports_nothing(self):
+        self.issue("a", status="done", since=days(-1), time_criticality=8)
+
+        self.assertEqual([m for m in self.messages("warning") if "time_criticality" in m], [])
+
     def test_check_stored_time_criticality_that_matches_reports_nothing(self):
         self.issue("a", time_criticality=1)
 
