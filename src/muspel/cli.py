@@ -53,11 +53,11 @@ from muspel.ops import (
     which_project,
 )
 from muspel.render import (
-    JSON_VERSION,
     epic_children,
     generate,
     history,
     history_markdown,
+    json_header,
     link_text,
     list_priority,
     roadmap_rows,
@@ -432,11 +432,11 @@ def _delete_or_merge(tree, note, other, args, today):
     if args.action == "delete":
         delete_note(tree, note, touched=touched)
         if args.json:
-            print(json.dumps({"version": JSON_VERSION, **touched.to_json()}, indent=2))
+            print(json.dumps({**json_header(tree.root), **touched.to_json()}, indent=2))
         else:
             print(f"deleted {note.path}")
         return 0
-    _print_moved(merge_note(tree, note, other, today, touched=touched), touched, args.json)
+    _print_moved(tree, merge_note(tree, note, other, today, touched=touched), touched, args.json)
     return 0
 
 
@@ -446,7 +446,7 @@ def _retitled(tree, note, args):
     path = note.path
     if args.title is not None:
         path = retitle(tree, note, args.title, keep_name=args.keep_name, touched=touched)
-    _print_moved(path, touched, args.json)
+    _print_moved(tree, path, touched, args.json)
 
 
 def _names(text):
@@ -589,9 +589,9 @@ def _generated_touched(result, check=False):
     return touched
 
 
-def _print_moved(new, touched, as_json):
+def _print_moved(tree, new, touched, as_json):
     if as_json:
-        print(json.dumps({"version": JSON_VERSION, "path": str(new), **touched.to_json()}, indent=2))
+        print(json.dumps({**json_header(tree.root), "path": str(new), **touched.to_json()}, indent=2))
     else:
         print(new)
 
@@ -705,7 +705,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         touched = Touched()
         issue = resolve_issue(tree, args.issue, cwd)
         new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
-        _print_moved(new, touched, args.json)
+        _print_moved(tree, new, touched, args.json)
     else:
         issue = resolve_issue(tree, args.issue, cwd)
         if args.action == "close":
@@ -819,7 +819,7 @@ def _run_draft(args, tree, cwd, today, config_home):
             due=args.due,
             touched=touched,
         )
-        _print_moved(new, touched, args.json)
+        _print_moved(tree, new, touched, args.json)
     elif args.action == "edit":
         if args.title is None:
             raise MuspelError("nothing to change; see `muspel draft edit --help`")
@@ -866,7 +866,7 @@ def _run_epic(args, tree, cwd, today, config_home):
     elif args.action == "from-issue":
         touched = Touched()
         new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
-        _print_moved(new, touched, args.json)
+        _print_moved(tree, new, touched, args.json)
     elif args.action in ("delete", "merge"):
         epic = resolve_epic(tree, args.epic, cwd)
         other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
@@ -944,7 +944,7 @@ def _run(args, env, cwd, today):
             print(
                 json.dumps(
                     {
-                        "version": JSON_VERSION,
+                        **json_header(tree.root),
                         "check": check,
                         **({"fetched": fetched.to_json()} if fetched else {}),
                         **_findings_json(tree, findings),

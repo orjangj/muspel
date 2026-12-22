@@ -12,6 +12,14 @@ from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
 JSON_VERSION = 5
+
+
+def json_header(root):
+    """The keys every `--json` document starts with: its version and the realm's absolute path, which a note's
+    relative `path` is joined to."""
+    return {"version": JSON_VERSION, "realm": str(root)}
+
+
 SECTION_TITLES = {
     "drafts": "Drafts",
     "now": "Now",
@@ -465,7 +473,7 @@ class History:
                     issues.append({**e.issue.to_json(root), "epic": None if sub.epic is None else sub.title})
         return json.dumps(
             {
-                "version": JSON_VERSION,
+                **json_header(root),
                 "since": self.since.isoformat() if self.since else None,
                 "until": self.until.isoformat() if self.until else None,
                 "issues": issues,

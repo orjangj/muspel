@@ -25,11 +25,11 @@ from muspel.model import (
     split_frontmatter,
 )
 from muspel.render import (
-    JSON_VERSION,
     draft_key,
     epic_children,
     epic_key,
     epic_progress,
+    json_header,
     note_index,
     open_blockers,
     rank_key,
@@ -433,7 +433,7 @@ def notes_json(tree, project=None, status=None, include_closed=False, sort="rank
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
     with_drafts = not types and status in (None, "open")
     data = {
-        "version": JSON_VERSION,
+        **json_header(tree.root),
         "drafts": json.loads(drafts_json(tree, project=project))["drafts"] if with_drafts else [],
         "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
@@ -514,7 +514,7 @@ def drafts_json(tree, project=None):
         tree.require_project(project)
         drafts = [e for e in drafts if e.project == project]
     drafts.sort(key=draft_key)
-    return json.dumps({"version": JSON_VERSION, "drafts": [e.to_json(tree.root) for e in drafts]}, indent=2)
+    return json.dumps({**json_header(tree.root), "drafts": [e.to_json(tree.root) for e in drafts]}, indent=2)
 
 
 EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
@@ -794,7 +794,7 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
     if children:
         for epic, row in zip(epics, rows, strict=True):
             row["children"] = _child_rows(tree, epic, notes, include_closed)
-    return json.dumps({"version": JSON_VERSION, "epics": _sorted(rows, sort)}, indent=2)
+    return json.dumps({**json_header(tree.root), "epics": _sorted(rows, sort)}, indent=2)
 
 
 def _child_rows(tree, epic, notes, include_closed):
@@ -873,7 +873,7 @@ def todos_json(tree, project=None, status=None, include_closed=False, parent=Non
     for c in todos:
         blockers = open_blockers(c, by_path) if c.is_open else []
         rows.append({**c.to_json(tree.root, blockers), "open_blocker_refs": blocker_refs(c, blockers, refs)})
-    return json.dumps({"version": JSON_VERSION, "todos": _sorted(rows, sort)}, indent=2)
+    return json.dumps({**json_header(tree.root), "todos": _sorted(rows, sort)}, indent=2)
 
 
 def set_fields(path, updates):
@@ -1224,7 +1224,7 @@ def issues_json(tree, issues, sort="rank", by_path=None):
         row["effective_priority"] = raised.priority if raised else i.priority
         row["raised_by"] = (raised.source.ref or None) if raised else None
         rows.append(row)
-    return json.dumps({"version": JSON_VERSION, "issues": _sorted(rows, sort)}, indent=2)
+    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
 
 
 def projects_json(tree, config_home=None):
@@ -1247,7 +1247,7 @@ def projects_json(tree, config_home=None):
                 **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},
             }
         )
-    return json.dumps({"version": JSON_VERSION, "projects": rows}, indent=2)
+    return json.dumps({**json_header(tree.root), "projects": rows}, indent=2)
 
 
 @dataclass

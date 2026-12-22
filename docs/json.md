@@ -27,8 +27,9 @@ This holds for frontmatter fields the note leaves empty or leaves out, and for t
 
 ## Paths
 
-A note's `path` is relative to the realm. The files a command wrote or deleted, in `written` and `removed`, and the
-paths in `issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
+Every document names its realm in `"realm"`, an absolute path. A note's `path` is relative to the realm: join the
+two to open the note. The files a command wrote or deleted, in `written` and `removed`, and the paths in
+`issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
 
 ## Notes
 
@@ -78,6 +79,7 @@ rest) choose the rows; they do not change the row shape.
 $ muspel issue list -p shop --plan now --json
 {
   "version": 5,
+  "realm": "~/notes",
   "issues": [
     {
       "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
@@ -126,6 +128,7 @@ $ muspel issue list -p shop --plan now --json
 $ muspel issue search invoice --json
 {
   "version": 5,
+  "realm": "~/notes",
   "issues": [
     {
       "path": "projects/shop/issues/3-pay-by-invoice.md",
@@ -178,6 +181,7 @@ $ muspel issue search invoice --json
 $ muspel todo list --json
 {
   "version": 5,
+  "realm": "~/notes",
   "todos": [
     {
       "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
@@ -206,6 +210,7 @@ $ muspel todo list --json
 $ muspel epic list --children --json
 {
   "version": 5,
+  "realm": "~/notes",
   "epics": [
     {
       "path": "projects/shop/epics/1-checkout-rework.md",
@@ -242,6 +247,7 @@ $ muspel epic list --children --json
 $ muspel draft list --json
 {
   "version": 5,
+  "realm": "~/notes",
   "drafts": [
     {
       "path": "projects/shop/drafts/7-gift-cards.md",
@@ -262,6 +268,7 @@ when `--type` or a status other than `open` is given.
 $ muspel list -p web --json
 {
   "version": 5,
+  "realm": "~/notes",
   "drafts": [],
   "epics": [],
   "issues": [
@@ -308,6 +315,7 @@ $ muspel list -p web --json
 $ muspel project list --json
 {
   "version": 5,
+  "realm": "~/notes",
   "projects": [
     {
       "name": "shared",
@@ -358,6 +366,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 $ muspel history -p shop --json
 {
   "version": 5,
+  "realm": "~/notes",
   "since": null,
   "until": null,
   "issues": [
@@ -409,6 +418,7 @@ and it exits with 1.
 $ muspel forge --json
 {
   "version": 5,
+  "realm": "~/notes",
   "check": false,
   "issues": 5,
   "todos": 1,
@@ -493,6 +503,7 @@ $ muspel forge --json
 $ muspel forge --prune --json
 {
   "version": 5,
+  "realm": "~/notes",
   "check": false,
   "issues": 4,
   "todos": 1,
@@ -580,6 +591,7 @@ $ muspel forge --prune --json
 $ muspel issue transfer web:1 shop --json
 {
   "version": 5,
+  "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
     "~/notes/projects/shop/issues/8-slow-product-page.md"
@@ -596,6 +608,7 @@ $ muspel issue transfer web:1 shop --json
 $ muspel draft convert shop:7 feature --json
 {
   "version": 5,
+  "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
     "~/notes/projects/shop/issues/7-gift-cards.md"
@@ -610,6 +623,7 @@ $ muspel draft convert shop:7 feature --json
 $ muspel epic from-issue shop:3 --json
 {
   "version": 5,
+  "realm": "~/notes",
   "path": "~/notes/projects/shop/epics/3-pay-by-invoice.md",
   "written": [
     "~/notes/projects/shop/epics/3-pay-by-invoice.md"
