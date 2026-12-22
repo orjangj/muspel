@@ -1,5 +1,6 @@
 """The muspel tree: finding it, its config, its projects and their issue notes."""
 
+import copy
 import json
 import os
 import tomllib
@@ -308,6 +309,8 @@ class Tree:
         self.root = Path(root).resolve()
         self._config = None
         self.today = today  # for the days left to due dates; the real date when None
+        # Parsed notes for this run: path -> ((st_mtime_ns, st_size), (meta, title, body)).
+        self._parsed = {}
 
     @property
     def config(self):
@@ -355,7 +358,7 @@ class Tree:
             raise MuspelError(f"no project '{name}'; projects: {', '.join(self.projects())}")
 
     def project_meta(self, name):
-        meta, _, _ = parse_note((self.project_dir(name) / PROJECT_FILE).read_text())
+        meta, _, _ = self._parse(self.project_dir(name) / PROJECT_FILE)
         meta = dict(meta or {})
         problems = [meta.pop("__error__")] if "__error__" in meta else []
         problems += [f"unknown key '{k}'; allowed: {', '.join(PROJECT_KEYS)}" for k in meta if k not in PROJECT_KEYS]
@@ -369,6 +372,19 @@ class Tree:
         meta["problems"] = problems + repo_problems + use_problems
         return meta
 
+    def _parse(self, path):
+        """parse_note of the file at path. A file is read and parsed once per run, and again only when its
+        modification time or size changed, so a note written during the run is seen. meta is a copy, so a caller
+        that changes it does not change what the next caller gets."""
+        stat = path.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        hit = self._parsed.get(path)
+        if hit is None or hit[0] != key:
+            hit = (key, parse_note(path.read_text()))
+            self._parsed[path] = hit
+        meta, title, body = hit[1]
+        return copy.deepcopy(meta), title, body
+
     def _notes(self, name, kind="issues"):
         folder = self.project_dir(name) / kind
         if not folder.is_dir():
@@ -379,13 +395,13 @@ class Tree:
         result = []
         for name in self.projects():
             for path in self._notes(name, kind):
-                meta, title, body = parse_note(path.read_text())
+                meta, title, body = self._parse(path)
                 if meta is not None:
                     result.append(cls(path=path, project=name, title=title or path.stem, meta=meta, body=body))
         return result
 
     def _unmigrated(self, kind):
-        return [p for name in self.projects() for p in self._notes(name, kind) if parse_note(p.read_text())[0] is None]
+        return [p for name in self.projects() for p in self._notes(name, kind) if self._parse(p)[0] is None]
 
     def todos(self):
         todos = self._dated("todos", Todo)
@@ -421,7 +437,7 @@ class Tree:
         dues = self._epic_dues()
         for name in self.projects():
             for path in self._notes(name):
-                meta, title, body = parse_note(path.read_text())
+                meta, title, body = self._parse(path)
                 if meta is not None:
                     result.append(
                         Issue(
@@ -438,7 +454,7 @@ class Tree:
         return result
 
     def unmigrated(self):
-        return [p for name in self.projects() for p in self._notes(name) if parse_note(p.read_text())[0] is None]
+        return [p for name in self.projects() for p in self._notes(name) if self._parse(p)[0] is None]
 
 
 def add_project(tree, name, description, repos=()):
