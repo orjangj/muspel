@@ -204,6 +204,22 @@ comes from it. When you cannot place an input, write in the note what you are un
 about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
 what is left.
 
+**Rescore.** Scores are set when a note is written and drift. When the user asks to rescore or re-evaluate
+scores, review one slice at a time: one project's Now and Next (`muspel issue list -p <project> --plan now --json`,
+then `--plan next`), or the top N of its Backlog. Read each note, not only its title. A note without a Done when gets
+one first, as in Score. Unscored notes in the slice get first scores.
+
+1. Compare notes in pairs, "is api:14 worth more than api:9?", not each on its own, so values don't bunch at 2
+   and 3.
+2. Per note, look for a missing `blocked_by`: another note that its steps name. In the table's deadline column,
+   give each note its own entry: the date if the note names one, "?" if a deadline is plausible but unknown, "—"
+   if none applies. The user answers the "?" rows with their OK.
+3. Show one table: ref, title, old and new inputs, priority before and after, deadline, and the reason. Change
+   nothing before the user's OK. They may accept all rows, name the rows to apply, or correct a value.
+4. Apply only the approved rows with `muspel issue edit <issue> --score …`, plus `--due` and `--add-blocked-by`
+   where approved. When `forge` reports a stored time_criticality as no longer read, drop it in the same edit
+   with `--score time_criticality=`. Run `muspel forge` and show the rank changes it prints.
+
 **Triage review findings.** Search first; add to an existing note rather than writing a duplicate. Every finding
 becomes a note when the review is written, so none waits in a table. Write a bug when the actual and expected
 behaviour and a trigger are known, with evidence set honestly: `assumed` for a hypothesis, `static` for code
