@@ -379,7 +379,7 @@ class ListJsonTest(TreeTestCase):
 
         data = json.loads(list_json(self.tree, plan="now"))
 
-        self.assertEqual(data["version"], 4)
+        self.assertEqual(data["version"], 5)
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 3.0)
 

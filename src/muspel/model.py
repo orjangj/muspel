@@ -34,6 +34,7 @@ LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key,
 TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
 EPIC_KEYS = ["id", "status", "since", "created", "due"]
 DRAFT_KEYS = ["id", "created"]
+LIST_KEYS = {"projects", "evidence", "blocked_by"}
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -177,6 +178,21 @@ def parse_date(value):
         return None
 
 
+def json_value(key, value):
+    """A frontmatter value as `--json` shows it: null when unset, never an empty string; [] for a list key that holds
+    no list; a score's empty inputs null."""
+    if key in LIST_KEYS:
+        return value if isinstance(value, list) else []
+    if key == "score":
+        return {k: json_value(k, v) for k, v in value.items()} if isinstance(value, dict) and value else None
+    return None if value == "" else value
+
+
+def json_fields(meta, keys):
+    """Every one of keys from the frontmatter, as `--json` shows it, so each row of a kind has the same keys."""
+    return {k: json_value(k, meta.get(k)) for k in keys}
+
+
 @dataclass
 class Issue:
     path: Path | None
@@ -308,16 +324,15 @@ class Issue:
             "title": self.title,
             "priority": self.priority,
             "time_criticality": self.time_criticality,
-            "effective_due": self.effective_due.isoformat() if self.effective_due else "",
+            "effective_due": self.effective_due.isoformat() if self.effective_due else None,
             "ready_to_file": self.evidence_ready and bool(file_to),
             "file_to": list(file_to),
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),
-            "outcome": self.outcome,
-            **{k: self.meta.get(k) for k in KEYS if k in self.meta},
+            "outcome": self.outcome or None,
+            **json_fields(self.meta, KEYS),
         }
-        if "github" in self.meta and "upstream" not in self.meta:
-            data["upstream"] = self.upstream
+        data["upstream"] = self.upstream or None
         return data
 
 
@@ -369,7 +384,7 @@ class Epic(DatedNote):
             "title": self.title,
             "done": done,
             "total": total,
-            **{k: self.meta.get(k) for k in EPIC_KEYS if k in self.meta},
+            **json_fields(self.meta, EPIC_KEYS),
         }
 
 
@@ -392,7 +407,7 @@ class Draft(DatedNote):
             "project": self.project,
             "ref": self.ref,
             "title": self.title,
-            **{k: self.meta.get(k) for k in DRAFT_KEYS if k in self.meta},
+            **json_fields(self.meta, DRAFT_KEYS),
         }
 
 
@@ -425,6 +440,6 @@ class Todo(DatedNote):
             "title": self.title,
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),
-            "effective_due": self.effective_due.isoformat() if self.effective_due else "",
-            **{k: self.meta.get(k) for k in TODO_KEYS if k in self.meta},
+            "effective_due": self.effective_due.isoformat() if self.effective_due else None,
+            **json_fields(self.meta, TODO_KEYS),
         }

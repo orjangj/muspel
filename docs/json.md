@@ -13,7 +13,17 @@ Every document starts with `"version"`. The number goes up when a key is removed
 changes meaning. A new key does not raise it, so a reader should ignore keys it does not know.
 
 For example, version 4 came when `tree list` became `realm list` and its key `trees` became `realms`; every
-document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4.
+document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4. Version 5
+came when unset values became `null`, as the next section describes.
+
+## Unset and empty values
+
+A value that is not set is `null`: an issue with no due date has `"due": null`, never `"due": ""`. A list that is
+empty is `[]`: an issue that waits for nothing has `"blocked_by": []`, never `null`. Every row of a kind has the
+same keys, so a reader can index a row without checking that the key is there.
+
+This holds for frontmatter fields the note leaves empty or leaves out, and for the values muspel works out, such as
+`effective_due` and `outcome`.
 
 ## Paths
 
@@ -31,14 +41,14 @@ Issues, todos and epics each have one row shape, used by every command that list
 | `path`, `project`, `ref`, `title` | Where the note is, and its stable reference `<project>:<id>` |
 | `priority` | The note's own priority from its scores; `null` while it is not scored |
 | `time_criticality` | Worked out from `effective_due` today; not stored |
-| `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both; `""` when none |
+| `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both |
 | `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
 | `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority |
 | `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open |
 | `open_blocker_refs` | The same open blockers as a list names them: `<project>:<id>` for a note, the last part of a URL (`#12` for a number) |
 | `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
-| `outcome` | The text of its `## Outcome` section |
-| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; a key the note leaves out is left out here too |
+| `outcome` | The text of its `## Outcome` section; `null` when the section is missing or empty |
+| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; `score` is an object of the inputs given |
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
@@ -67,7 +77,7 @@ rest) choose the rows; they do not change the row shape.
 ```console
 $ muspel issue list -p shop --plan now --json
 {
-  "version": 4,
+  "version": 5,
   "issues": [
     {
       "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
@@ -81,10 +91,11 @@ $ muspel issue list -p shop --plan now --json
       "file_to": [],
       "blocked": false,
       "open_blockers": [],
-      "outcome": "",
+      "outcome": null,
       "id": 2,
       "type": "bug",
-      "subtype": "",
+      "subtype": null,
+      "projects": [],
       "status": "open",
       "since": "2026-12-17",
       "created": "2026-12-17",
@@ -94,7 +105,8 @@ $ muspel issue list -p shop --plan now --json
       "plan": "now",
       "due": "2027-01-10",
       "parent": "../epics/1-checkout-rework.md",
-      "upstream": "",
+      "blocked_by": [],
+      "upstream": null,
       "score": {
         "business_value": 8,
         "risk_reduction": 3,
@@ -113,7 +125,7 @@ $ muspel issue list -p shop --plan now --json
 ```console
 $ muspel issue search invoice --json
 {
-  "version": 4,
+  "version": 5,
   "issues": [
     {
       "path": "projects/shop/issues/3-pay-by-invoice.md",
@@ -122,27 +134,29 @@ $ muspel issue search invoice --json
       "title": "Pay by invoice",
       "priority": 1.4,
       "time_criticality": 1,
-      "effective_due": "",
+      "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
       "blocked": true,
       "open_blockers": [
         "2-cart-total-ignores-discounts.md"
       ],
-      "outcome": "",
+      "outcome": null,
       "id": 3,
       "type": "feature",
-      "subtype": "",
+      "subtype": null,
+      "projects": [],
       "status": "open",
       "since": "2026-12-17",
       "created": "2026-12-17",
+      "evidence": [],
       "plan": "backlog",
-      "due": "",
-      "parent": "",
+      "due": null,
+      "parent": null,
       "blocked_by": [
         "2-cart-total-ignores-discounts.md"
       ],
-      "upstream": "",
+      "upstream": null,
       "score": {
         "business_value": 5,
         "risk_reduction": 1,
@@ -163,7 +177,7 @@ $ muspel issue search invoice --json
 ```console
 $ muspel todo list --json
 {
-  "version": 4,
+  "version": 5,
   "todos": [
     {
       "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
@@ -178,7 +192,7 @@ $ muspel todo list --json
       "since": "2026-12-17",
       "created": "2026-12-17",
       "due": "2027-01-15",
-      "parent": "",
+      "parent": null,
       "blocked_by": [],
       "open_blocker_refs": []
     }
@@ -191,7 +205,7 @@ $ muspel todo list --json
 ```console
 $ muspel epic list --children --json
 {
-  "version": 4,
+  "version": 5,
   "epics": [
     {
       "path": "projects/shop/epics/1-checkout-rework.md",
@@ -227,7 +241,7 @@ $ muspel epic list --children --json
 ```console
 $ muspel draft list --json
 {
-  "version": 4,
+  "version": 5,
   "drafts": [
     {
       "path": "projects/shop/drafts/7-gift-cards.md",
@@ -247,7 +261,7 @@ when `--type` or a status other than `open` is given.
 ```console
 $ muspel list -p web --json
 {
-  "version": 4,
+  "version": 5,
   "drafts": [],
   "epics": [],
   "issues": [
@@ -258,23 +272,26 @@ $ muspel list -p web --json
       "title": "Slow product page",
       "priority": null,
       "time_criticality": 1,
-      "effective_due": "",
+      "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
       "blocked": false,
       "open_blockers": [],
-      "outcome": "",
+      "outcome": null,
       "id": 1,
       "type": "task",
-      "subtype": "",
+      "subtype": null,
+      "projects": [],
       "status": "open",
       "since": "2026-12-17",
       "created": "2026-12-17",
+      "evidence": [],
       "plan": "backlog",
-      "due": "",
-      "parent": "",
-      "upstream": "",
-      "score": "",
+      "due": null,
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null,
       "open_blocker_refs": [],
       "effective_priority": null,
       "raised_by": null
@@ -290,7 +307,7 @@ $ muspel list -p web --json
 ```console
 $ muspel project list --json
 {
-  "version": 4,
+  "version": 5,
   "projects": [
     {
       "name": "shared",
@@ -340,7 +357,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 ```console
 $ muspel history -p shop --json
 {
-  "version": 4,
+  "version": 5,
   "since": null,
   "until": null,
   "issues": [
@@ -351,7 +368,7 @@ $ muspel history -p shop --json
       "title": "Upgrade the database driver",
       "priority": null,
       "time_criticality": 1,
-      "effective_due": "",
+      "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
       "blocked": false,
@@ -359,15 +376,18 @@ $ muspel history -p shop --json
       "outcome": "Driver 4.2 in production; connection errors gone.",
       "id": 5,
       "type": "task",
-      "subtype": "",
+      "subtype": null,
+      "projects": [],
       "status": "done",
       "since": "2026-12-10",
       "created": "2026-12-01",
+      "evidence": [],
       "plan": "backlog",
-      "due": "",
-      "parent": "",
-      "upstream": "",
-      "score": "",
+      "due": null,
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null,
       "epic": null
     }
   ]
@@ -388,7 +408,7 @@ and it exits with 1.
 ```console
 $ muspel forge --json
 {
-  "version": 4,
+  "version": 5,
   "check": false,
   "issues": 5,
   "todos": 1,
@@ -472,7 +492,7 @@ $ muspel forge --json
 ```console
 $ muspel forge --prune --json
 {
-  "version": 4,
+  "version": 5,
   "check": false,
   "issues": 4,
   "todos": 1,
@@ -559,7 +579,7 @@ $ muspel forge --prune --json
 ```console
 $ muspel issue transfer web:1 shop --json
 {
-  "version": 4,
+  "version": 5,
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
     "~/notes/projects/shop/issues/8-slow-product-page.md"
@@ -575,7 +595,7 @@ $ muspel issue transfer web:1 shop --json
 ```console
 $ muspel draft convert shop:7 feature --json
 {
-  "version": 4,
+  "version": 5,
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
     "~/notes/projects/shop/issues/7-gift-cards.md"
@@ -589,7 +609,7 @@ $ muspel draft convert shop:7 feature --json
 ```console
 $ muspel epic from-issue shop:3 --json
 {
-  "version": 4,
+  "version": 5,
   "path": "~/notes/projects/shop/epics/3-pay-by-invoice.md",
   "written": [
     "~/notes/projects/shop/epics/3-pay-by-invoice.md"

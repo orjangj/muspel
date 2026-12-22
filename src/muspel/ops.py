@@ -19,6 +19,7 @@ from muspel.model import (
     Todo,
     dump_frontmatter,
     is_one_line,
+    json_value,
     parse_date,
     parse_note,
     split_frontmatter,
@@ -813,7 +814,7 @@ def _child_rows(tree, epic, notes, include_closed):
             "title": i.title,
             "status": i.status,
             "blocked": i.is_open and bool(open_blockers(i, by_path)),
-            "plan": i.plan,
+            "plan": json_value("plan", i.plan),
             "priority": i.priority,
         }
         for i in issues
@@ -825,7 +826,7 @@ def _child_rows(tree, epic, notes, include_closed):
             "title": c.title,
             "status": c.status,
             "blocked": c.is_open and bool(open_blockers(c, by_path)),
-            "due": c.meta.get("due") or "",
+            "due": json_value("due", c.meta.get("due")),
         }
         for c in todos
     ]
@@ -1237,7 +1238,7 @@ def projects_json(tree, config_home=None):
         rows.append(
             {
                 "name": name,
-                "description": meta["description"],
+                "description": json_value("description", meta["description"]),
                 "repos": meta["repos"],
                 "trackers": meta["trackers"],
                 "paths": paths.get(name, []),

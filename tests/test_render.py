@@ -324,7 +324,7 @@ class HistoryTest(TreeTestCase):
 
         data = json.loads(history(self.tree).to_json(self.root))
 
-        self.assertEqual(data["version"], 4)
+        self.assertEqual(data["version"], 5)
         self.assertEqual(data["issues"][0]["title"], "a")
 
     def test_generate_writes_history_for_retention_window(self):

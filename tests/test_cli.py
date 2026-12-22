@@ -539,7 +539,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 4, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 5, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):

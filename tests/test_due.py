@@ -179,4 +179,4 @@ class DueCliTest(EpicTestCase):
 
         row = json.loads(self.cli_ok("issue", "list", "--json"))["issues"][0]
 
-        self.assertEqual((row["due"], row["effective_due"], row["time_criticality"]), ("", days(5), 8))
+        self.assertEqual((row["due"], row["effective_due"], row["time_criticality"]), (None, days(5), 8))
