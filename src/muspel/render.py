@@ -28,19 +28,29 @@ ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\
 MOVE_SECTIONS = [*PLANS, "todos"]
 
 
-def text_table(headers, rows, width=None):
-    """Rows under a header, columns padded to their widest cell, two spaces apart. With width, the last column
-    is cut to fit and ends in an ellipsis."""
+def text_table(headers, rows, width=None, cut=-1):
+    """Rows under a header, columns padded to their widest cell, two spaces apart. With width, column cut (the
+    last by default) is narrowed so each line fits, and a cell cut short ends in an ellipsis."""
     widths = [max(len(str(cell)) for cell in column) for column in zip(headers, *rows, strict=True)]
+    cut %= len(widths)
+    if width is not None:
+        others = sum(w + 2 for i, w in enumerate(widths) if i != cut)
+        widths[cut] = min(widths[cut], max(width - others, 1))
     lines = []
     for row in [headers, *rows]:
-        cells = [str(cell).ljust(w) for cell, w in zip(row[:-1], widths[:-1], strict=True)]
-        last = str(row[-1])
-        start = sum(w + 2 for w in widths[:-1])
-        if width is not None and start + len(last) > width:
-            last = last[: max(width - start - 1, 0)] + "\u2026"
-        lines.append("  ".join([*cells, last]).rstrip())
+        cells = [str(cell) for cell in row]
+        if len(cells[cut]) > widths[cut]:
+            cells[cut] = cells[cut][: widths[cut] - 1] + "\u2026"
+        padded = [cell.ljust(w) for cell, w in zip(cells[:-1], widths[:-1], strict=True)]
+        lines.append("  ".join([*padded, cells[-1]]).rstrip())
     return "\n".join(lines)
+
+
+def link_text(blockers, blocks=None):
+    """The LINKS cell of a list: `blocked by api:1, #12` for open blockers, `blocks api:4` for the issue that
+    raises a blocker's priority, both joined by `; `."""
+    parts = [f"blocked by {', '.join(blockers)}"] if blockers else []
+    return "; ".join([*parts, *([f"blocks {blocks}"] if blocks else [])])
 
 
 def link(path, base):
@@ -82,8 +92,15 @@ def generated_block(text):
     return match.group(0) if match else None
 
 
+def list_priority(priority, effective=None):
+    """A priority as the issue list shows it: `3`, `?` when unscored, or `5^` when a blocked issue raises it to 5."""
+    if effective is not None:
+        return f"{effective:g}^"
+    return "?" if priority is None else f"{priority:g}"
+
+
 def priority_text(priority, effective=None, source=""):
-    """A priority as the roadmap and the issue list show it: `3`, `?` when unscored, or `1.2 (5 from api:4)` when
+    """A priority as the roadmap shows it: `3`, `?` when unscored, or `1.2 (5 from api:4)` when
     it is raised by the issue source."""
     own = "?" if priority is None else f"{priority:g}"
     return own if effective is None else f"{own} ({effective:g} from {source})"

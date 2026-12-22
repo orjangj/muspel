@@ -253,7 +253,7 @@ class NewCheckGenerateShowTest(CliTestCase):
 
         _, out, _ = self.run_cli("issue", "list")
 
-        self.assertEqual(out.splitlines()[0].split(), ["ID", "STATUS", "PLAN", "P", "TYPE", "TITLE"])
+        self.assertEqual(out.splitlines()[0].split(), ["ID", "TYPE", "STATUS", "PLAN", "P", "TITLE"])
 
     def test_list_text_aligns_titles_across_projects(self):
         self.run_cli("project", "add", "payments", "Payments")

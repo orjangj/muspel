@@ -372,3 +372,18 @@ class TextTableTest(unittest.TestCase):
         text = text_table(self.HEADERS, [["1", "A title that is too long"]])
 
         self.assertEqual(text.splitlines()[1], "1  A title that is too long")
+
+    def test_text_table_cuts_the_chosen_column_and_keeps_the_ones_after_it(self):
+        headers = ("P", "TITLE", "LINKS")
+
+        text = text_table(headers, [["1", "A title that is too long", "blocks api:2"]], width=26, cut=1)
+
+        self.assertEqual(text.splitlines()[1], "1  A title \u2026  blocks api:2")
+
+    def test_text_table_cut_column_keeps_short_cells(self):
+        headers = ("P", "TITLE", "LINKS")
+        rows = [["1", "A title that is too long", ""], ["2", "Short", "blocks api:1"]]
+
+        text = text_table(headers, rows, width=26, cut=1)
+
+        self.assertEqual(text.splitlines()[2], "2  Short      blocks api:1")

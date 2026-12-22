@@ -89,8 +89,8 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   api:14"): ranking reads only `blocked_by`, never the prose. Say in your reply which links you set.
   A blocked issue keeps its place by priority. `issue close` and `todo close` print the notes they unblock
   (`<project>: "<title>" unblocked`); tell the user. A blocker ranks at the
-  priority of the most urgent issue waiting for it in the same or an earlier section (P shows `own (raised from
-  <ref>)`), and before its waiters on a tie. Never plan an issue earlier than a blocker it waits for; `forge` warns about that. Ask the user whether
+  priority of the most urgent issue waiting for it in the same or an earlier section (the roadmap's P shows `own (raised from
+  <ref>)`; `issue list` shows `raised^` and names `<ref>` under LINKS), and before its waiters on a tie. Never plan an issue earlier than a blocker it waits for; `forge` warns about that. Ask the user whether
   to move the blocker up or the waiter down, and fix a `blocked_by` cycle that `forge` reports.
 - A URL in `blocked_by` or `upstream` counts as open until `muspel forge --fetch` reads it as closed through `gh`
   or `twg`. Run `forge --fetch` when the user asks what is unblocked or whether linked work merged, and before

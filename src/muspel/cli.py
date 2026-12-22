@@ -58,7 +58,8 @@ from muspel.render import (
     generate,
     history,
     history_markdown,
-    priority_text,
+    link_text,
+    list_priority,
     roadmap_rows,
     text_table,
     unblocked_by,
@@ -505,23 +506,24 @@ def _print_issues(tree, text, as_json, paths=False):
         return
     items = json.loads(text)["issues"]
     with_due = any(item.get("effective_due") for item in items)
-    with_blockers = any(item.get("open_blocker_refs") for item in items)
+    links = [link_text(item.get("open_blocker_refs", []), item.get("raised_by")) for item in items]
+    with_links = any(links)
     today = tree.today or datetime.date.today()
-    headers = ["ID", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TYPE"]
-    headers += [*(["BLOCKED BY"] if with_blockers else []), "TITLE"]
+    headers = ["ID", "TYPE", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TITLE"]
+    headers += ["LINKS"] if with_links else []
     rows = []
-    for item in items:
+    for item, link_cell in zip(items, links, strict=True):
         raised = item.get("raised_by")
-        priority = priority_text(item["priority"], item["effective_priority"] if raised else None, raised or "")
+        priority = list_priority(item["priority"], item["effective_priority"] if raised else None)
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
         due = [_days(item.get("effective_due"), today)] if with_due else []
-        blockers = [", ".join(item.get("open_blocker_refs", []))] if with_blockers else []
-        row = [_ref(item), _shown_status(item), plan, priority, *due, item.get("type", ""), *blockers, item["title"]]
+        row = [_ref(item), item.get("type", ""), _shown_status(item), plan, priority, *due, item["title"]]
+        row += [link_cell] if with_links else []
         rows.append([*row, item["path"]] if paths else row)
     if paths:
         headers.append("PATH")
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() and not paths else None
-    print(text_table(headers, rows, width=width))
+    print(text_table(headers, rows, width=width, cut=headers.index("TITLE")))
 
 
 def _print_generated(tree, result, check):
@@ -745,16 +747,16 @@ def _run_todo(args, tree, cwd, today, config_home):
         else:
             today = tree.today or datetime.date.today()
             todos = json.loads(text)["todos"]
-            with_blockers = any(c.get("open_blocker_refs") for c in todos)
+            links = [link_text(c.get("open_blocker_refs", [])) for c in todos]
+            with_links = any(links)
             rows = [
-                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today)]
-                + ([", ".join(c["open_blocker_refs"])] if with_blockers else [])
-                + [c["title"]]
-                for c in todos
+                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today), c["title"]]
+                + ([link_cell] if with_links else [])
+                for c, link_cell in zip(todos, links, strict=True)
             ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            headers = ["ID", "STATUS", "DUE", *(["BLOCKED BY"] if with_blockers else []), "TITLE"]
-            print(text_table(headers, rows, width=width))
+            headers = ["ID", "STATUS", "DUE", "TITLE", *(["LINKS"] if with_links else [])]
+            print(text_table(headers, rows, width=width, cut=3))
     elif args.action in ("delete", "merge"):
         todo = resolve_todo(tree, args.todo, cwd)
         other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None

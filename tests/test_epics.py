@@ -418,8 +418,15 @@ class BlockedStatusTest(EpicTestCase):
         self.todo("Waiting todo", "--blocked-by", str(self.gate))
 
     def status_of(self, *args):
-        lines = self.cli_ok(*args).splitlines()
-        return {line.split("  ")[-1].strip(): line.split()[1] for line in lines[1:]}
+        header, *lines = self.cli_ok(*args).splitlines()
+
+        def cell(line, name):
+            start = header.index(name)
+            rest = header[start + len(name) :]
+            end = start + len(name) + len(rest) - len(rest.lstrip()) if rest.strip() else None
+            return line[start:end].strip()
+
+        return {cell(line, "TITLE"): cell(line, "STATUS") for line in lines}
 
     def test_issue_list_shows_blocked_status(self):
         self.assertEqual(self.status_of("issue", "list"), {"Gate": "open", "Waiting": "blocked"})
@@ -440,7 +447,7 @@ class BlockedStatusTest(EpicTestCase):
 
     def test_todo_list_shows_blocked_status_and_names_the_blocker(self):
         out = self.cli_ok("todo", "list")
-        self.assertEqual(out.splitlines()[0].split(), ["ID", "STATUS", "DUE", "BLOCKED", "BY", "TITLE"])
+        self.assertEqual(out.splitlines()[0].split(), ["ID", "STATUS", "DUE", "TITLE", "LINKS"])
         self.assertEqual(self.status_of("todo", "list"), {"Free todo": "open", "Waiting todo": "blocked"})
 
     def test_todo_list_status_blocked_lists_only_blocked_todos(self):

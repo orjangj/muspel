@@ -187,11 +187,20 @@ class PurePriorityOrderTest(InheritanceFixture):
 
 
 class PriorityCellTest(EpicTestCase):
-    def test_issue_list_text_shows_effective_priority_and_source(self):
+    def test_issue_list_text_marks_a_raised_priority_with_a_caret(self):
+        gate = self.issue("Gate", *InheritanceListTest.score(LOW))
+        self.issue("X", "--blocked-by", str(gate), *InheritanceListTest.score(HIGH))
+
+        line = next(line for line in self.cli_ok("issue", "list").splitlines() if "Gate" in line)
+
+        self.assertIn(" 17^ ", line)
+        self.assertNotIn("from", line)
+
+    def test_issue_list_text_names_the_issue_a_raised_blocker_blocks(self):
         gate = self.issue("Gate", *InheritanceListTest.score(LOW))
         x = self.issue("X", "--blocked-by", str(gate), *InheritanceListTest.score(HIGH))
         ref = self.meta(x)["id"]
 
         line = next(line for line in self.cli_ok("issue", "list").splitlines() if "Gate" in line)
 
-        self.assertIn(f"0.4 (17 from api:{ref})", line)
+        self.assertTrue(line.endswith(f"blocks api:{ref}"), line)
