@@ -204,11 +204,13 @@ comes from it. When you cannot place an input, write in the note what you are un
 about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
 what is left.
 
-**Triage review findings.** Search first; add to an existing note rather than writing a duplicate. One note per
-finding, as a bug with evidence set honestly: `assumed` for a hypothesis, `static` for code reading, `observed`
-for seen once, `reproduced` for on demand. Add evidence as it comes in: `--add-evidence observed`. A bug's evidence
-is enough to file it with `reproduced`, or with `static` and `observed` together. Group related findings under an epic with
-`--parent`; move a note that belongs elsewhere with `muspel issue transfer`.
+**Triage review findings.** Search first; add to an existing note rather than writing a duplicate. Every finding
+becomes a note when the review is written, so none waits in a table. Write a bug when the actual and expected
+behaviour and a trigger are known, with evidence set honestly: `assumed` for a hypothesis, `static` for code
+reading, `observed` for seen once, `reproduced` for on demand. Otherwise write a draft. Add evidence as it comes in:
+`--add-evidence observed`. A bug's evidence is enough to file it with `reproduced`, or with `static` and `observed`
+together. The review keeps its table and links each row to its note, and each note names the review as its source.
+Findings from one review are not an epic; move a note that belongs elsewhere with `muspel issue transfer`.
 
 **Resolve a reference.** `api:14` is note 14 of project api, whatever its kind, and never changes: use it when you
 name a note to the user or in a commit. `muspel issue show api:14`. A rank (`api:now:1`, `now:2`) is valid only for
