@@ -23,3 +23,8 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
+
+# uv rebuilds a local package only when pyproject.toml changes, so `uv run --with .` in
+# `make check` would test a stale build after an edit under src/. Track the sources too.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
