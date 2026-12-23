@@ -58,7 +58,7 @@ class EpicTypeTest(EpicTestCase):
     def test_epic_list_shows_an_epic_from_the_issues_folder(self):
         self.epic("Login rework")
 
-        out = self.cli_ok("epic", "list", "-p", "api")
+        out = self.cli_ok("issue", "list", "--type", "epic", "-p", "api")
 
         self.assertIn("Login rework", out)
 
@@ -101,7 +101,7 @@ class EpicTypeTest(EpicTestCase):
         scores = ["--score", "business_value=3", "--score", "risk_reduction=2", "--score", "job_size=2"]
         path = Path(self.cli_ok("issue", "new", "bug", "Login fails", "-p", "api", *scores).strip())
 
-        out = self.cli_ok("epic", "from-issue", str(path))
+        out = self.cli_ok("issue", "edit", str(path), "--type", "epic")
 
         self.assertEqual(Path(out.strip()), path)
         meta = self.meta(path)
@@ -115,7 +115,7 @@ class EpicTypeTest(EpicTestCase):
         child = self.issue("Rotate keys")
         child.write_text(child.read_text().replace("parent:\n", f"parent: {parent.name}\n"))
 
-        self.cli_ok("epic", "from-issue", str(parent))
+        self.cli_ok("issue", "edit", str(parent), "--type", "epic")
 
         self.assertEqual(self.meta(child)["parent"], parent.name)
         self.assertEqual(self.errors(child), [])

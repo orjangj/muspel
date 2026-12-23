@@ -10,7 +10,18 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
-from muspel.model import BLOCKED, DRAFT, EPIC, EVIDENCE, LIST_STATUSES, PLANS, RANKED_TYPES, STATUSES, TYPES, parse_note
+from muspel.model import (
+    BLOCKED,
+    DRAFT,
+    EPIC,
+    EVIDENCE,
+    LIST_STATUSES,
+    PLANS,
+    RANKED_TYPES,
+    TYPES,
+    Epic,
+    parse_note,
+)
 from muspel.ops import (
     SORTS,
     SUBTYPE_TO_TYPE,
@@ -18,9 +29,7 @@ from muspel.ops import (
     apply_link,
     close_epic,
     close_issue,
-    convert_draft,
     delete_note,
-    drafts_json,
     edit_epic,
     edit_issue,
     edit_project,
@@ -31,8 +40,6 @@ from muspel.ops import (
     link_repo,
     list_json,
     merge_note,
-    move_issue,
-    new_draft,
     new_epic,
     new_issue,
     notes_json,
@@ -40,9 +47,9 @@ from muspel.ops import (
     projects_json,
     reopen_epic,
     reopen_issue,
-    resolve_draft,
     resolve_epic,
     resolve_issue,
+    resolve_note,
     retitle,
     search_issues,
     transfer_issue,
@@ -82,8 +89,10 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
-TYPE_FILTERS = [*RANKED_TYPES, *(sub for kind in RANKED_TYPES for sub in TYPES[kind].subtypes)]
-TYPE_FILTER_HELP = "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS)
+TYPE_FILTERS = [*RANKED_TYPES, *(sub for kind in RANKED_TYPES for sub in TYPES[kind].subtypes), EPIC]
+TYPE_FILTER_HELP = (
+    "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS) + "; epic lists the epics alone"
+)
 STATUS_FILTER_HELP = (
     "only notes with this status; draft: an open issue without a type or full score; blocked: open with an open "
     "blocker. open includes both"
@@ -95,22 +104,19 @@ SORT_HELP = (
 PARENT_FILTER_HELP = "only the children of this epic: an id like api:4, a rank like api:epics:1, or a note path"
 ALL_HELP = "add done and wontfix notes; open ones only by default"
 SCORE_HELP = (
-    "set a WSJF input: business_value, risk_reduction or job_size. Repeat for several. time_criticality comes "
-    "from the due date"
-)
-EPIC_SCORE_HELP = (
-    "set a cost-of-delay input: business_value or risk_reduction. Repeat for several. time_criticality comes from "
-    "the due date"
+    "set a score input: business_value, risk_reduction, and job_size for any type but epic. Repeat for several. "
+    "time_criticality comes from the due date"
 )
 DUE_HELP = "the date the work is due; it sets time_criticality, as does its epic's due date"
 ROOT_HELP = (
     "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, then your realm; see "
     "`muspel realm which`)"
 )
-ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
-EPIC_HELP = "an id (<project>:<id>), a rank (<project>:epics:<n> or epics:<n>) or a note path"
-DRAFT_HELP = "an id (<project>:<id>), a rank (<project>:drafts:<n>) or a note path"
-CONVERT_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
+ISSUE_HELP = (
+    "an id (<project>:<id>), a rank (<project>:<now|next|backlog|epics|drafts>:<n> or <now|next|epics>:<n>) or a "
+    "note path"
+)
+NEW_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "an issue it waits for (a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
@@ -198,7 +204,8 @@ def build_parser():
     p.add_argument(
         "type",
         metavar="[type]",
-        help="bug, feature or task, or a subtype: new, enhancement, maintenance, investigation; leave out for a draft",
+        help="bug, feature, task or epic, or a subtype: new, enhancement, maintenance, investigation; leave out for a "
+        "draft",
     )
     p.add_argument("title", nargs="?")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
@@ -210,7 +217,7 @@ def build_parser():
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
-    p = command(sub, "list", "list issues")
+    p = command(sub, "list", "list issues; with --type epic, the epics with their progress")
     p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=PLANS)
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
@@ -218,6 +225,7 @@ def build_parser():
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--type", action="append", choices=TYPE_FILTERS, metavar="TYPE", help=TYPE_FILTER_HELP)
+    p.add_argument("--children", action="store_true", help="with --type epic: list each epic's issues below it")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
     p = command(sub, "search", "find issues whose title or body contains a text")
@@ -233,7 +241,13 @@ def build_parser():
         metavar="NAME=VALUE",
         help=SCORE_HELP + "; NAME= clears it",
     )
-    p.add_argument("--type", choices=RANKED_TYPES)
+    p.add_argument(
+        "--type",
+        choices=NEW_TYPES,
+        metavar="TYPE",
+        help=f"one of {', '.join(NEW_TYPES)}; a subtype sets its type too, and epic makes the issue an epic in place",
+    )
+    p.add_argument("--plan", choices=PLANS, help="the roadmap section; a draft stays in the backlog")
     p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP + "; '' to clear")
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
@@ -245,108 +259,27 @@ def build_parser():
     p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="for an issue in shared: the projects it affects")
     _title_options(p)
-    p = command(sub, "close", "close an issue: set status and since, add an Outcome section")
+    p = command(
+        sub, "close", "close an issue: set status and since, add an Outcome section; for an epic, list open children"
+    )
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't fix, without an Outcome section")
-    p = command(sub, "delete", "delete a issue nothing links to; merge it instead when its text matters")
+    p = command(sub, "delete", "delete an issue nothing links to; merge it instead when its text matters")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--json", action="store_true", help="print the file removed")
-    p = command(sub, "merge", "merge a issue into another: its text is appended, links to it are repointed")
+    p = command(sub, "merge", "merge an issue into another: its text is appended, links to it are repointed")
     p.add_argument("issue", help=ISSUE_HELP)
-    p.add_argument("--into", required=True, metavar="ISSUE", help="the issue that stays")
+    p.add_argument(
+        "--into", required=True, metavar="ISSUE", help="the issue that stays: of the same type, or any for a draft"
+    )
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed issue")
     p.add_argument("issue", help=ISSUE_HELP)
-    p = command(sub, "move", "move an open issue to another roadmap section")
-    p.add_argument("issue", help=ISSUE_HELP)
-    p.add_argument("plan", choices=PLANS)
     p = command(sub, "transfer", "move an issue to another project, keeping links to and from it")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("project")
     p.add_argument("--json", action="store_true", help="print the new path and every file written and removed")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
-
-    # Drafts.
-    group = command(
-        top, "draft", "write down ideas and findings to triage later, and convert them into issues or epics"
-    )
-    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(sub, "new", "write a new draft: an idea, finding or unknown, with no type, plan or score")
-    p.add_argument("title")
-    p.add_argument("-p", "--project", help=PROJECT_HELP)
-    p = command(sub, "show", "print draft notes")
-    p.add_argument("drafts", nargs="+", metavar="draft", help=DRAFT_HELP)
-    p.add_argument("--path", action="store_true", help="print only the path")
-    p = command(sub, "list", "list drafts in the order they were written")
-    p.add_argument("-p", "--project")
-    p.add_argument("--json", action="store_true")
-    p = command(
-        sub,
-        "convert",
-        "turn a draft into an issue or epic that keeps its id and text; links to it follow",
-    )
-    p.add_argument("draft", help=DRAFT_HELP)
-    p.add_argument("type", choices=CONVERT_TYPES, metavar="type", help=f"one of {', '.join(CONVERT_TYPES)}")
-    p.add_argument("--plan", choices=PLANS, default="backlog", help="the issue's section (default: backlog)")
-    p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=SCORE_HELP)
-    p.add_argument("--due", default="", metavar="YYYY-MM-DD", help=DUE_HELP)
-    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
-    p = command(sub, "edit", "change the title")
-    p.add_argument("draft", help=DRAFT_HELP)
-    _title_options(p)
-    p = command(sub, "delete", "delete a draft nothing links to")
-    p.add_argument("draft", help=DRAFT_HELP)
-    p.add_argument("--json", action="store_true", help="print the file removed")
-    p = command(sub, "merge", "merge a draft into any note: its text is appended, links to it are repointed")
-    p.add_argument("draft", help=DRAFT_HELP)
-    p.add_argument("--into", required=True, metavar="NOTE", help="the issue, epic or draft that stays")
-    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
-
-    # Epics.
-    group = command(top, "epic", "create, change and find epics: groups of issues that serve one goal")
-    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(sub, "new", "write a new epic note and print its path")
-    p.add_argument("title")
-    p.add_argument("-p", "--project", help=PROJECT_HELP)
-    p.add_argument("--due", default="", metavar="YYYY-MM-DD")
-    p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=EPIC_SCORE_HELP)
-    p = command(sub, "show", "print epic notes")
-    p.add_argument("epics", nargs="+", metavar="epic", help=EPIC_HELP)
-    p.add_argument("--path", action="store_true", help="print only the path")
-    p = command(sub, "list", "list epics with their progress, by due date")
-    p.add_argument("-p", "--project")
-    p.add_argument("--status", choices=STATUSES, help="only notes with this status")
-    p.add_argument("--all", action="store_true", help=ALL_HELP)
-    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
-    p.add_argument("--children", action="store_true", help="list each epic's issues below it")
-    p.add_argument("--json", action="store_true")
-    p = command(sub, "edit", "change the due date, score or title; validated before anything is written")
-    p.add_argument("epic", help=EPIC_HELP)
-    p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
-    p.add_argument(
-        "--score",
-        action="append",
-        default=[],
-        type=_score,
-        metavar="NAME=VALUE",
-        help=EPIC_SCORE_HELP + "; NAME= clears it",
-    )
-    _title_options(p)
-    p = command(sub, "close", "close an epic: set status and since; lists children still open")
-    p.add_argument("epic", help=EPIC_HELP)
-    p.add_argument("--wontfix", action="store_true", help="close as won't do")
-    p = command(sub, "delete", "delete a epic nothing links to; merge it instead when its text matters")
-    p.add_argument("epic", help=EPIC_HELP)
-    p.add_argument("--json", action="store_true", help="print the file removed")
-    p = command(sub, "merge", "merge a epic into another: its text is appended, links to it are repointed")
-    p.add_argument("epic", help=EPIC_HELP)
-    p.add_argument("--into", required=True, metavar="EPIC", help="the epic that stays")
-    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
-    p = command(sub, "reopen", "reopen a closed epic")
-    p.add_argument("epic", help=EPIC_HELP)
-    p = command(sub, "from-issue", "turn an issue that groups others into an epic, repointing its children")
-    p.add_argument("issue", help=ISSUE_HELP)
-    p.add_argument("--json", action="store_true", help="print the epic's path and every file written and removed")
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
     p.add_argument("event", choices=["session-start", "post-edit", "stop"])
@@ -383,22 +316,15 @@ def _title_options(p):
 
 
 def _edit_fields(args, edit):
-    """Run edit, the field changes of an edit command; with --title alone there are none, and that is fine."""
+    """Run edit, the field changes of an edit command, and say whether it wrote; with --title alone there are none,
+    and that is fine."""
     try:
         edit()
     except MuspelError as err:
         if args.title is None or not str(err).startswith("nothing to change"):
             raise
-
-
-def _note_of_any_kind(tree, arg, cwd):
-    """The issue, epic or draft that arg names, so merge can refuse a target of another kind by name."""
-    for resolve in (resolve_issue, resolve_epic, resolve_draft):
-        try:
-            return resolve(tree, arg, cwd)
-        except MuspelError:
-            continue
-    raise MuspelError(f"'{arg}' is not a note in {tree.root}")
+        return False
+    return True
 
 
 def _delete_or_merge(tree, note, other, args, today):
@@ -413,15 +339,6 @@ def _delete_or_merge(tree, note, other, args, today):
         return 0
     _print_moved(tree, merge_note(tree, note, other, today, touched=touched), touched, args.json)
     return 0
-
-
-def _retitled(tree, note, args):
-    """Apply --title after the other edits, and print the note's path, or the JSON of what was written."""
-    touched = Touched()
-    path = note.path
-    if args.title is not None:
-        path = retitle(tree, note, args.title, keep_name=args.keep_name, touched=touched)
-    _print_moved(tree, path, touched, args.json)
 
 
 def _names(text):
@@ -478,7 +395,8 @@ def _days(date, today):
     return f"{left:+d}d" if left else "0d"
 
 
-def _print_issues(tree, text, as_json, paths=False):
+def _print_issues(tree, text, as_json, paths=False, missing=False):
+    """The issue table; with missing, a MISSING column says what each draft lacks."""
     if as_json:
         print(text)
         return
@@ -488,6 +406,7 @@ def _print_issues(tree, text, as_json, paths=False):
     with_links = any(links)
     today = tree.today or datetime.date.today()
     headers = ["ID", "TYPE", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TITLE"]
+    headers += ["MISSING"] if missing else []
     headers += ["LINKS"] if with_links else []
     rows = []
     for item, link_cell in zip(items, links, strict=True):
@@ -496,6 +415,7 @@ def _print_issues(tree, text, as_json, paths=False):
         plan = item.get("plan", "") if item.get("status") == "open" else "-"
         due = [_days(item.get("effective_due"), today)] if with_due else []
         row = [_ref(item), item.get("type", ""), _shown_status(item), plan, priority, *due, item["title"]]
+        row += [", ".join(item.get("missing") or [])] if missing else []
         row += [link_cell] if with_links else []
         rows.append([*row, item["path"]] if paths else row)
     if paths:
@@ -610,59 +530,76 @@ def _run_project(args, tree, cwd, config_home):
     return 0
 
 
-def _run_issue(args, tree, cwd, today, config_home):
-    if args.action == "new":
-        project = args.project or which_project(tree, cwd, config_home=config_home)
-        if project is None:
-            raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        kind, title = ("", args.type) if args.title is None else (args.type, args.title)
-        path = new_issue(
-            tree,
-            project,
-            kind,
-            title,
-            today=today,
-            template=args.template,
-            cwd=cwd,
-            blocked_by=args.blocked_by,
-            parent=args.parent,
-            scores=dict(args.score),
-            due=args.due,
-        )
-        print(path)
-    elif args.action == "show":
-        for arg in args.issues:
-            path = resolve_issue(tree, arg, cwd).path
-            print(path if args.path else f"{path}\n\n{path.read_text()}")
-    elif args.action == "list":
-        text = list_json(
-            tree,
-            project=args.project,
-            plan=args.plan,
-            status=args.status,
-            include_closed=args.all,
-            types=args.type,
-            parent=_epic_path(tree, args.parent, cwd),
-            sort=args.sort,
-        )
-        _print_issues(tree, text, args.json, paths=args.paths)
-    elif args.action == "search":
-        _print_issues(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
-    elif args.action == "edit":
-        issue = resolve_issue(tree, args.issue, cwd)
+ISSUE_ONLY = ("subtype", "evidence", "add_evidence", "parent", "upstream", "blocked_by", "add_blocked_by", "projects")
+
+
+def _project_of(args, tree, cwd, config_home):
+    project = args.project or which_project(tree, cwd, config_home=config_home)
+    if project is None:
+        raise MuspelError("no project given (-p), and this folder is not linked to a project")
+    return project
+
+
+def _new(args, tree, cwd, today, config_home):
+    project = _project_of(args, tree, cwd, config_home)
+    kind, title = ("", args.type) if args.title is None else (args.type, args.title)
+    if kind == EPIC:
+        if args.parent or args.blocked_by or args.template:
+            raise MuspelError(
+                "an epic has no parent, blockers or template; leave out --parent, --blocked-by and --template"
+            )
+        return new_epic(tree, project, title, today, due=args.due or "", scores=dict(args.score))
+    return new_issue(
+        tree,
+        project,
+        kind,
+        title,
+        today=today,
+        template=args.template,
+        cwd=cwd,
+        blocked_by=args.blocked_by,
+        parent=args.parent,
+        scores=dict(args.score),
+        due=args.due,
+    )
+
+
+def _given(args, names):
+    """The options among names that the command line set."""
+    return [n for n in names if getattr(args, n) not in (None, [])]
+
+
+def _edit(args, tree, note, cwd, today):
+    """`issue edit`: an epic takes its due date and score; `--type epic` makes an issue an epic in place; any other
+    edit changes the issue's fields. --title goes last, so it renames the file the edits wrote."""
+    touched = Touched()
+    if isinstance(note, Epic):
+        if args.type and args.type != EPIC:
+            raise MuspelError("an epic stays an epic; write a new issue for work of its own")
+        if _given(args, (*ISSUE_ONLY, "plan")):
+            raise MuspelError("an epic takes only --due, --score and --title")
+        if _edit_fields(args, lambda: edit_epic(note, due=args.due, scores=dict(args.score))):
+            touched.write(note.path)
+    elif args.type == EPIC:
+        others = _given(args, (*ISSUE_ONLY, "plan"))
+        if others:
+            option = others[0].replace("_", "-")
+            raise MuspelError(f"--type epic takes only --due, --score and --title; leave out --{option}")
+        epic_from_issue(tree, note, today, touched=touched, scores=dict(args.score), due=args.due)
+    else:
         updates = {
             key: getattr(args, key)
-            for key in ["type", "subtype", "evidence", "upstream", "projects", "due"]
+            for key in ["type", "subtype", "evidence", "upstream", "projects", "due", "plan"]
             if getattr(args, key) is not None
         }
         parent = args.parent
         if parent == "":
             updates["parent"], parent = "", None
-        _edit_fields(
+        edited = _edit_fields(
             args,
             lambda: edit_issue(
                 tree,
-                issue,
+                note,
                 today,
                 updates=updates,
                 add_evidence=args.add_evidence,
@@ -673,133 +610,92 @@ def _run_issue(args, tree, cwd, today, config_home):
                 scores=dict(args.score),
             ),
         )
-        _retitled(tree, resolve_issue(tree, str(issue.path), cwd), args)
+        if edited:
+            touched.write(note.path)
+    note = resolve_note(tree, str(note.path), cwd)
+    path = note.path
+    if args.title is not None:
+        path = retitle(tree, note, args.title, keep_name=args.keep_name, touched=touched)
+    _print_moved(tree, path, touched, args.json)
+
+
+def _list(args, tree, cwd):
+    if EPIC not in (args.type or []):
+        if args.children:
+            raise MuspelError("--children lists the children of epics; give it with --type epic")
+        text = list_json(
+            tree,
+            project=args.project,
+            plan=args.plan,
+            status=args.status,
+            include_closed=args.all,
+            types=args.type,
+            parent=_epic_path(tree, args.parent, cwd),
+            sort=args.sort,
+        )
+        return _print_issues(tree, text, args.json, paths=args.paths, missing=args.status == DRAFT)
+    if args.type != [EPIC] or args.plan or args.parent:
+        raise MuspelError("--type epic lists the epics alone; leave out other types, --plan and --parent")
+    text = epics_json(
+        tree,
+        project=args.project,
+        status=args.status,
+        include_closed=args.all,
+        children=args.children,
+        sort=args.sort,
+    )
+    if args.json:
+        print(text)
+        return
+    today = tree.today or datetime.date.today()
+    rows = []
+    for e in json.loads(text)["epics"]:
+        due, done = _days(e.get("due"), today), f"{e['done']}/{e['total']}"
+        rows.append([_ref(e), _shown_status(e), list_priority(e["priority"]), due, done, e["title"]])
+        rows += [
+            [c["ref"], _shown_status(c), "", _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
+            for c in e.get("children", [])
+        ]
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+    print(text_table(["ID", "STATUS", "P", "DUE", "DONE", "TITLE"], rows, width=width))
+
+
+def _run_issue(args, tree, cwd, today, config_home):
+    if args.action == "new":
+        print(_new(args, tree, cwd, today, config_home))
+    elif args.action == "show":
+        for arg in args.issues:
+            path = resolve_note(tree, arg, cwd).path
+            print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "list":
+        _list(args, tree, cwd)
+    elif args.action == "search":
+        _print_issues(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
+    elif args.action == "edit":
+        _edit(args, tree, resolve_note(tree, args.issue, cwd), cwd, today)
     elif args.action in ("delete", "merge"):
-        issue = resolve_issue(tree, args.issue, cwd)
-        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
-        return _delete_or_merge(tree, issue, other, args, today)
+        note = resolve_note(tree, args.issue, cwd)
+        other = resolve_note(tree, args.into, cwd) if args.action == "merge" else None
+        return _delete_or_merge(tree, note, other, args, today)
     elif args.action == "transfer":
         touched = Touched()
         issue = resolve_issue(tree, args.issue, cwd)
         new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
         _print_moved(tree, new, touched, args.json)
     else:
-        issue = resolve_issue(tree, args.issue, cwd)
+        note = resolve_note(tree, args.issue, cwd)
+        epic = isinstance(note, Epic)
         if args.action == "close":
-            close_issue(issue, today, wontfix=args.wontfix)
-        elif args.action == "reopen":
-            reopen_issue(issue, today)
+            (close_epic if epic else close_issue)(note, today, wontfix=args.wontfix)
         else:
-            move_issue(issue, args.plan)
-        print(issue.path)
-        if args.action == "close":
-            _print_unblocked(tree, issue.path)
-    return 0
-
-
-def _run_draft(args, tree, cwd, today, config_home):
-    if args.action == "new":
-        project = args.project or which_project(tree, cwd, config_home=config_home)
-        if project is None:
-            raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        print(new_draft(tree, project, args.title, today))
-    elif args.action == "show":
-        for arg in args.drafts:
-            path = resolve_draft(tree, arg, cwd).path
-            print(path if args.path else f"{path}\n\n{path.read_text()}")
-    elif args.action == "list":
-        text = drafts_json(tree, project=args.project)
-        if args.json:
-            print(text)
-        else:
-            data = json.loads(text)
-            rows = sorted([*data["epics"], *data["issues"]], key=lambda e: (e["project"], e.get("created") or ""))
-            rows = [
-                [_ref(e), e.get("type") or "", ", ".join(e["missing"]), e.get("created") or "", e["title"]]
-                for e in rows
-            ]
-            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["ID", "TYPE", "MISSING", "CREATED", "TITLE"], rows, width=width))
-    elif args.action == "convert":
-        touched = Touched()
-        draft = resolve_draft(tree, args.draft, cwd)
-        new = convert_draft(
-            tree,
-            draft,
-            args.type,
-            today,
-            plan=args.plan,
-            scores=dict(args.score),
-            due=args.due,
-            touched=touched,
-        )
-        _print_moved(tree, new, touched, args.json)
-    elif args.action == "edit":
-        if args.title is None:
-            raise MuspelError("nothing to change; see `muspel draft edit --help`")
-        return _retitled(tree, resolve_draft(tree, args.draft, cwd), args) or 0
-    else:
-        draft = resolve_draft(tree, args.draft, cwd)
-        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
-        return _delete_or_merge(tree, draft, other, args, today)
-    return 0
-
-
-def _run_epic(args, tree, cwd, today, config_home):
-    if args.action == "new":
-        project = args.project or which_project(tree, cwd, config_home=config_home)
-        if project is None:
-            raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        print(new_epic(tree, project, args.title, today, due=args.due, scores=dict(args.score)))
-    elif args.action == "show":
-        for arg in args.epics:
-            path = resolve_epic(tree, arg, cwd).path
-            print(path if args.path else f"{path}\n\n{path.read_text()}")
-    elif args.action == "list":
-        text = epics_json(
-            tree,
-            project=args.project,
-            status=args.status,
-            include_closed=args.all,
-            children=args.children,
-            sort=args.sort,
-        )
-        if args.json:
-            print(text)
-        else:
-            rows = []
-            for e in json.loads(text)["epics"]:
-                today = tree.today or datetime.date.today()
-                due, done = _days(e.get("due"), today), f"{e['done']}/{e['total']}"
-                rows.append([_ref(e), e["status"], list_priority(e["priority"]), due, done, e["title"]])
-                rows += [
-                    [c["ref"], _shown_status(c), "", _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
-                    for c in e.get("children", [])
-                ]
-            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["ID", "STATUS", "P", "DUE", "DONE", "TITLE"], rows, width=width))
-    elif args.action == "from-issue":
-        touched = Touched()
-        new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
-        _print_moved(tree, new, touched, args.json)
-    elif args.action in ("delete", "merge"):
-        epic = resolve_epic(tree, args.epic, cwd)
-        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
-        return _delete_or_merge(tree, epic, other, args, today)
-    else:
-        epic = resolve_epic(tree, args.epic, cwd)
-        if args.action == "edit":
-            _edit_fields(args, lambda: edit_epic(epic, due=args.due, scores=dict(args.score)))
-            return _retitled(tree, resolve_epic(tree, str(epic.path), cwd), args) or 0
-        elif args.action == "close":
-            close_epic(epic, today, wontfix=args.wontfix)
-        else:
-            reopen_epic(epic, today)
-        print(epic.path)
-        if args.action == "close":
-            for child in epic_children(epic.path, tree.issues()):
+            (reopen_epic if epic else reopen_issue)(note, today)
+        print(note.path)
+        if args.action == "close" and epic:
+            for child in epic_children(note.path, tree.issues()):
                 if child.is_open:
                     print(f'{child.project}: "{child.title}" is still open')
+        elif args.action == "close":
+            _print_unblocked(tree, note.path)
     return 0
 
 
@@ -837,10 +733,6 @@ def _run(args, env, cwd, today):
         return _run_project(args, tree, cwd, config_home)
     if args.command == "issue":
         return _run_issue(args, tree, cwd, today, config_home)
-    if args.command == "epic":
-        return _run_epic(args, tree, cwd, today, config_home)
-    if args.command == "draft":
-        return _run_draft(args, tree, cwd, today, config_home)
     if args.command == "list":
         return _run_list(args, tree)
     if args.command == "forge":

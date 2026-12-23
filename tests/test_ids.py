@@ -216,16 +216,16 @@ class IdOutputTest(CliTestCase):
         self.assertEqual((code, out.strip()), (0, str(self.path)), err)
 
     def test_epic_close_takes_a_reference(self):
-        self.run_cli("epic", "new", "Login rework", "-p", "api")
+        self.run_cli("issue", "new", "epic", "Login rework", "-p", "api")
 
-        code, _, err = self.run_cli("epic", "close", "api:2")
+        code, _, err = self.run_cli("issue", "close", "api:2")
 
         self.assertEqual(code, 0, err)
 
-    def test_issue_command_on_an_epic_reference_fails(self):
-        self.run_cli("epic", "new", "Login rework", "-p", "api")
+    def test_issue_transfer_on_an_epic_reference_fails(self):
+        self.run_cli("issue", "new", "epic", "Login rework", "-p", "api")
 
-        code, _, err = self.run_cli("issue", "close", "api:2")
+        code, _, err = self.run_cli("issue", "transfer", "api:2", "api")
 
         self.assertEqual(code, 2)
         self.assertIn("api:2 is not an issue", err)

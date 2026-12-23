@@ -392,7 +392,7 @@ def _issue_parent_warnings(tree):
             path,
             "warning",
             f"parent of {count} issue{'s' if count != 1 else ''}; an issue's parent is an epic: "
-            f"run `muspel epic from-issue {path.relative_to(tree.root)}`",
+            f"run `muspel issue edit {path.relative_to(tree.root)} --type epic`",
         )
         for path, count in sorted(children.items())
     ]

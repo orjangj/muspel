@@ -11,13 +11,13 @@ class JsonRealmTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.ok("project", "add", "web", "Web shop")
-        self.ok("epic", "new", "-p", "api", "Checkout")
+        self.ok("issue", "new", "epic", "-p", "api", "Checkout")
         for title in ("First", "Second", "Third", "Fourth", "Fifth"):
             self.ok("issue", "new", "-p", "api", "task", title)
         self.ok("issue", "close", "api:6")
         self.ok("issue", "new", "-p", "api", "task", "Renew cert")
-        self.ok("draft", "new", "-p", "api", "An idea")
-        self.ok("draft", "new", "-p", "api", "Another idea")
+        self.ok("issue", "new", "-p", "api", "An idea")
+        self.ok("issue", "new", "-p", "api", "Another idea")
 
     def ok(self, *args):
         code, out, err = self.run_cli(*args)
@@ -34,19 +34,19 @@ class JsonRealmTest(CliTestCase):
             ("list",),
             ("issue", "list"),
             ("issue", "search", "First"),
-            ("epic", "list"),
-            ("draft", "list"),
+            ("issue", "list", "--type", "epic"),
+            ("issue", "list", "--status", "draft"),
             ("project", "list"),
             ("history",),
             ("forge", "--check"),
             ("issue", "edit", "api:2", "--title", "First, renamed"),
             ("issue", "edit", "api:7", "--title", "Renew certs"),
-            ("draft", "edit", "api:8", "--title", "An idea, renamed"),
-            ("epic", "edit", "api:1", "--title", "Checkout flow"),
+            ("issue", "edit", "api:8", "--title", "An idea, renamed"),
+            ("issue", "edit", "api:1", "--title", "Checkout flow"),
             ("issue", "transfer", "api:3", "web"),
             ("issue", "merge", "api:4", "--into", "api:5"),
-            ("draft", "convert", "api:9", "feature"),
-            ("epic", "from-issue", "api:5"),
+            ("issue", "edit", "api:9", "--type", "feature"),
+            ("issue", "edit", "api:5", "--type", "epic"),
             ("issue", "delete", "api:2"),
         ]
         for command in commands:

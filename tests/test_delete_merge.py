@@ -55,7 +55,7 @@ class DeleteTest(EpicTestCase):
         self.epic("Group")
         self.issue("Child", "--parent", "api:1")
 
-        code, _, err = self.run_cli("epic", "delete", "api:1")
+        code, _, err = self.run_cli("issue", "delete", "api:1")
 
         self.assertEqual(code, 2)
         self.assertIn("2-child.md", err)
@@ -134,6 +134,6 @@ class MergeTest(EpicTestCase):
         self.epic("Epic B")
         child = self.issue("Child", "--parent", "api:4")
 
-        self.cli_ok("epic", "merge", "api:4", "--into", "api:3")
+        self.cli_ok("issue", "merge", "api:4", "--into", "api:3")
 
         self.assertIn("parent: 3-epic-a.md", child.read_text())

@@ -69,11 +69,11 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
   each, and at least one step that reproduces it. Its Verification says how to show the fix.
-- An epic groups the issues that serve one outcome (`muspel epic new <title> [--due] [--score …]`): an
+- An epic groups the issues that serve one outcome (`muspel issue new epic <title> [--due] [--score …]`): an
   issue of type `epic` in `projects/<p>/issues/`. It is never planned; its progress is its children's. Its score is
   business_value and risk_reduction, no job_size; its priority, BV + TC + RR, ranks it among epics only. An issue's
   `parent` is always an epic. When `forge` warns that a parent is an
-  issue, suggest `muspel epic from-issue <issue>`, which changes the issue's type in place; run it only after the
+  issue, suggest `muspel issue edit <issue> --type epic`, which changes the issue's type in place; run it only after the
   user agrees, and first move any work of the issue's own into a new issue under the epic.
 - Write an epic only when its outcome has a `## Done when` of its own and takes at least three issues, each
   delivering a result of its own. "Every child is closed" holds for any group, so it is not an outcome.
@@ -106,7 +106,7 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   text and leaves no link to it; a merge keeps the text in the other note and repoints the links.
 - Before a cleanup of several notes, show one table (note, delete or merge, into, reason) and wait for a yes
   before changing any of them.
-- Change a note's title with `muspel issue|epic edit <note> --title "<title>" --json`, never by hand: it
+- Change a note's title with `muspel issue edit <note> --title "<title>" --json`, never by hand: it
   renames the file and rewrites links inside the realm. muspel writes nothing outside the realm, so search the
   folders around it for the old file name from `removed` and fix those links yourself.
 
@@ -140,40 +140,40 @@ A draft is an idea, a finding or an unknown that nobody has judged yet. It is an
 in the backlog, that has no type or not every score input its type takes; muspel derives `draft` and never stores
 it. The issue is ranked as soon as its last missing field is set. Rows of the Drafts table are
 `<project>:drafts:<n>`; their Missing column, and `missing` in JSON, say what each lacks. A draft stays in the
-backlog: `forge` and `issue move` refuse it in Now or Next, and `issue edit` refuses to clear a score input of an
+backlog: `forge` and `issue edit --plan` refuse it in Now or Next, and `issue edit` refuses to clear a score input of an
 issue in Now or Next; move it to the backlog first.
 
 **Write a draft or an issue?** Write an issue when the work is understood: its type is clear, you can score it,
 and a bug has at least `static` evidence. Write a draft for anything else: an idea, a hunch, a question, a
 finding seen during other work, a design proposal not yet accepted. Search first
-(`muspel issue search <words> --json`, `muspel draft list --json`), then
-`muspel draft new "<title>" [-p <project>]` and add a few lines below the heading: what was seen or thought, and
+(`muspel issue search <words> --json`, `muspel issue list --status draft --json`), then
+`muspel issue new "<title>" [-p <project>]` and add a few lines below the heading: what was seen or thought, and
 where. Do not score it, type it or plan it.
 
 **Capture during other work.** A finding or idea that is not part of the work at hand becomes a draft. Write it,
-name it in one line of the reply, and go on with the work. Do not convert it in the same turn.
+name it in one line of the reply, and go on with the work. Do not type or score it in the same turn.
 
-**Triage drafts.** When the user asks, or the session-start hook reports drafts, read `muspel draft list --json`
-and each draft. A draft that has a type and lacks only scores needs scoring (see Score), not a new type. Propose one action per draft in one table, with columns `#`, `ID`, `Title`, `Action`, `Why`:
+**Triage drafts.** When the user asks, or the session-start hook reports drafts, read `muspel issue list --status draft --json`
+and `muspel issue list --type epic --status draft --json`, and each draft. A draft that has a type and lacks only scores needs scoring (see Score), not a new type. Propose one action per draft in one table, with columns `#`, `ID`, `Title`, `Action`, `Why`:
 
 | Action | When |
 |---|---|
-| convert `bug` | A defect with a symptom you can state. Evidence starts `assumed`; raise it only for what is shown |
-| convert `feature`, `new` or `enhancement` | An idea that adds or changes behaviour, and fits one issue: one outcome |
-| convert `task`, `maintenance` | Work that changes no behaviour: an upgrade, a cleanup |
-| convert `investigation` | An unknown that has to be answered before anyone can say what the work is |
-| convert `epic` | An idea that needs at least three issues for one outcome, or a design proposal (an RFC) accepted for work |
-| merge into `<ref>` | An existing note already covers it: `muspel draft merge <draft> --into <note>` |
+| type `bug` | A defect with a symptom you can state. Evidence starts `assumed`; raise it only for what is shown |
+| type `feature`, `new` or `enhancement` | An idea that adds or changes behaviour, and fits one issue: one outcome |
+| type `task`, `maintenance` | Work that changes no behaviour: an upgrade, a cleanup |
+| type `investigation` | An unknown that has to be answered before anyone can say what the work is |
+| type `epic` | An idea that needs at least three issues for one outcome, or a design proposal (an RFC) accepted for work |
+| merge into `<ref>` | An existing note already covers it: `muspel issue merge <draft> --into <note>` |
 | delete | Not worth doing, already done, or no longer true |
 | keep | Not enough is known to judge it; say what would settle it |
 
 Apply only the rows the user approves; triage is a planning decision.
 
-**Convert.** For each approved row:
+**Type.** For each approved row:
 
-1. Retitle first if the title does not follow the title rule below: `muspel draft edit <draft> --title "<title>"`.
-2. `muspel draft convert <draft> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. It
-   edits the note in place. For an issue, give the scores (see Score) and the plan the user approved; Now or Next
+1. Retitle first if the title does not follow the title rule below: `muspel issue edit <draft> --title "<title>"`.
+2. `muspel issue edit <draft> --type <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`.
+   It edits the note in place. For an issue, give the scores (see Score) and the plan the user approved; Now or Next
    needs the full score. For an epic, its business_value and risk_reduction and `--due`, no plan.
 3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
    epic: Goal and Done when), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
@@ -181,7 +181,7 @@ Apply only the rows the user approves; triage is a planning decision.
    to plan them later.
 
 An RFC or design proposal starts as a draft: its title names the proposal, its body says what it would change
-and links the design document. Convert it into an epic when the user accepts the proposal; the epic links the
+and links the design document. Make it an epic when the user accepts the proposal; the epic links the
 document, and the work is planned as its child issues.
 
 ## Workflows
@@ -218,13 +218,13 @@ Split only when parts deliver results on their own, each worth closing even if t
 note has none, write it first; `forge` warns about each open note without one. If the user cannot say what is
 true at the end, leave the note unscored and ask whether it is an investigation (done when its question is
 answered), findings to split into issues, or a draft. A finding or feature found during other work that has no
-outcome yet is written as a draft (`draft new`), and becomes an issue or epic once its Done when can be
+outcome yet is written as a draft (`issue new <title>`), and becomes an issue or epic once its Done when can be
 stated.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8
 --score job_size=2`. Ask "is there a deadline?" and set `--due YYYY-MM-DD` when there is one; time_criticality
-comes from it. An epic takes business_value and risk_reduction only, on `muspel epic new` or `muspel epic edit`.
-When the issue has an epic, show the epic's score next to yours as context (`muspel epic list --json`), but score
+comes from it. An epic takes business_value and risk_reduction only, on `muspel issue new epic` or `muspel issue edit`.
+When the issue has an epic, show the epic's score next to yours as context (`muspel issue list --type epic --json`), but score
 the issue on its own: the epic's importance does not raise its children. When you cannot place an input, write in
 the note what you are unsure
 about and ask the user in your reply. Never ask about scores you are sure of. An issue with a partial score is a
@@ -261,7 +261,7 @@ the roadmap as last generated. Never count rows yourself. A note written by hand
 
 **Plan.** Read `muspel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough
-load and compare it with the time available. Move issues between sections with `muspel issue move <issue> <now|next|backlog>`.
+load and compare it with the time available. Move issues between sections with `muspel issue edit <issue> --plan <now|next|backlog>`.
 
 When the user asks what to do next, answer with one table in the order you recommend, then one line on what can
 wait. Columns: `#`, `ID` (`<project>:<id>`), `Title`, `P`, and "Why here": one short reason, such as a dependency, a
@@ -300,7 +300,7 @@ and writes nothing, so fix each one and run it again. After the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
 When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
-`forge`, `issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` with `--json` and take the paths from `written` and
+`forge`, `issue transfer`, `issue edit`, `delete` and `merge` with `--json` and take the paths from `written` and
 `removed`, plus the notes you edited yourself.
 
 ## Findings

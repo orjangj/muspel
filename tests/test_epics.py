@@ -22,7 +22,7 @@ class EpicTestCase(CliTestCase):
     def epic(self, title, *extra, scored=True):
         """A new epic, scored unless the test gives its own score or scored=False: an unscored epic is a draft."""
         score = EPIC_SCORE if scored and "--score" not in extra else ()
-        return Path(self.cli_ok("epic", "new", title, "-p", "api", *score, *extra).strip())
+        return Path(self.cli_ok("issue", "new", "epic", title, "-p", "api", *score, *extra).strip())
 
     def issue(self, title, *extra, scored=True):
         """A new task, scored unless the test gives its own score or scored=False: an unscored issue is a draft."""
@@ -61,7 +61,7 @@ class EpicNewTest(EpicTestCase):
         self.assertLess(text.index("## Goal\n"), text.index("## Done when\n"))
 
     def test_epic_new_bad_due_fails_and_writes_nothing(self):
-        code, _, err = self.run_cli("epic", "new", "Login rework", "-p", "api", "--due", "soon")
+        code, _, err = self.run_cli("issue", "new", "epic", "Login rework", "-p", "api", "--due", "soon")
 
         self.assertEqual(code, 2)
         self.assertIn("due", err)
@@ -110,7 +110,7 @@ class EpicParentTest(EpicTestCase):
 
         self.assertEqual(code, 0)
         warnings = [f["message"] for f in result["findings"] if f["level"] == "warning"]
-        self.assertTrue(any("muspel epic from-issue" in w for w in warnings), warnings)
+        self.assertTrue(any("--type epic" in w for w in warnings), warnings)
 
 
 class EpicRoadmapTest(EpicTestCase):
@@ -160,7 +160,7 @@ class EpicRoadmapTest(EpicTestCase):
 
     def test_roadmap_closed_epic_is_not_listed(self):
         epic = self.epic("Login rework")
-        self.cli_ok("epic", "close", str(epic))
+        self.cli_ok("issue", "close", str(epic))
 
         self.cli_ok("forge")
 
@@ -206,7 +206,7 @@ class EpicCommandTest(EpicTestCase):
         self.epic("Login rework")
         self.cli_ok("forge")
 
-        out = self.cli_ok("epic", "show", "api:epics:1")
+        out = self.cli_ok("issue", "show", "api:epics:1")
 
         self.assertIn("# Login rework", out)
 
@@ -214,31 +214,31 @@ class EpicCommandTest(EpicTestCase):
         epic = self.epic("Login rework")
         self.issue("Hash passwords", "--parent", str(epic))
 
-        out = self.cli_ok("epic", "list", "--json")
+        out = self.cli_ok("issue", "list", "--type", "epic", "--json")
 
         row = json.loads(out)["epics"][0]
         self.assertEqual((row["title"], row["done"], row["total"]), ("Login rework", 0, 1))
 
     def test_epic_list_by_default_hides_closed_epics(self):
         self.epic("Open one")
-        self.cli_ok("epic", "close", str(self.epic("Closed one")))
+        self.cli_ok("issue", "close", str(self.epic("Closed one")))
 
-        out = self.cli_ok("epic", "list", "--json")
+        out = self.cli_ok("issue", "list", "--type", "epic", "--json")
 
         self.assertEqual([e["title"] for e in json.loads(out)["epics"]], ["Open one"])
 
     def test_epic_list_all_shows_closed_epics(self):
         self.epic("Open one")
-        self.cli_ok("epic", "close", str(self.epic("Closed one")))
+        self.cli_ok("issue", "close", str(self.epic("Closed one")))
 
-        out = self.cli_ok("epic", "list", "--all", "--json")
+        out = self.cli_ok("issue", "list", "--type", "epic", "--all", "--json")
 
         self.assertEqual(sorted(e["title"] for e in json.loads(out)["epics"]), ["Closed one", "Open one"])
 
     def test_epic_edit_due_changes_due(self):
         epic = self.epic("Login rework")
 
-        self.cli_ok("epic", "edit", str(epic), "--due", "2027-02-01")
+        self.cli_ok("issue", "edit", str(epic), "--due", "2027-02-01")
 
         self.assertEqual(str(self.meta(epic)["due"]), "2027-02-01")
 
@@ -246,16 +246,16 @@ class EpicCommandTest(EpicTestCase):
         epic = self.epic("Login rework")
         self.issue("Hash passwords", "--parent", str(epic))
 
-        out = self.cli_ok("epic", "close", str(epic))
+        out = self.cli_ok("issue", "close", str(epic))
 
         self.assertEqual(self.meta(epic)["status"], "done")
         self.assertIn('api: "Hash passwords" is still open', out)
 
     def test_epic_reopen_sets_open(self):
         epic = self.epic("Login rework")
-        self.cli_ok("epic", "close", str(epic))
+        self.cli_ok("issue", "close", str(epic))
 
-        self.cli_ok("epic", "reopen", str(epic))
+        self.cli_ok("issue", "reopen", str(epic))
 
         self.assertEqual(self.meta(epic)["status"], "open")
 
@@ -271,7 +271,7 @@ class EpicFromIssueTest(EpicTestCase):
         self.linker.write_text(self.linker.read_text() + f"\nSee [the bugs]({self.old.name}).\n")
 
     def test_from_issue_turns_the_issue_into_an_epic_in_place(self):
-        out = self.cli_ok("epic", "from-issue", str(self.old))
+        out = self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
         epic = Path(out.strip())
         self.assertEqual(epic, self.old)
@@ -281,17 +281,17 @@ class EpicFromIssueTest(EpicTestCase):
     def test_from_issue_leaves_children_unchanged(self):
         before = (self.meta(self.child)["parent"], self.meta(self.helper)["parent"])
 
-        self.cli_ok("epic", "from-issue", str(self.old))
+        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
         self.assertEqual((self.meta(self.child)["parent"], self.meta(self.helper)["parent"]), before)
 
     def test_from_issue_leaves_links_unchanged(self):
-        self.cli_ok("epic", "from-issue", str(self.old))
+        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
         self.assertIn(f"]({self.old.name})", self.linker.read_text())
 
     def test_from_issue_leaves_tree_without_errors_or_parent_warnings(self):
-        self.cli_ok("epic", "from-issue", str(self.old))
+        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
         code, result = self.check()
 
@@ -301,7 +301,7 @@ class EpicFromIssueTest(EpicTestCase):
     def test_from_issue_closed_issue_gives_closed_epic(self):
         self.cli_ok("issue", "close", str(self.old))
 
-        epic = Path(self.cli_ok("epic", "from-issue", str(self.old)).strip())
+        epic = Path(self.cli_ok("issue", "edit", str(self.old), "--type", "epic").strip())
 
         self.assertEqual(self.meta(epic)["status"], "done")
 
@@ -309,7 +309,7 @@ class EpicFromIssueTest(EpicTestCase):
         top = self.epic("Top")
         self.cli_ok("issue", "edit", str(self.old), "--parent", str(top))
 
-        code, _, err = self.run_cli("epic", "from-issue", str(self.old))
+        code, _, err = self.run_cli("issue", "edit", str(self.old), "--type", "epic")
 
         self.assertEqual(code, 2)
         self.assertIn("parent", err)
@@ -358,26 +358,26 @@ class EpicChildrenTest(EpicTestCase):
         self.assertIn("not an epic note", err)
 
     def test_epic_list_children_json_lists_open_issues(self):
-        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
         self.assertEqual([(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords")])
 
     def test_epic_list_children_lists_issues_by_section_then_priority(self):
-        self.cli_ok("issue", "move", str(self.issue("Later step", "--parent", str(self.login))), "now")
+        self.cli_ok("issue", "edit", str(self.issue("Later step", "--parent", str(self.login))), "--plan", "now")
 
-        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
 
         self.assertEqual([c["title"] for c in row["children"]][:2], ["Later step", "Hash passwords"])
 
     def test_epic_list_children_all_adds_closed_children(self):
-        row = json.loads(self.cli_ok("epic", "list", "--children", "--all", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--all", "--json"))["epics"][0]
         self.assertIn("Old step", [c["title"] for c in row["children"]])
 
     def test_epic_list_without_children_has_no_children_key(self):
-        row = json.loads(self.cli_ok("epic", "list", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json"))["epics"][0]
         self.assertNotIn("children", row)
 
     def test_epic_list_children_text_indents_children_under_the_epic(self):
-        lines = self.cli_ok("epic", "list", "--children").splitlines()
+        lines = self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()
         self.assertEqual([line.split()[-2:] for line in lines[1:]], [["Login", "rework"], ["Hash", "passwords"]])
         self.assertIn("issue  Hash passwords", lines[2])
 
@@ -421,6 +421,6 @@ class BlockedStatusTest(EpicTestCase):
     def test_epic_list_children_shows_blocked_child(self):
         epic = self.epic("Rework")
         self.issue("Child", "--parent", str(epic), "--blocked-by", str(self.gate))
-        row = json.loads(self.cli_ok("epic", "list", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
         self.assertEqual([(c["status"], c["blocked"]) for c in row["children"]], [("open", True)])
-        self.assertIn("blocked", self.cli_ok("epic", "list", "--children").splitlines()[2].split())
+        self.assertIn("blocked", self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()[2].split())

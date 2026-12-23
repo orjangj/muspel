@@ -26,7 +26,7 @@ class DraftTestCase(CliTestCase):
         return out
 
     def draft(self, title="Session timeout is never logged", body=""):
-        path = self.project / "issues" / self.ok("draft", "new", "-p", "api", title).strip().rsplit("/", 1)[-1]
+        path = self.project / "issues" / self.ok("issue", "new", "-p", "api", title).strip().rsplit("/", 1)[-1]
         if body:
             path.write_text(path.read_text() + body)
         return path
@@ -140,10 +140,10 @@ class DraftStatusTest(DraftTestCase):
         self.assertFalse(self.rows()[0]["draft"])
 
     def test_unscored_epic_is_a_draft(self):
-        self.ok("epic", "new", "Login rework", "-p", "api")
+        self.ok("issue", "new", "epic", "Login rework", "-p", "api")
         self.ok("forge")
 
-        self.assertTrue(json.loads(self.ok("epic", "list", "--json"))["epics"][0]["draft"])
+        self.assertTrue(json.loads(self.ok("issue", "list", "--type", "epic", "--json"))["epics"][0]["draft"])
         self.assertIn("Login rework", self.section("Drafts"))
         self.assertNotIn("## Epics", self.roadmap())
 
@@ -215,14 +215,14 @@ class DraftRoadmapTest(DraftTestCase):
         path = self.draft()
         self.ok("forge")
 
-        self.assertEqual(self.ok("draft", "show", "--path", "api:drafts:1").strip(), str(path))
+        self.assertEqual(self.ok("issue", "show", "--path", "api:drafts:1").strip(), str(path))
 
 
 class DraftPlanTest(DraftTestCase):
     def test_issue_move_to_now_on_a_draft_is_refused(self):
         path = self.task()
 
-        code, _, err = self.run_cli("issue", "move", str(path), "now")
+        code, _, err = self.run_cli("issue", "edit", str(path), "--plan", "now")
 
         self.assertEqual(code, 2)
         self.assertIn("a draft stays in the backlog", err)
@@ -230,13 +230,13 @@ class DraftPlanTest(DraftTestCase):
 
     def test_issue_edit_clearing_a_score_input_in_now_is_refused_with_a_hint(self):
         path = self.task("Upgrade driver", *FULL)
-        self.ok("issue", "move", str(path), "now")
+        self.ok("issue", "edit", str(path), "--plan", "now")
 
         code, _, err = self.run_cli("issue", "edit", str(path), "--score", "job_size=")
 
         self.assertEqual(code, 2)
         self.assertIn("clearing job_size makes this issue a draft, and a draft stays in the backlog", err)
-        self.assertIn("muspel issue move api:1 backlog", err)
+        self.assertIn("muspel issue edit api:1 --plan backlog", err)
         self.assertEqual(self.meta(path)["score"]["job_size"], 2)
 
     def test_check_draft_planned_next_is_an_error(self):
@@ -290,7 +290,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_into_a_bug_edits_the_note_in_place(self):
         draft = self.draft(body="\nSeen while fixing login.\n")
 
-        out = self.ok("draft", "convert", "api:1", "bug")
+        out = self.ok("issue", "edit", "api:1", "--type", "bug")
 
         self.assertEqual(out.strip(), str(draft))
         meta = self.meta(draft)
@@ -303,7 +303,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_with_plan_and_score(self):
         draft = self.draft()
 
-        self.ok("draft", "convert", "api:1", "enhancement", "--plan", "next", *FULL)
+        self.ok("issue", "edit", "api:1", "--type", "enhancement", "--plan", "next", *FULL)
 
         meta = self.meta(draft)
         self.assertEqual((meta["type"], meta["subtype"], meta["plan"]), ("feature", "enhancement", "next"))
@@ -312,7 +312,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_with_plan_next_and_no_score_is_refused(self):
         draft = self.draft()
 
-        code, _, err = self.run_cli("draft", "convert", "api:1", "task", "--plan", "next")
+        code, _, err = self.run_cli("issue", "edit", "api:1", "--type", "task", "--plan", "next")
 
         self.assertEqual(code, 2)
         self.assertIn("a draft stays in the backlog", err)
@@ -321,7 +321,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_into_an_epic(self):
         draft = self.draft(body="\nA larger rework.\n")
 
-        self.ok("draft", "convert", "api:1", "epic", "--due", "2027-02-01")
+        self.ok("issue", "edit", "api:1", "--type", "epic", "--due", "2027-02-01")
 
         meta = self.meta(draft)
         self.assertEqual((meta["type"], meta["plan"], str(meta["due"])), ("epic", "", "2027-02-01"))
@@ -330,7 +330,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_into_an_epic_refuses_a_job_size(self):
         draft = self.draft()
 
-        code, _, err = self.run_cli("draft", "convert", "api:1", "epic", "--score", "job_size=2")
+        code, _, err = self.run_cli("issue", "edit", "api:1", "--type", "epic", "--score", "job_size=2")
 
         self.assertEqual(code, 2)
         self.assertIn("job_size", err)
@@ -339,7 +339,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_refuses_an_unknown_type(self):
         draft = self.draft()
 
-        code, _, _ = self.run_cli("draft", "convert", "api:1", "story")
+        code, _, _ = self.run_cli("issue", "edit", "api:1", "--type", "story")
 
         self.assertEqual(code, 2)
         self.assertEqual(self.meta(draft)["type"], "")
@@ -347,7 +347,7 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_json_lists_the_note_written(self):
         draft = self.draft()
 
-        data = json.loads(self.ok("draft", "convert", "api:1", "task", "--json"))
+        data = json.loads(self.ok("issue", "edit", "api:1", "--type", "task", "--json"))
 
         self.assertEqual(data["removed"], [])
         self.assertTrue(data["path"].endswith("issues/1-session-timeout-is-never-logged.md"))
@@ -359,7 +359,7 @@ class DraftListTest(DraftTestCase):
         self.draft()
         self.task("Ranked", *FULL)
 
-        rows = json.loads(self.ok("draft", "list", "--json"))["issues"]
+        rows = json.loads(self.ok("issue", "list", "--status", "draft", "--json"))["issues"]
 
         self.assertEqual([(r["ref"], r["draft"]) for r in rows], [("api:1", True)])
 
@@ -376,7 +376,7 @@ class DraftDeleteMergeTest(DraftTestCase):
     def test_delete_removes_the_draft(self):
         draft = self.draft()
 
-        self.ok("draft", "delete", "api:1")
+        self.ok("issue", "delete", "api:1")
 
         self.assertFalse(draft.exists())
 
@@ -384,7 +384,7 @@ class DraftDeleteMergeTest(DraftTestCase):
         self.draft(body="\nAlso seen on logout.\n")
         task = self.root / self.ok("issue", "new", "-p", "api", "task", "Ask about sessions").strip()
 
-        self.ok("draft", "merge", "api:1", "--into", "api:2")
+        self.ok("issue", "merge", "api:1", "--into", "api:2")
 
         self.assertIn("Also seen on logout.", task.read_text())
 

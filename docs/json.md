@@ -30,7 +30,7 @@ This holds for frontmatter fields the note leaves empty or leaves out, and for t
 
 Every document names its realm in `"realm"`, an absolute path. A note's `path` is relative to the realm: join the
 two to open the note. The files a command wrote or deleted, in `written` and `removed`, and the paths in
-`issue transfer` and `epic from-issue`, are absolute. This page shows the realm as `~/notes`.
+`issue transfer` and `issue edit`, are absolute. This page shows the realm as `~/notes`.
 
 ## Notes
 
@@ -176,10 +176,10 @@ $ muspel issue search invoice --json
 }
 ```
 
-`muspel epic list` gives the epics by priority, then by due date.
+`muspel issue list --type epic` gives the epics by priority, then by due date.
 
 ```console
-$ muspel epic list --children --json
+$ muspel issue list --type epic --children --json
 {
   "version": 6,
   "realm": "~/notes",
@@ -227,43 +227,14 @@ $ muspel epic list --children --json
 }
 ```
 
-`muspel draft list` gives the drafts in the order they were written, by project: draft epics under `epics`, other
-drafts under `issues`. `muspel issue list --status draft` gives the same issues in rank order.
+`muspel issue list --status draft` gives the drafts that are not epics, in rank order, and `muspel issue list
+--type epic --status draft` the draft epics.
 
 ```console
-$ muspel draft list --json
+$ muspel issue list --status draft --json
 {
   "version": 6,
   "realm": "~/notes",
-  "epics": [
-    {
-      "path": "projects/shop/issues/1-checkout-rework.md",
-      "project": "shop",
-      "ref": "shop:1",
-      "title": "Checkout rework",
-      "done": 0,
-      "total": 1,
-      "priority": null,
-      "draft": true,
-      "missing": [
-        "score"
-      ],
-      "id": 1,
-      "type": "epic",
-      "subtype": null,
-      "projects": [],
-      "status": "open",
-      "since": "2026-12-17",
-      "created": "2026-12-17",
-      "evidence": [],
-      "plan": null,
-      "due": "2027-02-01",
-      "parent": null,
-      "blocked_by": [],
-      "upstream": null,
-      "score": null
-    }
-  ],
   "issues": [
     {
       "path": "projects/shop/issues/7-gift-cards.md",
@@ -687,8 +658,8 @@ $ muspel forge --prune --json
 }
 ```
 
-`muspel issue transfer` gives the note's new path, and `muspel epic from-issue` the path of the epic, which does
-not move.
+`muspel issue transfer` gives the note's new path. `muspel issue edit` gives the note's path, which does not change:
+the note is edited in place, also when `--type epic` makes it an epic.
 
 ```console
 $ muspel issue transfer web:1 shop --json
@@ -705,10 +676,8 @@ $ muspel issue transfer web:1 shop --json
 }
 ```
 
-`muspel draft convert` gives the note's path, which does not change: the draft is edited in place.
-
 ```console
-$ muspel draft convert shop:7 feature --json
+$ muspel issue edit shop:7 --type feature --json
 {
   "version": 6,
   "realm": "~/notes",
@@ -721,7 +690,7 @@ $ muspel draft convert shop:7 feature --json
 ```
 
 ```console
-$ muspel epic from-issue shop:3 --json
+$ muspel issue edit shop:3 --type epic --json
 {
   "version": 6,
   "realm": "~/notes",

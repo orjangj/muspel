@@ -181,10 +181,10 @@ muspel issue transfer shop:now:2 app       # move the note to another project
 `transfer` moves the note and rewrites every link to it and from it. Moving an issue into `shared` takes
 `--projects shop,app`.
 
-Three more commands change an issue's state:
+`--plan` moves an open issue to another section. Three more commands change an issue's state:
 
 ```sh
-muspel issue move shop:backlog:3 now                       # plan it for now
+muspel issue edit shop:backlog:3 --plan now                # plan it for now
 muspel issue close shop:now:1                              # done
 muspel issue close shop:7 --wontfix                        # by number
 muspel issue reopen projects/shop/issues/7-old-idea.md     # by path
@@ -316,7 +316,7 @@ muspel issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
 muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
 ```
 
-A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list` and `epic list --children` show `blocked` as its status, and
+A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list` and `issue list --type epic --children` show `blocked` as its status, and
 `--status blocked` lists only those. The note itself keeps `status: open`: blocked is worked out from `blocked_by`
 each time, so it clears by itself when the blocker closes.
 
@@ -370,8 +370,7 @@ lines, and no decisions: no type, no section, no scores. It waits in the backlog
 becomes a ranked issue or an epic, or is merged or dropped.
 
 ```sh
-muspel draft new "Session timeout is never logged" -p api
-muspel issue new "Session timeout is never logged" -p api    # the same: an issue with no type is a draft
+muspel issue new "Session timeout is never logged" -p api    # an issue with no type is a draft
 ```
 
 A draft is an issue like any other, in `issues/`, with `status: open` and `plan: backlog`. muspel never stores
@@ -380,20 +379,21 @@ written with `--score business_value=3` and nothing else is a draft that lacks `
 An epic is a draft until it has `business_value` and `risk_reduction`.
 
 Say you are fixing a login bug in `api` and notice that the session timeout is never logged. You write a draft
-and keep working on the login bug. At the next triage you decide it is a bug worth fixing soon, and convert it:
+and keep working on the login bug. At the next triage you decide it is a bug worth fixing soon, and give it a type,
+a score and a plan:
 
 ```sh
-muspel draft convert api:7 bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
+muspel issue edit api:7 --type bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
 ```
 
-The note stays where it is and keeps its id, text and links; it gains a type, a score and a plan, and from then
-on it is ranked in Next. `muspel issue edit api:7 --type bug --score …` does the same, step by step: the issue is
-ranked once the last missing field is set. An idea that needs several issues becomes an epic instead:
-`muspel draft convert api:8 epic`. One that an existing note already covers is merged into it with
-`muspel draft merge api:9 --into api:4`; one that is not worth doing is deleted.
+The note stays where it is and keeps its id, text and links, and from then on it is ranked in Next. The fields can
+also be set one edit at a time: the issue is ranked once the last missing one is set. A bug written this way gets
+`evidence: [assumed]` until you say more. An idea that needs several issues becomes an epic instead:
+`muspel issue edit api:8 --type epic`. One that an existing note already covers is merged into it with
+`muspel issue merge api:9 --into api:4`; one that is not worth doing is deleted.
 
 A draft stays in the backlog. Planning it in Now or Next is an error until it is ranked, because there is no
-priority to place it by: `muspel issue move api:7 now` on a draft says what it still lacks. The same holds the
+priority to place it by: `muspel issue edit api:7 --plan now` on a draft says what it still lacks. The same holds the
 other way: clearing a score input of an issue in Now or Next is refused, since it would make a draft there. Move
 the issue to the backlog first, then clear the input.
 
@@ -421,9 +421,9 @@ how many of its children are closed. An epic is an issue of type `epic`, in `pro
 other issues, and a due date is optional.
 
 ```sh
-muspel epic new "Login rework" -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
+muspel issue new epic "Login rework" -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
 muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
-muspel epic list --children                # each epic with its open issues below it
+muspel issue list --type epic --children   # each epic with its open issues below it
 muspel issue list --parent shop:epics:1    # one epic's issues, in the issue table
 ```
 
@@ -465,7 +465,7 @@ children still open, and closes it anyway.
 An issue's `parent` is always an epic.
 
 Older realms used an issue as the epic. `muspel forge` warns about each issue whose parent is an issue, and
-`muspel epic from-issue <issue>` turns that issue into an epic in place: its type becomes `epic`, and its subtype,
+`muspel issue edit <issue> --type epic` turns that issue into an epic in place: its type becomes `epic`, and its subtype,
 evidence, plan, blockers and scores are cleared. The file stays where it is, so its children and the links to it
 need no change. Move any work of the issue's own into a new issue under the epic first.
 
@@ -506,7 +506,7 @@ longer blocks. An issue whose `upstream` link is closed is reported, and you clo
 ## Commands
 
 Commands for the whole realm stay at the top level. The rest are grouped by what they act on: `muspel realm …`,
-`muspel project …`, `muspel issue …`, `muspel epic …` and `muspel draft …`.
+`muspel project …` and `muspel issue …`. Epics and drafts are issues, so `issue` commands act on them too.
 
 | Command | Does |
 |---|---|
@@ -520,30 +520,21 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
-| `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, epics first, then issues by section and priority. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
-| `muspel issue new [type] <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft |
-| `muspel draft new <title> [-p P]` | Writes a draft: an issue with no type or score, to triage later |
-| `muspel draft list [-p P] [--json]` / `show [--path] <draft>…` | Lists drafts in the order written, with what each lacks / prints them |
-| `muspel draft convert <draft> <type> [--plan] [--score NAME=VALUE]… [--due] [--json]` | Gives a draft its type or subtype, or makes it an epic with `epic`, in place; with a full score it is ranked |
-| `muspel draft edit <draft> --title` / `delete` / `merge <draft> --into <note>` | Retitles, deletes or merges a draft; it can merge into a note of any kind |
-| `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
+| `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, epics first, then issues by section and priority. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; `issue list` takes the same `--sort`. `--type` keeps only issues of that type or subtype |
+| `muspel issue new [type] <title> [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. Type `epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
+| `muspel issue show [--path] <issue>…` | Prints notes of any type |
+| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues as a table, epics left out; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status (`--status draft` adds a MISSING column), `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
+| `muspel issue list --type epic [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--children` lists each epic's issues below it |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
-| `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
-| `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
-| `muspel issue\|epic delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
-| `muspel issue\|epic merge <note> --into <other> [--json]` | Appends the note's text to another of the same kind under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note |
-| `muspel epic new <title> [-p P] [--due] [--score NAME=VALUE]…` | Writes a new epic note; its score takes `business_value` and `risk_reduction` |
-| `muspel epic show [--path] <epic>…` | Prints epic notes |
-| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues below it |
-| `muspel epic edit <epic> [--due] [--score NAME=VALUE]… [--title]` | Changes the due date, score or title |
-| `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
-| `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
+| `muspel issue edit <issue> [options] [--json]` | Changes frontmatter fields, including `--plan`, `--type`, `--blocked-by` and `--add-blocked-by`. `--type` takes a type or subtype; `--type epic` turns the issue into an epic in place. An epic takes only `--due`, `--score` and `--title`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
+| `muspel issue close\|reopen\|transfer <issue> …` | Changes state or project; closing an epic lists the children still open |
+| `muspel issue delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
+| `muspel issue merge <note> --into <other> [--json]` | Appends the note's text to another of the same type under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note. A draft merges into a note of any type |
 
 `muspel <command> --help` shows every option.
 
 When the realm sits inside a larger git repository, commit only the files a command changed. `forge`,
-`issue transfer`, `epic from-issue`, `delete`, `merge` and `edit --title` take `--json` and list them as absolute paths, in `written` and `removed`,
+`issue transfer`, `issue edit`, `delete` and `merge` take `--json` and list them as absolute paths, in `written` and `removed`,
 ready to name after `git commit --`:
 
 ```sh

@@ -27,7 +27,6 @@ from muspel.model import (
     split_frontmatter,
 )
 from muspel.render import (
-    draft_key,
     epic_children,
     epic_key,
     epic_progress,
@@ -424,10 +423,10 @@ REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
 
 
 def _with_status(notes, status, include_closed, by_path):
-    """The notes with status, where `blocked` means open with an open blocker; with no status, the open ones, or
-    all with include_closed."""
+    """The notes with status, where `blocked` means open with an open blocker (an epic has none) and `draft` open
+    without a type or full score; with no status, the open ones, or all with include_closed."""
     if status == BLOCKED:
-        return [n for n in notes if n.is_open and open_blockers(n, by_path)]
+        return [n for n in notes if n.is_open and getattr(n, "blocked_by", ()) and open_blockers(n, by_path)]
     if status == DRAFT:
         return [n for n in notes if getattr(n, "is_draft", False)]
     if status:
@@ -506,21 +505,6 @@ def resolve_draft(tree, arg, cwd):
     raise MuspelError(f"'{arg}' is not a draft in {tree.root}: it has a type and a full score, or is closed")
 
 
-def drafts_json(tree, project=None, notes=None):
-    """The drafts, by project, in the order they were written: issue rows under `issues`, epic rows under
-    `epics`."""
-    notes = notes or load_notes(tree)
-    drafts = list(notes.drafts)
-    if project:
-        tree.require_project(project)
-        drafts = [e for e in drafts if e.project == project]
-    drafts.sort(key=draft_key)
-    children = notes.issues
-    epics = [e.to_json(tree.root, *epic_progress(e, children)) for e in drafts if isinstance(e, Epic)]
-    issues = json.loads(issues_json(tree, [d for d in drafts if isinstance(d, Issue)], notes=notes))["issues"]
-    return json.dumps({**json_header(tree.root), "epics": epics, "issues": issues}, indent=2)
-
-
 EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
 
 
@@ -533,6 +517,19 @@ def resolve_epic(tree, arg, cwd):
         if epic.path.resolve() == path:
             return epic
     raise MuspelError(f"'{arg}' is not an epic note in {tree.root}")
+
+
+def resolve_note(tree, arg, cwd):
+    """An issue of any type, epics and drafts included, from an id (`api:3`), a rank (`api:now:1`, `now:2`,
+    `api:epics:1`, `api:drafts:1`) or a note path, relative to cwd."""
+    if ID_REF.match(arg):
+        return _ref_note(tree, arg)
+    ranked = REF.match(arg) or EPIC_REF.match(arg) or DRAFT_REF.match(arg)
+    path = resolve_ref(tree, arg) if ranked else (Path(cwd) / arg).resolve()
+    for note in [*tree.issues(), *tree.epics()]:
+        if note.path.resolve() == path:
+            return note
+    raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
 
 
 def _parent_path(tree, arg, cwd):
@@ -669,37 +666,6 @@ def new_epic(tree, project, title, today, due="", scores=None):
     return path
 
 
-def new_draft(tree, project, title, today):
-    """Write a draft: an open issue with no type or score, in the backlog; the text is left to the writer."""
-    return new_issue(tree, project, "", title, today)
-
-
-def convert_draft(tree, draft, kind, today, plan="backlog", scores=None, due="", touched=None):
-    """Give a draft the type or subtype kind, or make it an epic, in place: it keeps its id, file, links and text.
-    plan, scores and due are set with it; validated before anything is written. Returns its path."""
-    touched = touched if touched is not None else Touched()
-    if not isinstance(draft, Issue):
-        raise MuspelError(f"{draft.ref or draft.path.name} is an epic; score it with `muspel epic edit --score`")
-    if kind == EPIC:
-        if plan != "backlog":
-            raise MuspelError("an epic is not planned; leave out --plan")
-        epic_from_issue(tree, draft, today, scores=scores, due=due or None)
-    else:
-        new_type, subtype = _type_and_subtype(kind)
-        if not new_type:
-            raise MuspelError(f"give a type: one of {RANKED_TYPES} or {list(SUBTYPE_TO_TYPE)}, or {EPIC}")
-        updates = {"type": new_type, "subtype": subtype, "plan": plan}
-        if TYPES[new_type].evidence:
-            updates["evidence"] = draft.evidence or ["assumed"]
-        elif draft.evidence:
-            updates["evidence"] = []
-        if due:
-            updates["due"] = due
-        edit_issue(tree, draft, today, updates=updates, scores=scores)
-    touched.write(draft.path)
-    return draft.path
-
-
 def edit_epic(epic, due=None, scores=None):
     """Change an epic's due date, '' to clear it, and its score inputs, by name; an empty value clears one."""
     from muspel.check import validate_epic
@@ -710,7 +676,7 @@ def edit_epic(epic, due=None, scores=None):
     if scores:
         updates["score"] = _score_block(epic.model, epic.score, scores)
     if not updates:
-        raise MuspelError("nothing to change; see `muspel epic edit --help`")
+        raise MuspelError("nothing to change; see `muspel issue edit --help`")
     added = [e for e in validate_epic(replace(epic, meta={**epic.meta, **updates})) if e not in validate_epic(epic)]
     if added:
         raise MuspelError("; ".join(added))
@@ -725,10 +691,7 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
     if project:
         tree.require_project(project)
         epics = [e for e in epics if e.project == project]
-    if status:
-        epics = [e for e in epics if e.status == status]
-    elif not include_closed:
-        epics = [e for e in epics if e.is_open]
+    epics = _with_status(epics, status, include_closed, notes.by_path)
     children_of = notes.issues
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
     rows = [e.to_json(tree.root, *epic_progress(e, children_of)) for e in epics]
@@ -837,16 +800,6 @@ def reopen_issue(issue, today):
     set_fields(issue.path, updates)
 
 
-def move_issue(issue, plan):
-    if not issue.is_open:
-        raise MuspelError(f"{issue.path.name} is {issue.status}; reopen it first")
-    if issue.is_draft and plan != "backlog":
-        from muspel.check import draft_plan_error
-
-        raise MuspelError(draft_plan_error(issue))
-    set_fields(issue.path, {"plan": plan})
-
-
 def _relative(target, base_dir):
     return Path(os.path.relpath(target, base_dir)).as_posix()
 
@@ -869,6 +822,17 @@ def edit_issue(
     from muspel.check import validate_issue
 
     updates = dict(updates or {})
+    if "type" in updates:
+        new_type, subtype = _type_and_subtype(updates["type"])
+        updates["type"] = new_type
+        updates.setdefault("subtype", subtype)
+        if "evidence" not in updates and not add_evidence:
+            if TYPES[new_type].evidence and not issue.evidence:
+                updates["evidence"] = ["assumed"]
+            elif not TYPES[new_type].evidence and issue.evidence:
+                updates["evidence"] = []
+    if "plan" in updates and not issue.is_open:
+        raise MuspelError(f"{issue.path.name} is {issue.status}; reopen it first")
     model = tree.config.model
     if scores:
         updates["score"] = _score_block(model, issue.score, scores)
@@ -898,7 +862,7 @@ def edit_issue(
         cleared = ", ".join(changed.missing)
         raise MuspelError(
             f"clearing {cleared} makes this issue a draft, and a draft stays in the backlog; "
-            f"move it there first: `muspel issue move {issue.ref or issue.path.name} backlog`"
+            f"move it there first: `muspel issue edit {issue.ref or issue.path.name} --plan backlog`"
         )
     added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
     if added:

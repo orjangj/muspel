@@ -15,11 +15,11 @@ set -x
 "${muspel[@]}" realm init "$realm"
 "${muspel[@]}" --realm "$realm" project add demo "Demo project"
 "${muspel[@]}" issue new bug "Smoke test bug" -p demo --realm "$realm"
-"${muspel[@]}" draft new "Smoke test idea" -p demo --realm "$realm"
+"${muspel[@]}" issue new "Smoke test idea" -p demo --realm "$realm"
 "${muspel[@]}" --realm "$realm" forge
 "${muspel[@]}" --realm "$realm" forge --check
 # A new bug states no actual and expected behaviour yet, so check warns about it.
 "${muspel[@]}" --realm "$realm" forge --check | grep -F 'warning: `## Symptom` does not give the actual and the expected behaviour'
-"${muspel[@]}" --realm "$realm" draft convert demo:2 feature
+"${muspel[@]}" --realm "$realm" issue edit demo:2 --type feature
 "${muspel[@]}" --realm "$realm" forge --prune
 "${muspel[@]}" --realm "$realm" list --json > /dev/null

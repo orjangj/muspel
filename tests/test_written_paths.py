@@ -41,7 +41,7 @@ class WrittenPathsTest(EpicTestCase):
         child = self.issue("CO2 drift")
         self.cli_ok("issue", "edit", str(child), "--parent", str(old))
 
-        data = self.json_of("epic", "from-issue", str(old))
+        data = self.json_of("issue", "edit", str(old), "--type", "epic")
 
         self.assertEqual((data["path"], data["written"], data["removed"]), (str(old), [str(old)], []))
 

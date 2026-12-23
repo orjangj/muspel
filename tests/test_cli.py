@@ -624,7 +624,7 @@ class CommandSurfaceTest(CliTestCase):
         path = self.new("Promote")
         path.write_text(path.read_text().replace(f"since: {TODAY}", "since: 2026-01-01"))
 
-        code, _, _ = self.run_cli("issue", "move", str(path), "now")
+        code, _, _ = self.run_cli("issue", "edit", str(path), "--plan", "now")
 
         self.assertEqual(code, 0)
         self.assertIn("plan: now\n", path.read_text())
@@ -634,7 +634,7 @@ class CommandSurfaceTest(CliTestCase):
         path = self.new("Closed")
         self.close(path)
 
-        self.assertEqual(self.run_cli("issue", "move", str(path), "now")[0], 2)
+        self.assertEqual(self.run_cli("issue", "edit", str(path), "--plan", "now")[0], 2)
 
 
 class IssueEditTransferSearchTest(CliTestCase):

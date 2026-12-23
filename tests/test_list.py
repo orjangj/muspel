@@ -12,7 +12,7 @@ class MuspelListTest(EpicTestCase):
         self.run_cli("project", "add", "web", "Web")
         self.epic("Login rework", "--due", "2027-01-31")
         self.gate = self.issue("Gate")
-        self.cli_ok("issue", "move", str(self.issue("Urgent")), "now")
+        self.cli_ok("issue", "edit", str(self.issue("Urgent")), "--plan", "now")
         self.issue("Waiting", "--blocked-by", str(self.gate))
         self.cli_ok("issue", "close", str(self.issue("Finished")))
         self.cli_ok("issue", "new", "task", "Other project", "-p", "web")
@@ -105,7 +105,8 @@ class SubListSortTest(SortFixture):
     """The issue and epic lists take the same --sort."""
 
     def json_titles(self, kind, *args):
-        return [r["title"] for r in json.loads(self.cli_ok(kind, "list", *args, "--json"))[f"{kind}s"]]
+        epic = ("--type", "epic") if kind == "epic" else ()
+        return [r["title"] for r in json.loads(self.cli_ok("issue", "list", *epic, *args, "--json"))[f"{kind}s"]]
 
     def test_issue_list_sort_title_is_alphabetical(self):
         self.issue("Alpha")

@@ -10,8 +10,8 @@ from tests.test_cli import CliTestCase
 COMMANDS = [
     ("list", "--all"),
     ("issue", "list", "--all"),
-    ("epic", "list", "--all", "--children"),
-    ("draft", "list"),
+    ("issue", "list", "--type", "epic", "--all", "--children"),
+    ("issue", "list", "--status", "draft"),
     ("project", "list"),
     ("history",),
     ("forge", "--check"),
@@ -31,7 +31,7 @@ class JsonNullTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.ok("epic", "new", "-p", "api", "Checkout")
+        self.ok("issue", "new", "epic", "-p", "api", "Checkout")
         self.ok("issue", "new", "-p", "api", "task", "Bare task")
         self.ok(
             "issue",
@@ -50,7 +50,7 @@ class JsonNullTest(CliTestCase):
         self.ok("issue", "new", "-p", "api", "feature", "Shipped feature")
         self.ok("issue", "close", "api:4")
         self.ok("issue", "new", "-p", "api", "task", "Renew cert")
-        self.ok("draft", "new", "-p", "api", "An idea")
+        self.ok("issue", "new", "-p", "api", "An idea")
 
     def ok(self, *args):
         code, out, err = self.run_cli(*args)
@@ -107,7 +107,7 @@ class JsonNullTest(CliTestCase):
                 self.assertEqual(len({tuple(sorted(r)) for r in data[kind]}), 1)
 
     def test_unset_epic_fields_are_null(self):
-        epic = self.rows("epics", "epic", "list")["api:1"]
+        epic = self.rows("epics", "issue", "list", "--type", "epic")["api:1"]
 
         self.assertIsNone(epic["due"])
 

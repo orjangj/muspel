@@ -17,7 +17,7 @@ class EpicScoreTest(EpicTestCase):
         return [f.message for f in check_tree(Tree(self.root), TODAY) if f.path == path and f.level == "error"]
 
     def epic_rows(self, *extra):
-        return json.loads(self.cli_ok("epic", "list", "--json", *extra))["epics"]
+        return json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json", *extra))["epics"]
 
     def epic_order(self):
         section = self.section(self.roadmap(), "Epics")
@@ -30,7 +30,8 @@ class EpicScoreTest(EpicTestCase):
         self.assertEqual(self.meta(path)["score"], {"business_value": 5, "risk_reduction": 3})
 
     def test_epic_new_with_job_size_fails_and_writes_nothing(self):
-        code, _, err = self.run_cli("epic", "new", "Login rework", "-p", "api", *SCORED, "--score", "job_size=3")
+        args = ("issue", "new", "epic", "Login rework", "-p", "api", *SCORED, "--score", "job_size=3")
+        code, _, err = self.run_cli(*args)
 
         self.assertEqual(code, 2)
         self.assertIn("job_size", err)
@@ -45,14 +46,14 @@ class EpicScoreTest(EpicTestCase):
     def test_epic_edit_score_sets_inputs(self):
         path = self.epic("Login rework", scored=False)
 
-        self.cli_ok("epic", "edit", str(path), *SCORED)
+        self.cli_ok("issue", "edit", str(path), *SCORED)
 
         self.assertEqual(self.meta(path)["score"], {"business_value": 5, "risk_reduction": 3})
 
     def test_epic_edit_score_with_empty_value_clears_it(self):
         path = self.epic("Login rework", *SCORED)
 
-        self.cli_ok("epic", "edit", str(path), "--score", "business_value=", "--score", "risk_reduction=")
+        self.cli_ok("issue", "edit", str(path), "--score", "business_value=", "--score", "risk_reduction=")
 
         self.assertEqual(self.meta(path)["score"], "")
 
@@ -91,7 +92,7 @@ class EpicScoreTest(EpicTestCase):
     def test_epic_list_text_shows_priority(self):
         self.epic("Login rework", *SCORED)
 
-        out = self.cli_ok("epic", "list")
+        out = self.cli_ok("issue", "list", "--type", "epic")
 
         self.assertIn("P", out.splitlines()[0].split())
         self.assertIn("9", out.splitlines()[1].split())
@@ -133,9 +134,9 @@ class EpicScoreTest(EpicTestCase):
         self.assertEqual(rows[0]["priority"], 1)  # (3 + 1 + 1) / 5
 
     def test_draft_to_epic_keeps_score(self):
-        draft = self.cli_ok("draft", "new", "Login rework", "-p", "api").strip()
+        draft = self.cli_ok("issue", "new", "Login rework", "-p", "api").strip()
 
-        path = self.cli_ok("draft", "convert", draft, "epic", *SCORED).strip()
+        path = self.cli_ok("issue", "edit", draft, "--type", "epic", *SCORED).strip()
 
         self.assertEqual(self.meta(path)["score"], {"business_value": 5, "risk_reduction": 3})
 

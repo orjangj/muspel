@@ -36,7 +36,7 @@ def build(env, root):
     ok("realm", "init", str(root))
     ok("project", "add", "shop", "Web shop")
     ok("project", "add", "web", "Public website")
-    ok("epic", "new", "Checkout rework", "-p", "shop", "--due", "2027-02-01")
+    ok("issue", "new", "epic", "Checkout rework", "-p", "shop", "--due", "2027-02-01")
     score = ["--score", "business_value=8", "--score", "risk_reduction=3", "--due", "2027-01-10"]
     ok(
         "issue",
@@ -52,7 +52,7 @@ def build(env, root):
         "job_size=2",
     )
     ok("issue", "edit", "shop:2", "--evidence", "reproduced")
-    ok("issue", "move", "shop:2", "now")
+    ok("issue", "edit", "shop:2", "--plan", "now")
     ok(
         "issue",
         "new",
@@ -78,7 +78,7 @@ def build(env, root):
     ok("issue", "new", "task", "Drop the old export", "-p", "shop", today=datetime.date(2025, 6, 1))
     ok("issue", "close", "shop:6", "--wontfix", today=datetime.date(2025, 7, 1))
     ok("issue", "new", "task", "Slow product page", "-p", "web")
-    ok("draft", "new", "Gift cards", "-p", "shop")
+    ok("issue", "new", "Gift cards", "-p", "shop")
     # Say what is true when each open note is done, so check warns only about the unscored issue in web.
     shop = root / "projects" / "shop"
     fill(shop / "issues" / "1-checkout-rework.md", "## Done when\n", "## Done when\n\nCheckout takes two steps.\n")

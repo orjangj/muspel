@@ -161,11 +161,11 @@ class CheckTest(TreeTestCase):
 
         self.assertError("parent 'epic.md'")
 
-    def test_check_parent_issue_is_warning_naming_from_issue(self):
+    def test_check_parent_issue_is_warning_naming_type_epic(self):
         self.write_issue("api", "epic")
         self.write_issue("api", "x", parent="epic.md")
 
-        self.assertWarning("muspel epic from-issue projects/api/issues/epic.md")
+        self.assertWarning("muspel issue edit projects/api/issues/epic.md --type epic")
 
     def test_check_parent_epic_passes(self):
         self.write_issue("api", "login", title="Login", type="epic")
