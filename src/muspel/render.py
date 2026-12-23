@@ -361,21 +361,23 @@ def epic_progress(epic, notes):
 
 
 def epic_key(epic):
-    return (epic.due is None, epic.due or datetime.date.min, epic.title)
+    """Epics rank among themselves: higher priority first, unscored last; then the earlier due date, then title."""
+    p = epic.priority
+    return (p is None, -(p or 0), epic.due is None, epic.due or datetime.date.min, epic.title)
 
 
 def _epics_section(epics, base, notes, with_projects=False):
     chosen = sorted((e for e in epics if e.is_open), key=epic_key)
     if not chosen:
         return ""
-    head = ["#", "ID", "Epic"] + (["Project"] if with_projects else []) + ["Due", "Done"]
+    head = ["#", "ID", "Epic"] + (["Project"] if with_projects else []) + ["P", "Due", "Done"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for rank, epic in enumerate(chosen, 1):
         cells = [str(rank), epic.ref, f"[{epic.title}]({link(epic.path, base)})"]
         if with_projects:
             cells.append(epic.project)
         done, total = epic_progress(epic, notes)
-        cells += [epic.due.isoformat() if epic.due else "", f"{done}/{total}"]
+        cells += [priority_text(epic.priority), epic.due.isoformat() if epic.due else "", f"{done}/{total}"]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n\n## Epics\n\n" + "\n".join(lines)
 

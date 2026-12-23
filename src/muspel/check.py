@@ -68,32 +68,9 @@ def _validate(issue, tree, today, projects, repos_of):
         if parse_date(m.get(key)) is None:
             errors.append(f"{key} '{m.get(key, '')}' must be a date, YYYY-MM-DD")
 
-    model = issue.model
-    errors += [f"`{k}` is from the old scoring; this realm scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
-    raw = m.get("score")
-    score = issue.score
-    if raw in OLD_SCORE_VALUES:
-        errors.append(f"`score: {raw}` is from the old scoring; this realm scores with {model.name}")
-    elif raw not in (None, "") and not isinstance(raw, dict):
-        errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
-    else:
-        stored = score.get(DERIVED)
-        if issue.is_open and stored not in (None, "") and stored != issue.time_criticality:
-            warnings.append(
-                f"{DERIVED} {stored} is no longer read: it comes from the due date, which gives "
-                f"{issue.time_criticality}; set `due` with `muspel issue edit --due`, or drop it with `--score`"
-            )
-        for key, value in score.items():
-            if key == DERIVED:
-                continue
-            if key not in model.inputs:
-                errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
-            elif value not in (None, "") and value not in model.inputs[key]:
-                errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
-        if issue.is_open and not any(score.get(k) not in (None, "") for k in model.inputs):
-            warnings.append("not scored")
-        elif issue.is_open and not issue.scored:
-            errors.append(f"{model.together_text()} are set together")
+    score_errors, score_warnings = _score_findings(issue)
+    errors += score_errors
+    warnings += score_warnings
 
     if m.get("due") not in (None, "") and issue.due is None:
         errors.append(f"due '{m.get('due')}' must be a date, YYYY-MM-DD")
@@ -133,6 +110,37 @@ def _validate(issue, tree, today, projects, repos_of):
     return errors, warnings
 
 
+def _score_findings(note):
+    """(errors, warnings) for the score of an issue or epic: the inputs of its model, set together."""
+    m, model, errors, warnings = note.meta, note.model, [], []
+    errors += [f"`{k}` is from the old scoring; this realm scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
+    raw = m.get("score")
+    score = note.score
+    if raw in OLD_SCORE_VALUES:
+        errors.append(f"`score: {raw}` is from the old scoring; this realm scores with {model.name}")
+    elif raw not in (None, "") and not isinstance(raw, dict):
+        errors.append(f"score must hold the inputs of {model.name}, one per line below `score:`")
+    else:
+        stored = score.get(DERIVED)
+        if note.is_open and stored not in (None, "") and stored != note.time_criticality:
+            warnings.append(
+                f"{DERIVED} {stored} is no longer read: it comes from the due date, which gives "
+                f"{note.time_criticality}; set `due` with `muspel issue edit --due`, or drop it with `--score`"
+            )
+        for key, value in score.items():
+            if key == DERIVED:
+                continue
+            if key not in model.inputs:
+                errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
+            elif value not in (None, "") and value not in model.inputs[key]:
+                errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
+        if note.is_open and not any(score.get(k) not in (None, "") for k in model.inputs):
+            warnings.append("not scored")
+        elif note.is_open and not note.scored:
+            errors.append(f"{model.together_text()} are set together")
+    return errors, warnings
+
+
 def _type_errors(m):
     """Errors in a note's type and subtype, and in the fields its type's rules (model.TYPES) leave empty or need."""
     kind = m.get("type")
@@ -151,8 +159,6 @@ def _type_errors(m):
         errors.append("evidence is for bugs only")
     if not rules.ranked and m.get("plan") not in (None, ""):
         errors.append(f"an {kind} has no plan")
-    if not rules.ranked and m.get("score") not in (None, "", {}):
-        errors.append(f"an {kind} is not scored")
     if not rules.parent and m.get("parent") not in (None, ""):
         errors.append(f"an {kind} has no parent")
     if not rules.blocked_by and m.get("blocked_by") not in (None, "", []):
@@ -302,6 +308,7 @@ def validate_epic(epic, projects=()):
     shared epic's projects."""
     errors = _title_errors(epic) + _dated_errors(epic, [*KEYS, *LEGACY_KEYS]) + _type_errors(epic.meta)
     errors += _projects_errors(epic, projects or [epic.project])[0]
+    errors += _score_findings(epic)[0]
     upstream = epic.meta.get("upstream")
     if upstream not in (None, "") and not is_url(upstream):
         errors.append(f"upstream '{upstream}' is not a URL")

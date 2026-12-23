@@ -54,6 +54,14 @@ WSJF = Model(
     ),
     tiebreak=DERIVED,
 )
+COST_OF_DELAY = Model(
+    name="cost of delay",
+    inputs={"business_value": FIBONACCI, "risk_reduction": FIBONACCI},
+    formula=lambda business_value, risk_reduction, time_criticality: float(
+        business_value + time_criticality + risk_reduction
+    ),
+    tiebreak=DERIVED,
+)  # an epic's score: WSJF without the job size, which an epic does not have
 
 
 def time_criticality(due, today):

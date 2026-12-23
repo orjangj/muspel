@@ -71,8 +71,9 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
   each, and at least one step that reproduces it. Its Verification says how to show the fix.
-- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due]`): an issue of
-  type `epic` in `projects/<p>/issues/`. It is never scored or ranked; its progress is its children's. An issue's
+- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due] [--score …]`): an
+  issue of type `epic` in `projects/<p>/issues/`. It is never planned; its progress is its children's. Its score is
+  business_value and risk_reduction, no job_size; its priority, BV + TC + RR, ranks it among epics only. An issue's
   `parent` is always an epic; a todo's is an epic or the issue it serves. When `forge` warns that a parent is an
   issue, suggest `muspel epic from-issue <issue>`, which changes the issue's type in place; run it only after the
   user agrees, and first move any work of the issue's own into a new issue under the epic.
@@ -155,7 +156,8 @@ Apply only the rows the user approves; triage is a planning decision. Never conv
 
 1. Retitle first if the title does not follow the title rule below: `muspel draft edit <draft> --title "<title>"`.
 2. `muspel draft convert <draft> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. For
-   an issue, give the scores (see Score) and the plan the user approved; for an epic, only `--due`.
+   an issue, give the scores (see Score) and the plan the user approved; for an epic, its business_value and
+   risk_reduction and `--due`, no plan.
 3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
    epic: Goal and Done when), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
 4. For an epic, write its first child issues with `--parent <epic>`, or list them in the epic if the user wants
@@ -205,7 +207,10 @@ stated.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8
 --score job_size=2`. Ask "is there a deadline?" and set `--due YYYY-MM-DD` when there is one; time_criticality
-comes from it. When you cannot place an input, write in the note what you are unsure
+comes from it. An epic takes business_value and risk_reduction only, on `muspel epic new` or `muspel epic edit`.
+When the issue has an epic, show the epic's score next to yours as context (`muspel epic list --json`), but score
+the issue on its own: the epic's importance does not raise its children. When you cannot place an input, write in
+the note what you are unsure
 about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
 what is left.
 

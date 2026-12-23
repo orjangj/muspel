@@ -99,6 +99,10 @@ SCORE_HELP = (
     "set a WSJF input: business_value, risk_reduction or job_size. Repeat for several. time_criticality comes "
     "from the due date"
 )
+EPIC_SCORE_HELP = (
+    "set a cost-of-delay input: business_value or risk_reduction. Repeat for several. time_criticality comes from "
+    "the due date"
+)
 DUE_HELP = "the date the work is due; it sets time_criticality, as does its epic's due date"
 ROOT_HELP = (
     "the realm to use (default: MUSPEL_REALM, a muspel.toml above the working directory, then your realm; see "
@@ -343,6 +347,7 @@ def build_parser():
     p.add_argument("title")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--due", default="", metavar="YYYY-MM-DD")
+    p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=EPIC_SCORE_HELP)
     p = command(sub, "show", "print epic notes")
     p.add_argument("epics", nargs="+", metavar="epic", help=EPIC_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -353,9 +358,17 @@ def build_parser():
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--children", action="store_true", help="list each epic's issues, then its todos, below it")
     p.add_argument("--json", action="store_true")
-    p = command(sub, "edit", "change the due date or title; validated before anything is written")
+    p = command(sub, "edit", "change the due date, score or title; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
     p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
+    p.add_argument(
+        "--score",
+        action="append",
+        default=[],
+        type=_score,
+        metavar="NAME=VALUE",
+        help=EPIC_SCORE_HELP + "; NAME= clears it",
+    )
     _title_options(p)
     p = command(sub, "close", "close an epic: set status and since; lists children still open")
     p.add_argument("epic", help=EPIC_HELP)
@@ -836,7 +849,7 @@ def _run_epic(args, tree, cwd, today, config_home):
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
             raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        print(new_epic(tree, project, args.title, today, due=args.due))
+        print(new_epic(tree, project, args.title, today, due=args.due, scores=dict(args.score)))
     elif args.action == "show":
         for arg in args.epics:
             path = resolve_epic(tree, arg, cwd).path
@@ -856,13 +869,14 @@ def _run_epic(args, tree, cwd, today, config_home):
             rows = []
             for e in json.loads(text)["epics"]:
                 today = tree.today or datetime.date.today()
-                rows.append([_ref(e), e["status"], _days(e.get("due"), today), f"{e['done']}/{e['total']}", e["title"]])
+                due, done = _days(e.get("due"), today), f"{e['done']}/{e['total']}"
+                rows.append([_ref(e), e["status"], list_priority(e["priority"]), due, done, e["title"]])
                 rows += [
-                    [c["ref"], _shown_status(c), _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
+                    [c["ref"], _shown_status(c), "", _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
                     for c in e.get("children", [])
                 ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["ID", "STATUS", "DUE", "DONE", "TITLE"], rows, width=width))
+            print(text_table(["ID", "STATUS", "P", "DUE", "DONE", "TITLE"], rows, width=width))
     elif args.action == "from-issue":
         touched = Touched()
         new = epic_from_issue(tree, resolve_issue(tree, args.issue, cwd), today, touched=touched)
@@ -874,7 +888,7 @@ def _run_epic(args, tree, cwd, today, config_home):
     else:
         epic = resolve_epic(tree, args.epic, cwd)
         if args.action == "edit":
-            _edit_fields(args, lambda: edit_epic(epic, due=args.due))
+            _edit_fields(args, lambda: edit_epic(epic, due=args.due, scores=dict(args.score)))
             return _retitled(tree, resolve_epic(tree, str(epic.path), cwd), args) or 0
         elif args.action == "close":
             close_todo(epic, today, wontfix=args.wontfix)

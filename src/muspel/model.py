@@ -6,7 +6,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel.scoring import DEFAULT_MODEL, DERIVED, Model, time_criticality
+from muspel.scoring import COST_OF_DELAY, DEFAULT_MODEL, DERIVED, Model, time_criticality
 
 STATUSES = ["open", "done", "wontfix"]
 BLOCKED = "blocked"  # shown, never stored: an open note with an open blocker
@@ -38,12 +38,14 @@ LIST_KEYS = {k for k, v in FIELDS.items() if isinstance(v, list)}
 
 @dataclass(frozen=True)
 class TypeRules:
-    """What a type of issue takes. subtypes: the subtypes it allows besides none. ranked: scored and planned, so it
-    has a place in now, next or backlog. evidence: needs an evidence level. parent: may name an epic as parent.
-    blocked_by: may wait for other notes. children: other notes may name it as parent."""
+    """What a type of issue takes. subtypes: the subtypes it allows besides none. ranked: planned, so it has a place
+    in now, next or backlog. model: the scoring model whose inputs its score holds. evidence: needs an evidence level.
+    parent: may name an epic as parent. blocked_by: may wait for other notes. children: other notes may name it as
+    parent."""
 
     subtypes: tuple = ()
     ranked: bool = True
+    model: Model = DEFAULT_MODEL
     evidence: bool = False
     parent: bool = True
     blocked_by: bool = True
@@ -54,7 +56,7 @@ TYPES = {
     "bug": TypeRules(evidence=True),
     "feature": TypeRules(subtypes=("new", "enhancement")),
     "task": TypeRules(subtypes=("maintenance", "investigation")),
-    "epic": TypeRules(ranked=False, parent=False, blocked_by=False, children=True),
+    "epic": TypeRules(ranked=False, model=COST_OF_DELAY, parent=False, blocked_by=False, children=True),
 }
 EPIC = "epic"
 RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
@@ -229,8 +231,31 @@ def json_fields(meta, keys):
     return {k: json_value(k, meta.get(k)) for k in keys}
 
 
+class Scored:
+    """The score of an issue or epic: the inputs of its model, and the priority they give with the time criticality
+    of its effective due date. Needs meta, model, today and effective_due."""
+
+    @property
+    def score(self):
+        """The inputs of the scoring model, by name; empty when unscored."""
+        value = self.meta.get("score")
+        return value if isinstance(value, dict) else {}
+
+    @property
+    def scored(self):
+        return self.model.values(self.score) is not None
+
+    @property
+    def time_criticality(self):
+        return time_criticality(self.effective_due, self.today or datetime.date.today())
+
+    @property
+    def priority(self):
+        return self.model.priority(self.score, time_criticality=self.time_criticality)
+
+
 @dataclass
-class Issue:
+class Issue(Scored):
     path: Path | None
     project: str
     title: str
@@ -300,16 +325,6 @@ class Issue:
         return value if isinstance(value, list) else []
 
     @property
-    def score(self):
-        """The inputs of the scoring model, by name; empty when unscored."""
-        value = self.meta.get("score")
-        return value if isinstance(value, dict) else {}
-
-    @property
-    def scored(self):
-        return self.model.values(self.score) is not None
-
-    @property
     def due(self):
         return parse_date(self.meta.get("due")) if self.meta.get("due") else None
 
@@ -318,14 +333,6 @@ class Issue:
         """The due date it is worked to: its own, its epic's, or the earlier of both."""
         dates = [d for d in (self.due, self.inherited_due) if d is not None]
         return min(dates) if dates else None
-
-    @property
-    def time_criticality(self):
-        return time_criticality(self.effective_due, self.today or datetime.date.today())
-
-    @property
-    def priority(self):
-        return self.model.priority(self.score, time_criticality=self.time_criticality)
 
     def sort_key(self, priority=None):
         """Higher priority first; then the model's tiebreak input, higher first; then the older note. priority: the
@@ -409,9 +416,19 @@ class DatedNote:
 
 
 @dataclass
-class Epic(DatedNote):
-    """An issue of type epic: a group of issues and todos that serve one goal, never scored or planned; its progress
-    is its children's."""
+class Epic(DatedNote, Scored):
+    """An issue of type epic: a group of issues and todos that serve one goal. It is never planned; its score is its
+    cost of delay, which ranks it among epics only, and its progress is its children's."""
+
+    today: datetime.date | None = None  # for the days left to the due date; the real date when None
+
+    @property
+    def model(self):
+        return TYPES[EPIC].model
+
+    @property
+    def effective_due(self):
+        return self.due
 
     def to_json(self, root, done=0, total=0):
         return {
@@ -421,6 +438,7 @@ class Epic(DatedNote):
             "title": self.title,
             "done": done,
             "total": total,
+            "priority": self.priority,
             **json_fields(self.meta, KEYS),
         }
 

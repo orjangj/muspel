@@ -416,12 +416,12 @@ issue or todo that waits for a draft, because the draft has to be converted firs
 
 ## Epics
 
-An epic groups the issues and todos that serve one goal, such as "Login rework" or "Release 1.0". It is never
-scored or ranked: its progress is how many of its children are closed. An epic is an issue of type `epic`, in
-`projects/<project>/issues/` with the other issues, and a due date is optional.
+An epic groups the issues and todos that serve one goal, such as "Login rework" or "Release 1.0". Its progress is
+how many of its children are closed. An epic is an issue of type `epic`, in `projects/<project>/issues/` with the
+other issues, and a due date is optional.
 
 ```sh
-muspel epic new "Login rework" -p shop --due 2027-01-31
+muspel epic new "Login rework" -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
 muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
 muspel todo new "Review the login plan" -p shop --parent shop:epics:1
 muspel epic list --children                # each epic with its open issues and todos below it
@@ -444,16 +444,23 @@ parent:
 blocked_by: []
 upstream:
 score:
+  business_value: 8
+  risk_reduction: 3
 ---
 
 # Login rework
 ```
 
 Every issue has the same keys in the same order, epics included. A key that does not apply to a type stays empty:
-an epic has no subtype, evidence, plan, parent, blockers or score.
+an epic has no subtype, evidence, plan, parent or blockers.
 
-The roadmaps list open epics under Epics, after Backlog: dated ones first, by due date, then the rest by title,
-with a Done column such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
+An epic has no job size, because it is never worked as one piece. Its priority is its cost of delay: business
+value, plus time criticality from its due date, plus risk reduction. "Login rework" above, with 30 to 90 days left to its due date, scores
+8 + 3 + 3 = 14. The epic's score ranks it among epics only. Its children are scored on their own, so a small issue
+under an important epic does not jump ahead of a larger, more valuable one elsewhere. Only the due date passes down.
+
+The roadmaps list open epics under Epics, after Backlog, by priority, then by due date, then by title. An unscored
+epic shows `?` in the P column and comes last. A Done column shows progress, such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
 children still open, and closes it anyway.
 
 An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
@@ -532,10 +539,10 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel todo list [-p P] [--status\|--all] [--sort KEY] [--parent EPIC] [--json]` | Lists open todos by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's todos |
 | `muspel todo edit <todo> [--due] [--parent] [--blocked-by] [--add-blocked-by] [--title]` | Changes due date, parent, blockers or title |
 | `muspel todo close\|reopen <todo> [--wontfix]` | Changes state |
-| `muspel epic new <title> [-p P] [--due]` | Writes a new epic note |
+| `muspel epic new <title> [-p P] [--due] [--score NAME=VALUE]…` | Writes a new epic note; its score takes `business_value` and `risk_reduction` |
 | `muspel epic show [--path] <epic>…` | Prints epic notes |
-| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and todos below it |
-| `muspel epic edit <epic> [--due] [--title]` | Changes the due date or title |
+| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and todos below it |
+| `muspel epic edit <epic> [--due] [--score NAME=VALUE]… [--title]` | Changes the due date, score or title |
 | `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
 | `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
 

@@ -421,7 +421,9 @@ class Tree:
             for path in self._notes(name):
                 meta, title, body = self._parse(path)
                 if meta is not None and meta.get("type") == EPIC:
-                    result.append(Epic(path=path, project=name, title=title or path.stem, meta=meta, body=body))
+                    result.append(
+                        Epic(path=path, project=name, title=title or path.stem, meta=meta, body=body, today=self.today)
+                    )
         return result
 
     def old_epic_files(self):

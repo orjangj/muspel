@@ -737,15 +737,19 @@ def reopen_todo(todo, today):
     set_fields(todo.path, {"status": "open", "since": today.isoformat()})
 
 
-def new_epic(tree, project, title, today, due="", draft=None):
-    """draft: the Draft this epic is converted from; the epic takes its id, file name, created date and text."""
+def new_epic(tree, project, title, today, due="", scores=None, draft=None):
+    """scores: the epic's score inputs, by name. draft: the Draft this epic is converted from; the epic takes its id,
+    file name, created date and text."""
     from muspel.check import validate_epic
 
     tree.require_project(project)
     folder = tree.project_dir(project) / "issues"
     number, path, created = _new_place(tree, project, folder, title, today, draft)
-    meta = new_meta(id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "")
-    errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
+    score = _score_block(TYPES[EPIC].model, {}, scores or {})
+    meta = new_meta(
+        id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "", score=score
+    )
+    errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body="", today=today))
     if errors:
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
@@ -774,9 +778,9 @@ def convert_draft(tree, draft, kind, today, plan="backlog", scores=None, due="",
     removed. Returns the new note's path."""
     touched = touched if touched is not None else Touched()
     if kind == EPIC:
-        if scores or plan != "backlog":
-            raise MuspelError("an epic is not scored or planned; leave out --score and --plan")
-        new = new_epic(tree, draft.project, draft.title, today, due=due, draft=draft)
+        if plan != "backlog":
+            raise MuspelError("an epic is not planned; leave out --plan")
+        new = new_epic(tree, draft.project, draft.title, today, due=due, scores=scores, draft=draft)
     else:
         new = new_issue(tree, draft.project, kind, draft.title, today, scores=scores, due=due, plan=plan, draft=draft)
     old = draft.path.resolve()
@@ -787,16 +791,21 @@ def convert_draft(tree, draft, kind, today, plan="backlog", scores=None, due="",
     return new
 
 
-def edit_epic(epic, due=None):
-    """Change an epic's due date; '' clears it."""
+def edit_epic(epic, due=None, scores=None):
+    """Change an epic's due date, '' to clear it, and its score inputs, by name; an empty value clears one."""
     from muspel.check import validate_epic
 
-    if due is None:
+    updates = {}
+    if due is not None:
+        updates["due"] = due
+    if scores:
+        updates["score"] = _score_block(epic.model, epic.score, scores)
+    if not updates:
         raise MuspelError("nothing to change; see `muspel epic edit --help`")
-    added = [e for e in validate_epic(replace(epic, meta={**epic.meta, "due": due})) if e not in validate_epic(epic)]
+    added = [e for e in validate_epic(replace(epic, meta={**epic.meta, **updates})) if e not in validate_epic(epic)]
     if added:
         raise MuspelError("; ".join(added))
-    set_fields(epic.path, {"due": due})
+    set_fields(epic.path, updates)
 
 
 def epics_json(tree, project=None, status=None, include_closed=False, children=False, sort="rank", notes=None):

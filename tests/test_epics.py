@@ -146,8 +146,8 @@ class EpicRoadmapTest(EpicTestCase):
         self.cli_ok("forge")
 
         section = self.section(self.roadmap(), "Epics")
-        self.assertIn("| # | ID | Epic | Due | Done |", section)
-        self.assertIn(f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 2027-01-31 | 1/3 |", section)
+        self.assertIn("| # | ID | Epic | P | Due | Done |", section)
+        self.assertIn(f"| 1 | api:1 | [Login rework](issues/{epic.name}) | ? | 2027-01-31 | 1/3 |", section)
 
     def test_roadmap_epics_come_after_backlog_and_before_todos(self):
         self.epic("Login rework")
@@ -195,7 +195,7 @@ class EpicRoadmapTest(EpicTestCase):
         self.cli_ok("forge")
 
         text = (self.root / "ROADMAP.md").read_text()
-        self.assertIn("| # | ID | Epic | Project | Due | Done |", self.section(text, "Epics"))
+        self.assertIn("| # | ID | Epic | Project | P | Due | Done |", self.section(text, "Epics"))
 
     def test_generate_adding_epic_reports_no_rank_move(self):
         self.issue("Plain")

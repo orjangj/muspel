@@ -61,7 +61,8 @@ frontmatter: `id`, `status`,
 
 ### Epic rows
 
-`path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, then the frontmatter: `id`,
+`path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, `priority`, the epic's cost
+of delay (business value + time criticality + risk reduction) or `null` when unscored, then the frontmatter: `id`,
 `status`, `since`, `created`, `due`. With `--children`, `children` lists the epic's issues by rank, then its todos by
 due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
 and `priority` for an issue or `due` for a todo.
@@ -204,7 +205,7 @@ $ muspel todo list --json
 }
 ```
 
-`muspel epic list` gives the epics by due date.
+`muspel epic list` gives the epics by priority, then by due date.
 
 ```console
 $ muspel epic list --children --json
@@ -219,6 +220,7 @@ $ muspel epic list --children --json
       "title": "Checkout rework",
       "done": 0,
       "total": 1,
+      "priority": null,
       "id": 1,
       "type": "epic",
       "subtype": null,

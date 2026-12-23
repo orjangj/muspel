@@ -155,13 +155,13 @@ class DraftConvertTest(DraftTestCase):
         self.assertEqual((meta["id"], meta["status"], str(meta["due"])), (1, "open", "2027-02-01"))
         self.assertIn("A larger rework.", epic.read_text())
 
-    def test_convert_into_an_epic_refuses_a_score(self):
+    def test_convert_into_an_epic_refuses_a_job_size(self):
         draft = self.draft()
 
         code, _, err = self.run_cli("draft", "convert", "api:1", "epic", "--score", "job_size=2")
 
         self.assertEqual(code, 2)
-        self.assertIn("epic", err)
+        self.assertIn("job_size", err)
         self.assertTrue(draft.exists())
 
     def test_convert_refuses_an_unknown_type(self):
