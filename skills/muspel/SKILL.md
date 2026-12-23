@@ -26,9 +26,8 @@ ROADMAP.md                      global: Now and Next across projects, then count
 projects/<project>/PROJECT.md   frontmatter (description, repos with their trackers, uses), then free text
 projects/<project>/ROADMAP.md   generated: the project's Drafts, Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
-projects/<project>/issues/*.md  the issue notes
+projects/<project>/issues/*.md  the issue notes: bugs, features, tasks, epics, and drafts
 projects/<project>/todos/*.md  the todo notes: dated work outside the ranking
-projects/<project>/drafts/*.md the draft notes: ideas and findings not judged yet
 projects/shared/                issues with no project, or with several
 ```
 
@@ -123,8 +122,12 @@ not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspe
 
 ## Drafts
 
-A draft is an idea, a finding or an unknown that nobody has judged yet: no type, plan or score. It becomes an
-issue or an epic when it is converted, keeping its id and text. Rows of the Drafts table are `<project>:drafts:<n>`.
+A draft is an idea, a finding or an unknown that nobody has judged yet. It is an open issue in `issues/`, planned
+in the backlog, that has no type or not every score input its type takes; muspel derives `draft` and never stores
+it. The issue is ranked as soon as its last missing field is set. Rows of the Drafts table are
+`<project>:drafts:<n>`; their Missing column, and `missing` in JSON, say what each lacks. A draft stays in the
+backlog: `forge` and `issue move` refuse it in Now or Next, and `issue edit` refuses to clear a score input of an
+issue in Now or Next; move it to the backlog first.
 
 **Write a draft or an issue?** Write an issue when the work is understood: its type is clear, you can score it,
 and a bug has at least `static` evidence. Write a draft for anything else: an idea, a hunch, a question, a
@@ -137,7 +140,7 @@ where. Do not score it, type it or plan it.
 name it in one line of the reply, and go on with the work. Do not convert it in the same turn.
 
 **Triage drafts.** When the user asks, or the session-start hook reports drafts, read `muspel draft list --json`
-and each draft. Propose one action per draft in one table, with columns `#`, `ID`, `Title`, `Action`, `Why`:
+and each draft. A draft that has a type and lacks only scores needs scoring (see Score), not a new type. Propose one action per draft in one table, with columns `#`, `ID`, `Title`, `Action`, `Why`:
 
 | Action | When |
 |---|---|
@@ -155,9 +158,9 @@ Apply only the rows the user approves; triage is a planning decision. Never conv
 **Convert.** For each approved row:
 
 1. Retitle first if the title does not follow the title rule below: `muspel draft edit <draft> --title "<title>"`.
-2. `muspel draft convert <draft> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. For
-   an issue, give the scores (see Score) and the plan the user approved; for an epic, its business_value and
-   risk_reduction and `--due`, no plan.
+2. `muspel draft convert <draft> <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`. It
+   edits the note in place. For an issue, give the scores (see Score) and the plan the user approved; Now or Next
+   needs the full score. For an epic, its business_value and risk_reduction and `--due`, no plan.
 3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
    epic: Goal and Done when), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
 4. For an epic, write its first child issues with `--parent <epic>`, or list them in the epic if the user wants
@@ -211,8 +214,8 @@ comes from it. An epic takes business_value and risk_reduction only, on `muspel 
 When the issue has an epic, show the epic's score next to yours as context (`muspel epic list --json`), but score
 the issue on its own: the epic's importance does not raise its children. When you cannot place an input, write in
 the note what you are unsure
-about and ask the user in your reply. Never ask about scores you are sure of. `muspel issue list --unscored` lists
-what is left.
+about and ask the user in your reply. Never ask about scores you are sure of. An issue with a partial score is a
+draft until the rest is set. `muspel issue list --status draft` lists what is left.
 
 **Rescore.** Scores are set when a note is written and drift. When the user asks to rescore or re-evaluate
 scores, review one slice at a time: one project's Now and Next (`muspel issue list -p <project> --plan now --json`,

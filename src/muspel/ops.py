@@ -10,13 +10,13 @@ from pathlib import Path
 from muspel import upstream
 from muspel.model import (
     BLOCKED,
+    DRAFT,
     EPIC,
     FIELDS,
     PLANS,
     RANKED_TYPES,
     SHARED,
     TYPES,
-    Draft,
     Epic,
     Issue,
     Todo,
@@ -223,25 +223,18 @@ def new_issue(
     scores=None,
     due=None,
     plan="backlog",
-    draft=None,
 ):
-    """scores: inputs of the realm's scoring model, by name. A score the model refuses writes no note. due: the
-    date the work is due, YYYY-MM-DD. draft: the Draft this issue is converted from; the issue takes its id, file name,
-    created date and text."""
+    """kind: a type or subtype, or empty for a draft. scores: inputs of the realm's scoring model, by name. A score
+    the model refuses writes no note. due: the date the work is due, YYYY-MM-DD."""
     _require_one_line("title", title)
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     tree.require_project(project)
-    if kind in RANKED_TYPES:
-        kind, subtype = kind, ""
-    elif kind in SUBTYPE_TO_TYPE:
-        kind, subtype = SUBTYPE_TO_TYPE[kind], kind
-    else:
-        raise MuspelError(f"type '{kind}' must be one of {RANKED_TYPES} or {list(SUBTYPE_TO_TYPE)}")
+    kind, subtype = _type_and_subtype(kind)
     if plan not in PLANS:
         raise MuspelError(f"plan '{plan}' must be one of {PLANS}")
     folder = tree.project_dir(project) / "issues"
-    number, path, created = _new_place(tree, project, folder, title, today, draft)
+    number, path, created = _new_place(tree, project, folder, title, today)
     meta = new_meta(
         id=number,
         type=kind,
@@ -249,40 +242,39 @@ def new_issue(
         status="open",
         since=today.isoformat(),
         created=created,
-        evidence=["assumed"] if TYPES[kind].evidence else [],
+        evidence=["assumed"] if kind and TYPES[kind].evidence else [],
         plan=plan,
         due=due or "",
         parent=_relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
         blocked_by=[_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by],
     )
-    body = _draft_body(draft, folder) if draft else template_body(tree, project, kind, template=template, cwd=cwd)
+    # a draft without a type has no template: its text is left to the writer
+    body = template_body(tree, project, kind, template=template, cwd=cwd) if kind or template else ""
     if scores:
         _check_new_score(tree, project, title, path, meta, body, today, scores)
         meta["score"] = _score_block(tree.config.model, {}, scores)
     folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body.rstrip()}\n")
-    if not draft:
-        _take_ids(tree, project, number + 1)
+    text = f"# {title}\n\n{body.rstrip()}\n" if body.strip() else f"# {title}\n"
+    path.write_text(f"{dump_frontmatter(meta)}\n{text}")
+    _take_ids(tree, project, number + 1)
     return path
 
 
-def _new_place(tree, project, folder, title, today, draft=None):
-    """(id, path, created) of a new note in folder: the next id of the project, or the id, file name and created
-    date of the draft it is converted from."""
-    if draft is None:
-        number = _next_id(tree, project)
-        return number, _new_note_path(folder, title, number), today.isoformat()
-    if draft.id is None:
-        raise MuspelError(f"{draft.path.name} has no id yet; run `muspel forge` to number it")
-    path = folder / draft.path.name
-    if path.exists():
-        raise MuspelError(f"{path.relative_to(tree.root)} exists")
-    return draft.id, path, str(draft.meta.get("created") or today.isoformat())
+def _type_and_subtype(kind):
+    """(type, subtype) for a type or subtype name; ("", "") for none, which makes a draft."""
+    if not kind:
+        return "", ""
+    if kind in RANKED_TYPES:
+        return kind, ""
+    if kind in SUBTYPE_TO_TYPE:
+        return SUBTYPE_TO_TYPE[kind], kind
+    raise MuspelError(f"type '{kind}' must be one of {RANKED_TYPES} or {list(SUBTYPE_TO_TYPE)}")
 
 
-def _draft_body(draft, folder):
-    """A draft's text below its heading, with its links rewritten for a note in folder."""
-    return rebase_links(draft.body, draft.path.parent, folder).strip()
+def _new_place(tree, project, folder, title, today):
+    """(id, path, created) of a new note in folder: the next id of the project."""
+    number = _next_id(tree, project)
+    return number, _new_note_path(folder, title, number), today.isoformat()
 
 
 def _score_block(model, current, scores):
@@ -397,8 +389,9 @@ class Notes:
 
 def load_notes(tree):
     epics = tree.epics()
-    issues, todos, drafts = tree.issues(epics=epics), tree.todos(epics=epics), tree.drafts()
-    refs = {n.path.resolve(): n.ref for n in [*issues, *todos, *epics, *drafts] if n.ref}
+    issues, todos = tree.issues(epics=epics), tree.todos(epics=epics)
+    drafts = tree.drafts(issues=issues, epics=epics)
+    refs = {n.path.resolve(): n.ref for n in [*issues, *todos, *epics] if n.ref}
     return Notes(issues, todos, epics, drafts, note_index(tree, [*issues, *todos]), refs)
 
 
@@ -407,7 +400,6 @@ def list_json(
     project=None,
     plan=None,
     status=None,
-    unscored=False,
     include_closed=False,
     parent=None,
     sort="rank",
@@ -424,8 +416,6 @@ def list_json(
     if plan:
         issues = [i for i in issues if i.plan == plan and i.is_open]
     issues = _with_status(issues, status, include_closed, notes.by_path)
-    if unscored:
-        issues = [i for i in issues if i.is_open and not i.scored]
     if types:
         issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
     section = {plan: n for n, plan in enumerate(PLANS)}
@@ -441,25 +431,24 @@ def _with_status(notes, status, include_closed, by_path):
     all with include_closed."""
     if status == BLOCKED:
         return [n for n in notes if n.is_open and open_blockers(n, by_path)]
+    if status == DRAFT:
+        return [n for n in notes if getattr(n, "is_draft", False)]
     if status:
         return [n for n in notes if n.status == status]
     return notes if include_closed else [n for n in notes if n.is_open]
 
 
 def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
-    """Drafts, epics, issues and todos in one document, each list as its own `list` command gives it, with the
-    issues by project, section and rank. sort: a key of SORTS, applied to each list but the drafts, which keep the
-    order they were written in. types: only issues of these types or subtypes, and no drafts, epics or todos, which
-    have no type. Drafts are open notes, so a status other than open leaves them out."""
+    """Epics, issues and todos in one document, each list as its own `list` command gives it, with the issues by
+    project, section and rank; drafts are among the issues and epics. sort: a key of SORTS, applied to each list.
+    types: only issues of these types or subtypes, and no epics or todos."""
     notes = load_notes(tree)
     kwargs = {"project": project, "status": status, "include_closed": include_closed, "notes": notes}
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = json.loads(list_json(tree, **kwargs, types=types))["issues"]
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
-    with_drafts = not types and status in (None, "open")
     data = {
         **json_header(tree.root),
-        "drafts": json.loads(drafts_json(tree, project=project, notes=notes))["drafts"] if with_drafts else [],
         "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
         "todos": [] if types else json.loads(todos_json(tree, **kwargs))["todos"],
@@ -522,24 +511,32 @@ DRAFT_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?drafts:\d+$")
 
 
 def resolve_draft(tree, arg, cwd):
-    """A draft from a reference (`api:3`, `api:drafts:1`) or a note path, relative to cwd."""
+    """A draft, an issue or epic that is one, from a reference (`api:3`, `api:drafts:1`) or a note path, relative
+    to cwd."""
     if not DRAFT_REF.match(arg) and ID_REF.match(arg):
-        return _ref_of_kind(tree, arg, Draft, "a draft")
-    path = resolve_ref(tree, arg) if DRAFT_REF.match(arg) else (Path(cwd) / arg).resolve()
+        note = _ref_note(tree, arg)
+        path = note.path.resolve() if note is not None else None
+    else:
+        path = resolve_ref(tree, arg) if DRAFT_REF.match(arg) else (Path(cwd) / arg).resolve()
     for draft in tree.drafts():
         if draft.path.resolve() == path:
             return draft
-    raise MuspelError(f"'{arg}' is not a draft note in {tree.root}")
+    raise MuspelError(f"'{arg}' is not a draft in {tree.root}: it has a type and a full score, or is closed")
 
 
 def drafts_json(tree, project=None, notes=None):
-    """The drafts, by project, in the order they were written."""
-    drafts = list(notes.drafts) if notes else tree.drafts()
+    """The drafts, by project, in the order they were written: issue rows under `issues`, epic rows under
+    `epics`."""
+    notes = notes or load_notes(tree)
+    drafts = list(notes.drafts)
     if project:
         tree.require_project(project)
         drafts = [e for e in drafts if e.project == project]
     drafts.sort(key=draft_key)
-    return json.dumps({**json_header(tree.root), "drafts": [e.to_json(tree.root) for e in drafts]}, indent=2)
+    children = [*notes.issues, *notes.todos]
+    epics = [e.to_json(tree.root, *epic_progress(e, children)) for e in drafts if isinstance(e, Epic)]
+    issues = json.loads(issues_json(tree, [d for d in drafts if isinstance(d, Issue)], notes=notes))["issues"]
+    return json.dumps({**json_header(tree.root), "epics": epics, "issues": issues}, indent=2)
 
 
 EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
@@ -592,7 +589,7 @@ def _free_path(path):
 
 
 def _project_notes(tree, project):
-    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()] if n.project == project]
+    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics()] if n.project == project]
 
 
 def _next_id(tree, project):
@@ -737,14 +734,13 @@ def reopen_todo(todo, today):
     set_fields(todo.path, {"status": "open", "since": today.isoformat()})
 
 
-def new_epic(tree, project, title, today, due="", scores=None, draft=None):
-    """scores: the epic's score inputs, by name. draft: the Draft this epic is converted from; the epic takes its id,
-    file name, created date and text."""
+def new_epic(tree, project, title, today, due="", scores=None):
+    """scores: the epic's score inputs, by name."""
     from muspel.check import validate_epic
 
     tree.require_project(project)
     folder = tree.project_dir(project) / "issues"
-    number, path, created = _new_place(tree, project, folder, title, today, draft)
+    number, path, created = _new_place(tree, project, folder, title, today)
     score = _score_block(TYPES[EPIC].model, {}, scores or {})
     meta = new_meta(
         id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "", score=score
@@ -753,42 +749,41 @@ def new_epic(tree, project, title, today, due="", scores=None, draft=None):
     if errors:
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
-    body = _draft_body(draft, folder) if draft else "## Goal\n\n## Done when"
+    body = "## Goal\n\n## Done when"
     path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
-    if not draft:
-        _take_ids(tree, project, number + 1)
-    return path
-
-
-def new_draft(tree, project, title, today):
-    """Write a draft: a title, an id and the date; the text below the heading is left to the writer."""
-    _require_one_line("title", title)
-    tree.require_project(project)
-    folder = tree.project_dir(project) / "drafts"
-    number, path, created = _new_place(tree, project, folder, title, today)
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{dump_frontmatter({'id': number, 'created': created})}\n# {title}\n")
     _take_ids(tree, project, number + 1)
     return path
 
 
+def new_draft(tree, project, title, today):
+    """Write a draft: an open issue with no type or score, in the backlog; the text is left to the writer."""
+    return new_issue(tree, project, "", title, today)
+
+
 def convert_draft(tree, draft, kind, today, plan="backlog", scores=None, due="", touched=None):
-    """Turn a draft into an issue of type or subtype kind, or into an epic: the new note keeps the draft's id, file
-    name, created date and text; links, parent and blocked_by that name the draft name the new note; the draft is
-    removed. Returns the new note's path."""
+    """Give a draft the type or subtype kind, or make it an epic, in place: it keeps its id, file, links and text.
+    plan, scores and due are set with it; validated before anything is written. Returns its path."""
     touched = touched if touched is not None else Touched()
+    if not isinstance(draft, Issue):
+        raise MuspelError(f"{draft.ref or draft.path.name} is an epic; score it with `muspel epic edit --score`")
     if kind == EPIC:
         if plan != "backlog":
             raise MuspelError("an epic is not planned; leave out --plan")
-        new = new_epic(tree, draft.project, draft.title, today, due=due, scores=scores, draft=draft)
+        epic_from_issue(tree, draft, today, scores=scores, due=due or None)
     else:
-        new = new_issue(tree, draft.project, kind, draft.title, today, scores=scores, due=due, plan=plan, draft=draft)
-    old = draft.path.resolve()
-    _repoint(tree, old, new.resolve(), touched)
-    old.unlink()
-    touched.write(new)
-    touched.remove(old)
-    return new
+        new_type, subtype = _type_and_subtype(kind)
+        if not new_type:
+            raise MuspelError(f"give a type: one of {RANKED_TYPES} or {list(SUBTYPE_TO_TYPE)}, or {EPIC}")
+        updates = {"type": new_type, "subtype": subtype, "plan": plan}
+        if TYPES[new_type].evidence:
+            updates["evidence"] = draft.evidence or ["assumed"]
+        elif draft.evidence:
+            updates["evidence"] = []
+        if due:
+            updates["due"] = due
+        edit_issue(tree, draft, today, updates=updates, scores=scores)
+    touched.write(draft.path)
+    return draft.path
 
 
 def edit_epic(epic, due=None, scores=None):
@@ -868,10 +863,13 @@ def _todo_key(todo):
     return (todo.project, todo.due is None, todo.due or datetime.date.min, todo.title)
 
 
-def epic_from_issue(tree, issue, today, touched=None):
+def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
     """Turn an issue that groups others into an epic, in place: its type becomes epic and the fields an epic leaves
     empty are cleared (subtype, evidence, plan, score, blocked_by). The file stays, so its children and links still
-    point at it."""
+    point at it. scores: the epic's score inputs, by name; due: its due date, when given. Validated before anything
+    is written."""
+    from muspel.check import validate_epic
+
     if issue.parent:
         raise MuspelError(f"{issue.path.name} has a parent ({issue.parent}); an epic has none. Clear it first")
     kept = {k: issue.meta[k] for k in FIELDS if k in issue.meta}
@@ -883,6 +881,13 @@ def epic_from_issue(tree, issue, today, touched=None):
             "created": str(issue.meta.get("created") or today.isoformat()),
         }
     )
+    if scores or due is not None:
+        epic = Epic(path=issue.path, project=issue.project, title=issue.title, meta=meta, body="", today=today)
+        before = set(validate_epic(epic))
+        meta |= {"score": _score_block(TYPES[EPIC].model, {}, scores or {})} | ({"due": due} if due is not None else {})
+        added = [e for e in validate_epic(replace(epic, meta=meta)) if e not in before]
+        if added:
+            raise MuspelError("; ".join(added))
     _, rest = split_frontmatter(issue.path.read_text())
     issue.path.write_text(dump_frontmatter(meta) + rest)
     if touched is not None:
@@ -953,6 +958,10 @@ def reopen_issue(issue, today):
 def move_issue(issue, plan):
     if not issue.is_open:
         raise MuspelError(f"{issue.path.name} is {issue.status}; reopen it first")
+    if issue.is_draft and plan != "backlog":
+        from muspel.check import draft_plan_error
+
+        raise MuspelError(draft_plan_error(issue))
     set_fields(issue.path, {"plan": plan})
 
 
@@ -1003,6 +1012,12 @@ def edit_issue(
     if "upstream" in updates:
         meta.pop("github", None)  # the old name goes when the new one is set
     changed = replace(issue, meta=meta, errors=[], warnings=[])
+    if changed.is_draft and not issue.is_draft and changed.plan != "backlog":
+        cleared = ", ".join(changed.missing)
+        raise MuspelError(
+            f"clearing {cleared} makes this issue a draft, and a draft stays in the backlog; "
+            f"move it there first: `muspel issue move {issue.ref or issue.path.name} backlog`"
+        )
     added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
     if added:
         raise MuspelError("; ".join(added))
@@ -1117,7 +1132,7 @@ def merge_note(tree, note, other, today, touched=None):
     old, new = note.path.resolve(), other.path.resolve()
     if old == new:
         raise MuspelError("a note cannot be merged into itself")
-    if type(note) is not type(other) and not isinstance(note, Draft):
+    if type(note) is not type(other) and not getattr(note, "is_draft", False):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
     _repoint(tree, old, new, touched)
     _, rest = split_frontmatter(old.read_text())
@@ -1253,12 +1268,13 @@ def issues_json(tree, issues, sort="rank", notes=None):
 
 def projects_json(tree, config_home=None):
     issues = [i for i in tree.issues() if i.is_open]
-    drafts = tree.drafts()
+    drafts = tree.drafts(issues=issues)
     paths = path_links(tree, config_home) if config_home is not None else {}
     rows = []
     for name in tree.projects():
         meta = tree.project_meta(name)
         own = [i for i in issues if i.project == name]
+        ranked = [i for i in own if not i.is_draft]
         rows.append(
             {
                 "name": name,
@@ -1268,7 +1284,7 @@ def projects_json(tree, config_home=None):
                 "paths": paths.get(name, []),
                 "open": len(own),
                 "drafts": sum(1 for e in drafts if e.project == name),
-                **{plan: sum(1 for i in own if i.plan == plan) for plan in ("now", "next", "backlog")},
+                **{plan: sum(1 for i in ranked if i.plan == plan) for plan in ("now", "next", "backlog")},
             }
         )
     return json.dumps({**json_header(tree.root), "projects": rows}, indent=2)

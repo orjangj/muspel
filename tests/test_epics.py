@@ -5,6 +5,9 @@ from pathlib import Path
 from muspel.model import parse_note
 from tests.test_cli import CliTestCase
 
+EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
+TASK_SCORE = (*EPIC_SCORE, "--score", "job_size=2")
+
 
 class EpicTestCase(CliTestCase):
     def setUp(self):
@@ -16,11 +19,15 @@ class EpicTestCase(CliTestCase):
         self.assertEqual(code, 0, err)
         return out
 
-    def epic(self, title, *extra):
-        return Path(self.cli_ok("epic", "new", title, "-p", "api", *extra).strip())
+    def epic(self, title, *extra, scored=True):
+        """A new epic, scored unless the test gives its own score or scored=False: an unscored epic is a draft."""
+        score = EPIC_SCORE if scored and "--score" not in extra else ()
+        return Path(self.cli_ok("epic", "new", title, "-p", "api", *score, *extra).strip())
 
-    def issue(self, title, *extra):
-        return Path(self.cli_ok("issue", "new", "task", title, "-p", "api", *extra).strip())
+    def issue(self, title, *extra, scored=True):
+        """A new task, scored unless the test gives its own score or scored=False: an unscored issue is a draft."""
+        score = TASK_SCORE if scored and "--score" not in extra else ()
+        return Path(self.cli_ok("issue", "new", "task", title, "-p", "api", *score, *extra).strip())
 
     def todo(self, title, *extra):
         return Path(self.cli_ok("todo", "new", title, "-p", "api", *extra).strip())
@@ -147,7 +154,9 @@ class EpicRoadmapTest(EpicTestCase):
 
         section = self.section(self.roadmap(), "Epics")
         self.assertIn("| # | ID | Epic | P | Due | Done |", section)
-        self.assertIn(f"| 1 | api:1 | [Login rework](issues/{epic.name}) | ? | 2027-01-31 | 1/3 |", section)
+        self.assertIn(
+            f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 8 | 2027-01-31 | 1/3 |", section
+        )  # 2 + 3 + 3
 
     def test_roadmap_epics_come_after_backlog_and_before_todos(self):
         self.epic("Login rework")

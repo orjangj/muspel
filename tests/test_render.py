@@ -53,10 +53,12 @@ class ProjectRoadmapTest(TreeTestCase):
 
         self.assertIn("| 2.7 |", self.roadmap("api"))
 
-    def test_roadmap_unscored_issue_shows_question_mark(self):
-        self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None)
+    def test_roadmap_lists_an_unscored_issue_under_drafts_only(self):
+        self.write_issue("api", "x", plan="backlog", job_size=None, risk_reduction=None, business_value=None)
 
-        self.assertIn("| ? |", self.roadmap("api"))
+        text = self.roadmap("api")
+        self.assertIn("| 1 | api:1 | [x](issues/x.md) | task | score | 2026-12-01 |", text)
+        self.assertNotIn("| ? |", text)
 
     def test_roadmap_shows_evidence_parent_and_github(self):
         self.write_issue("api", "epic", title="Security findings")
@@ -324,7 +326,7 @@ class HistoryTest(TreeTestCase):
 
         data = json.loads(history(self.tree).to_json(self.root))
 
-        self.assertEqual(data["version"], 5)
+        self.assertEqual(data["version"], 6)
         self.assertEqual(data["issues"][0]["title"], "a")
 
     def test_generate_writes_history_for_retention_window(self):

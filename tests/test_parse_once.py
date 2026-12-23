@@ -59,7 +59,7 @@ class ParseOnceTest(CliTestCase):
 
         titles = sorted(i.title for i in tree.issues())
 
-        self.assertEqual(titles, ["First, renamed", "Second"])
+        self.assertEqual(titles, ["An idea", "First, renamed", "Second"])  # a draft is an issue
 
     def test_changing_a_returned_note_does_not_change_the_next_read(self):
         tree = Tree(self.root)

@@ -150,16 +150,16 @@ score:
 
 | Field | Values | Meaning |
 |---|---|---|
-| `type` | `bug`, `feature`, `task` | What kind of work it is |
+| `type` | `bug`, `feature`, `task`, `epic` | What kind of work it is; empty for a draft, see [Drafts](#drafts) |
 | `subtype` | features: `new`, `enhancement`; tasks: `maintenance`, `investigation` | Optional |
 | `status` | `open`, `done`, `wontfix` | Where the issue is in its life |
 | `since` | `YYYY-MM-DD` | The day the issue entered its status. For a closed issue, the day it closed |
 | `created` | `YYYY-MM-DD` | The day the note was written; never changes |
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
-| `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
+| `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in; a draft stays in `backlog` |
 | `parent` | a path, like `3-login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `forge` warns until the key is renamed |
-| `score` | the four WSJF inputs | Empty until the issue is scored; see [Priority](#priority) |
+| `score` | the WSJF inputs | Empty until the issue is scored, and a draft until all are set; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
 the projects it affects: none, as `projects: []`, or two or more, as `projects: [shop, app]`. An issue for one
@@ -255,7 +255,7 @@ update ROADMAP.md
 4 issues, 0 errors, 1 warnings
 ```
 
-A warning, such as an unscored issue, does not stop `forge`; the last line counts them. An error does: a note with
+A warning, such as an issue without a `## Done when`, does not stop `forge`; the last line counts them. An error does: a note with
 a broken field, such as `type: story`, makes `forge` list the errors, write nothing and exit with 1. Fix the note
 and run it again. This keeps a broken note from reaching the roadmaps.
 
@@ -264,7 +264,7 @@ generated file is out of date:
 
 ```sh
 $ muspel forge --check
-projects/shop/issues/2-upgrade-the-database-driver.md: warning: not scored
+projects/shop/issues/2-upgrade-the-database-driver.md: warning: no `## Done when`: say what is true when it is done
 4 issues, 0 errors, 1 warnings
 ```
 
@@ -303,10 +303,10 @@ too:
 | # | ID | Issue | Type | Evidence | P | Parent | Upstream | Blocked by |
 |---|---|---|---|---|---|---|---|---|
 | 1 | shop:1 | [Password reset link never expires](issues/1-password-reset-link-never-expires.md) | bug | static, observed | 8 |  |  |  |
-| 2 | shop:2 | [Upgrade the database driver](issues/2-upgrade-the-database-driver.md) | task |  | ? |  |  |  |
+| 2 | shop:2 | [Upgrade the database driver](issues/2-upgrade-the-database-driver.md) | task |  | 3 |  |  |  |
 ```
 
-An unscored issue shows `?` and ranks last.
+An issue without a type or a full score is not ranked here: it is a draft, listed under Drafts (see below).
 
 An issue can wait for other work. `blocked_by` lists notes (issues or todos, as paths relative to the note) or
 URLs, and the issue is blocked while any of them is open:
@@ -380,12 +380,18 @@ value, it is a todo. If it produces something people outside the team track, it 
 ## Drafts
 
 A draft is an idea, a finding or an unknown that nobody has judged yet. Writing one takes a title and a few
-lines, and no decisions: no type, no section, no scores. It waits until you triage it, and then becomes an
-issue or an epic, or is merged or dropped.
+lines, and no decisions: no type, no section, no scores. It waits in the backlog until you triage it, and then
+becomes a ranked issue or an epic, or is merged or dropped.
 
 ```sh
 muspel draft new "Session timeout is never logged" -p api
+muspel issue new "Session timeout is never logged" -p api    # the same: an issue with no type is a draft
 ```
+
+A draft is an issue like any other, in `issues/`, with `status: open` and `plan: backlog`. muspel never stores
+"draft": an open issue is one while it has no `type`, or while any score input its type takes is unset. A task
+written with `--score business_value=3` and nothing else is a draft that lacks `risk_reduction` and `job_size`.
+An epic is a draft until it has `business_value` and `risk_reduction`.
 
 Say you are fixing a login bug in `api` and notice that the session timeout is never logged. You write a draft
 and keep working on the login bug. At the next triage you decide it is a bug worth fixing soon, and convert it:
@@ -394,25 +400,33 @@ and keep working on the login bug. At the next triage you decide it is a bug wor
 muspel draft convert api:7 bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
 ```
 
-The draft becomes `issues/7-session-timeout-is-never-logged.md`. It keeps its id, so `api:7` still names it, and
-its text and created date. Links to the draft now point to the issue. An idea that needs several issues becomes an
-epic instead: `muspel draft convert api:8 epic`. A draft is never converted into a todo, because a todo is planned
-work from the start. One that an existing note already covers is merged into it with
+The note stays where it is and keeps its id, text and links; it gains a type, a score and a plan, and from then
+on it is ranked in Next. `muspel issue edit api:7 --type bug --score …` does the same, step by step: the issue is
+ranked once the last missing field is set. An idea that needs several issues becomes an epic instead:
+`muspel draft convert api:8 epic`. One that an existing note already covers is merged into it with
 `muspel draft merge api:9 --into api:4`; one that is not worth doing is deleted.
 
-Drafts come first in a project roadmap, with their count in the heading, so a growing pile is hard to miss:
+A draft stays in the backlog. Planning it in Now or Next is an error until it is ranked, because there is no
+priority to place it by: `muspel issue move api:7 now` on a draft says what it still lacks. The same holds the
+other way: clearing a score input of an issue in Now or Next is refused, since it would make a draft there. Move
+the issue to the backlog first, then clear the input.
+
+Drafts come first in a project roadmap, with their count in the heading, so a growing pile is hard to miss. The
+Missing column says what each one lacks:
 
 ```markdown
-## Drafts (1)
+## Drafts (2)
 
-| # | ID | Draft | Created |
-|---|---|---|---|
-| 1 | api:7 | [Session timeout is never logged](drafts/7-session-timeout-is-never-logged.md) | 2026-12-17 |
+| # | ID | Draft | Type | Missing | Created |
+|---|---|---|---|---|---|
+| 1 | api:7 | [Session timeout is never logged](issues/7-session-timeout-is-never-logged.md) |  | type, score | 2026-12-17 |
+| 2 | api:8 | [Rotate the signing keys](issues/8-rotate-the-signing-keys.md) | task | job_size | 2026-12-18 |
 ```
 
-Drafts are not ranked; they keep the order they were written in. The global `ROADMAP.md` and `muspel project
-list` count each project's drafts, and the session-start hook names the count. `muspel forge` warns about an
-issue or todo that waits for a draft, because the draft has to be converted first.
+Drafts are not ranked; they keep the order they were written in. `muspel issue list` shows `draft` as their status
+and `--status draft` lists only them. The global `ROADMAP.md` and `muspel project list` count each project's
+drafts apart from its backlog, and the session-start hook names the count. `muspel forge` warns about an issue or
+todo that waits for a draft, because the draft has to be ranked first.
 
 ## Epics
 
@@ -459,8 +473,8 @@ value, plus time criticality from its due date, plus risk reduction. "Login rewo
 8 + 3 + 3 = 14. The epic's score ranks it among epics only. Its children are scored on their own, so a small issue
 under an important epic does not jump ahead of a larger, more valuable one elsewhere. Only the due date passes down.
 
-The roadmaps list open epics under Epics, after Backlog, by priority, then by due date, then by title. An unscored
-epic shows `?` in the P column and comes last. A Done column shows progress, such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
+The roadmaps list open epics under Epics, after Backlog, by priority, then by due date, then by title. An epic
+without its score is a draft, listed under Drafts until it is scored. A Done column shows progress, such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
 children still open, and closes it anyway.
 
 An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
@@ -522,13 +536,13 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
 | `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics, issues and todos in one table, epics first, then issues by section and priority, then todos. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, todo and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
-| `muspel issue new <type> <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note |
-| `muspel draft new <title> [-p P]` | Writes a draft: an idea or finding to triage later |
-| `muspel draft list [-p P] [--json]` / `show [--path] <draft>…` | Lists drafts in the order written / prints them |
-| `muspel draft convert <draft> <type> [--plan] [--score NAME=VALUE]… [--due] [--json]` | Turns a draft into an issue of that type or subtype, or into an epic with `epic`; the note keeps its id and text, and links follow it |
+| `muspel issue new [type] <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft |
+| `muspel draft new <title> [-p P]` | Writes a draft: an issue with no type or score, to triage later |
+| `muspel draft list [-p P] [--json]` / `show [--path] <draft>…` | Lists drafts in the order written, with what each lacks / prints them |
+| `muspel draft convert <draft> <type> [--plan] [--score NAME=VALUE]… [--due] [--json]` | Gives a draft its type or subtype, or makes it an epic with `epic`, in place; with a full score it is ranked |
 | `muspel draft edit <draft> --title` / `delete` / `merge <draft> --into <note>` | Retitles, deletes or merges a draft; it can merge into a note of any kind |
 | `muspel issue show [--path] <issue>…` | Prints notes |
-| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--unscored] [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
+| `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues as a table; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |

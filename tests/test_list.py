@@ -54,7 +54,7 @@ class MuspelListTest(EpicTestCase):
             {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "todos")},
             {"epics": ["Login rework"], "issues": ["Urgent", "Gate", "Waiting"], "todos": ["Rotate keys"]},
         )
-        self.assertEqual(data["version"], 5)
+        self.assertEqual(data["version"], 6)
 
 
 class SortFixture(EpicTestCase):
@@ -63,7 +63,7 @@ class SortFixture(EpicTestCase):
     def setUp(self):
         super().setUp()
         self.run_cli("project", "add", "web", "Web")
-        self.epic("Epic B", "--due", "2027-03-01")
+        self.epic("Epic B", "--due", "2027-03-01", scored=False)
         self.cli_ok("issue", "edit", str(self.issue("Low")), *self.scores(1))
         self.todo("Todo A", "--due", "2027-01-15")
         path = self.cli_ok("issue", "new", "task", "High", "-p", "web").strip()

@@ -96,13 +96,13 @@ class ScoringCheckTest(TreeTestCase):
         errors, _ = self.check(score={"business_value": 1, "risk_reduction": 1, "job_size": 4})
         self.assertIn("job_size '4' must be one of 1, 2, 3, 5, 8, 13, 20", errors)
 
-    def test_check_some_inputs_set_is_an_error(self):
-        errors, _ = self.check(score={"business_value": 5})
-        self.assertIn("business_value, risk_reduction and job_size are set together", errors)
+    def test_check_some_inputs_set_in_the_backlog_is_a_draft_without_errors(self):
+        errors, _ = self.check(score={"business_value": 5}, plan="backlog")
+        self.assertEqual(errors, [])
 
-    def test_check_open_issue_without_inputs_warns_not_scored(self):
-        _, warnings = self.check(**UNSCORED)
-        self.assertIn("not scored", warnings)
+    def test_check_open_issue_without_inputs_gives_no_score_warning(self):
+        _, warnings = self.check(**UNSCORED, plan="backlog")
+        self.assertNotIn("not scored", warnings)
 
     def test_check_manual_priority_score_is_an_unknown_input(self):
         errors, _ = self.check(score={"priority": 7})
@@ -166,7 +166,7 @@ class ScoreEditTest(TreeTestCase):
 
     def test_edit_empty_score_clears_the_input(self):
         self.edit({"business_value": 5, "risk_reduction": 8, "job_size": 2})
-        issue = self.edit({"business_value": "", "risk_reduction": "", "job_size": ""})
+        issue = self.edit({"business_value": "", "risk_reduction": "", "job_size": ""}, updates={"plan": "backlog"})
         self.assertEqual((issue.priority, issue.meta["score"]), (None, ""))
 
 
@@ -199,10 +199,9 @@ class ScoreNewTest(TreeTestCase):
             self.new({**INPUTS, "job_size": 4})
         self.assertEqual(Tree(self.root).issues(), [])
 
-    def test_new_with_some_inputs_is_refused_and_writes_no_note(self):
-        with self.assertRaisesRegex(MuspelError, "set together"):
-            self.new({"job_size": 2})
-        self.assertEqual(Tree(self.root).issues(), [])
+    def test_new_with_some_inputs_writes_a_draft(self):
+        self.new({"job_size": 2})
+        self.assertEqual(Tree(self.root).issues()[0].missing, ["business_value", "risk_reduction"])
 
 
 class ScoreCliTest(TreeTestCase):

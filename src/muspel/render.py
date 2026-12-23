@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 5
+JSON_VERSION = 6
 
 
 def json_header(root):
@@ -33,7 +33,7 @@ EPICS = "epics"
 DRAFTS = "drafts"
 # A roadmap row: rank, then an optional `<project>:<id>` cell (rows written before ids have none), then the link.
 ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\]\(([^)]+)\)")
-MOVE_SECTIONS = [*PLANS, "todos"]
+MOVE_SECTIONS = ["drafts", *PLANS, "todos"]
 
 
 def text_table(headers, rows, width=None, cut=-1):
@@ -101,16 +101,16 @@ def generated_block(text):
 
 
 def list_priority(priority, effective=None):
-    """A priority as the issue list shows it: `3`, `?` when unscored, or `5^` when a blocked issue raises it to 5."""
+    """A priority as the issue list shows it: `3`, empty for a draft, or `5^` when a blocked issue raises it to 5."""
     if effective is not None:
         return f"{effective:g}^"
-    return "?" if priority is None else f"{priority:g}"
+    return "" if priority is None else f"{priority:g}"
 
 
 def priority_text(priority, effective=None, source=""):
-    """A priority as the roadmap shows it: `3`, `?` when unscored, or `1.2 (5 from api:4)` when
-    it is raised by the issue source."""
-    own = "?" if priority is None else f"{priority:g}"
+    """A priority as the roadmap shows it: `3`, or `1.2 (5 from api:4)` when it is raised by the issue source; empty
+    for a draft, which has none."""
+    own = "" if priority is None else f"{priority:g}"
     return own if effective is None else f"{own} ({effective:g} from {source})"
 
 
@@ -163,7 +163,7 @@ def _table(issues, base, by_path, with_projects=False):
 def _sections(issues, plans, base, by_path, with_projects=False):
     parts = []
     for plan in plans:
-        chosen = [i for i in issues if i.is_open and i.plan == plan]
+        chosen = [i for i in issues if i.is_open and not i.is_draft and i.plan == plan]
         parts.append(f"## {SECTION_TITLES[plan]}\n\n{_table(chosen, base, by_path, with_projects)}")
     return "\n\n".join(parts)
 
@@ -361,13 +361,13 @@ def epic_progress(epic, notes):
 
 
 def epic_key(epic):
-    """Epics rank among themselves: higher priority first, unscored last; then the earlier due date, then title."""
+    """Epics rank among themselves: higher priority first; then the earlier due date, then title."""
     p = epic.priority
     return (p is None, -(p or 0), epic.due is None, epic.due or datetime.date.min, epic.title)
 
 
 def _epics_section(epics, base, notes, with_projects=False):
-    chosen = sorted((e for e in epics if e.is_open), key=epic_key)
+    chosen = sorted((e for e in epics if e.is_open and not e.is_draft), key=epic_key)
     if not chosen:
         return ""
     head = ["#", "ID", "Epic"] + (["Project"] if with_projects else []) + ["P", "Due", "Done"]
@@ -383,17 +383,18 @@ def _epics_section(epics, base, notes, with_projects=False):
 
 
 def draft_key(draft):
-    """Drafts are not ranked: by project, then in the order they were written."""
+    """Drafts are not ranked: by project, then in the order they were written. A draft is an issue or epic."""
     return (draft.project, draft.created or datetime.date.max, draft.id or 0, draft.path.name)
 
 
 def _drafts_section(drafts, base):
     """`## Drafts (<count>)` and its table, in the order written; first in a project roadmap."""
     chosen = sorted(drafts, key=draft_key)
-    lines = ["| # | ID | Draft | Created |", "|---|---|---|---|"]
+    lines = ["| # | ID | Draft | Type | Missing | Created |", "|---|---|---|---|---|---|"]
     for rank, draft in enumerate(chosen, 1):
         created = draft.created.isoformat() if draft.created else ""
-        lines.append(f"| {rank} | {draft.ref} | [{draft.title}]({link(draft.path, base)}) | {created} |")
+        cells = [str(rank), draft.ref, f"[{draft.title}]({link(draft.path, base)})", draft.type]
+        lines.append("| " + " | ".join([*cells, ", ".join(draft.missing), created]) + " |")
     table = "\n".join(lines) if chosen else "_None._"
     return f"## {SECTION_TITLES[DRAFTS]} ({len(chosen)})\n\n{table}\n\n"
 
@@ -419,7 +420,7 @@ def global_block(tree, issues, by_path, todos=(), epics=(), drafts=()):
     ]
     rows = ["| Project | Drafts | Now | Next | Backlog | Description |", "|---|---|---|---|---|---|"]
     for name in tree.projects():
-        own = [i for i in issues if i.project == name and i.is_open]
+        own = [i for i in issues if i.project == name and i.is_open and not i.is_draft]
         counts = [str(sum(1 for e in drafts if e.project == name))]
         counts += [str(sum(1 for i in own if i.plan == plan)) for plan in PLANS]
         description = tree.project_meta(name)["description"]
@@ -600,7 +601,7 @@ def _rows(text, folder):
         return None
     rows = {}
     for section in MOVE_SECTIONS:
-        match = re.search(rf"^## {SECTION_TITLES[section]}\n(.*?)(?=^## |\Z)", block, re.M | re.S)
+        match = re.search(rf"^## {SECTION_TITLES[section]}(?: \(\d+\))?\n(.*?)(?=^## |\Z)", block, re.M | re.S)
         for line in (match.group(1) if match else "").splitlines():
             row = ROW.match(line)
             if row:
@@ -685,8 +686,8 @@ def generate(tree, today, check=False, prune=False):
         issues = [i for i in issues if i.path not in deleted]
     todos = tree.todos()
     epics = tree.epics()
-    drafts = tree.drafts()
-    by_path = note_index(tree, [*issues, *todos, *epics, *drafts])
+    drafts = tree.drafts(issues=issues, epics=epics)
+    by_path = note_index(tree, [*issues, *todos, *epics])
     since = today - datetime.timedelta(days=tree.config.retention_days)
     window = f"Closed in the last {_plural(tree.config.retention_days, 'day')}."  # a date here would change daily
 

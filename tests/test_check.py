@@ -114,11 +114,16 @@ class CheckTest(TreeTestCase):
                 self.assertError("risk")
                 path.unlink()
 
-    def test_check_open_unscored_is_warning(self):
-        self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None, time_criticality=None)
+    def test_check_open_unscored_in_the_backlog_is_a_draft_without_findings(self):
+        self.write_issue("api", "x", plan="backlog", job_size=None, risk_reduction=None, business_value=None)
 
-        self.assertWarning("not scored")
         self.assertEqual(self.messages("error"), [])
+        self.assertEqual(self.messages("warning"), [])
+
+    def test_check_open_unscored_planned_now_is_an_error(self):
+        self.write_issue("api", "x", job_size=None, risk_reduction=None, business_value=None)
+
+        self.assertError("a draft stays in the backlog")
 
     def test_check_open_without_plan_is_error(self):
         self.write_issue("api", "x", plan=None)

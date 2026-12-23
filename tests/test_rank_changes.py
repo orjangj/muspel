@@ -4,7 +4,7 @@ import unittest
 
 from muspel.render import generate
 from tests.helpers import TreeTestCase
-from tests.test_cli import CliTestCase
+from tests.test_cli import SCORED, CliTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -114,11 +114,11 @@ class GenerateCliMovesTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("issue", "new", "task", "First", "-p", "api")
+        self.run_cli("issue", "new", "task", "First", "-p", "api", *SCORED)
         self.run_cli("forge")
 
     def test_generate_prints_moves_after_updated_files(self):
-        self.run_cli("issue", "new", "task", "Second", "-p", "api")
+        self.run_cli("issue", "new", "task", "Second", "-p", "api", *SCORED)
 
         _, out, _ = self.run_cli("forge")
 
@@ -128,12 +128,12 @@ class GenerateCliMovesTest(CliTestCase):
                 "update projects/api/ROADMAP.md",
                 "update ROADMAP.md",
                 'api: "Second" new -> backlog:2',
-                "2 issues, 0 errors, 4 warnings",
+                "2 issues, 0 errors, 2 warnings",
             ],
         )
 
     def test_generate_json_lists_files_and_moves(self):
-        self.run_cli("issue", "new", "task", "Second", "-p", "api")
+        self.run_cli("issue", "new", "task", "Second", "-p", "api", *SCORED)
 
         _, out, _ = self.run_cli("forge", "--json")
 

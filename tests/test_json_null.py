@@ -71,11 +71,11 @@ class JsonNullTest(CliTestCase):
             with self.subTest(command=command):
                 self.assertEqual(empty_strings(self.data(*command)), [])
 
-    def test_every_output_has_version_5(self):
-        self.assertEqual(JSON_VERSION, 5)
+    def test_every_output_has_version_6(self):
+        self.assertEqual(JSON_VERSION, 6)
         for command in COMMANDS:
             with self.subTest(command=command):
-                self.assertEqual(self.data(*command)["version"], 5)
+                self.assertEqual(self.data(*command)["version"], 6)
 
     def test_unset_issue_fields_are_null(self):
         row = self.rows("issues", "issue", "list")["api:2"]
@@ -103,7 +103,7 @@ class JsonNullTest(CliTestCase):
 
     def test_every_row_of_a_kind_in_list_has_the_same_keys(self):
         data = self.data("list", "--all")
-        for kind in ("epics", "issues", "todos", "drafts"):
+        for kind in ("epics", "issues", "todos"):
             with self.subTest(kind=kind):
                 self.assertEqual(len({tuple(sorted(r)) for r in data[kind]}), 1)
 

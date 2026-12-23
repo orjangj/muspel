@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import EPIC, PROJECT_NAME, SHARED, Draft, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
+from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
 from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -430,11 +430,16 @@ class Tree:
         """Notes in a project's epics folder, where epics lived before they became issues of type epic."""
         return [p for name in self.projects() for p in self._notes(name, "epics")]
 
-    def drafts(self):
-        return self._dated("drafts", Draft)
+    def drafts(self, issues=None, epics=None):
+        """The open issues and epics that are drafts: no type, or not every score input set. issues, epics: the
+        realm's, when the caller has them."""
+        issues = self.issues() if issues is None else issues
+        epics = self.epics() if epics is None else epics
+        return [n for n in [*issues, *epics] if n.is_draft]
 
-    def unmigrated_drafts(self):
-        return self._unmigrated("drafts")
+    def old_draft_files(self):
+        """Notes in a project's drafts folder, where drafts lived before they became open issues."""
+        return [p for name in self.projects() for p in self._notes(name, "drafts")]
 
     def _epic_dues(self, epics=None):
         epics = self.epics() if epics is None else epics

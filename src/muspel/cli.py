@@ -10,7 +10,7 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
-from muspel.model import BLOCKED, EPIC, EVIDENCE, LIST_STATUSES, PLANS, RANKED_TYPES, STATUSES, TYPES, parse_note
+from muspel.model import BLOCKED, DRAFT, EPIC, EVIDENCE, LIST_STATUSES, PLANS, RANKED_TYPES, STATUSES, TYPES, parse_note
 from muspel.ops import (
     SORTS,
     SUBTYPE_TO_TYPE,
@@ -88,7 +88,10 @@ def _date(text):
 
 TYPE_FILTERS = [*RANKED_TYPES, *(sub for kind in RANKED_TYPES for sub in TYPES[kind].subtypes)]
 TYPE_FILTER_HELP = "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS)
-STATUS_FILTER_HELP = "only notes with this status; blocked: open with an open blocker, and open includes those"
+STATUS_FILTER_HELP = (
+    "only notes with this status; draft: an open issue without a type or full score; blocked: open with an open "
+    "blocker. open includes both"
+)
 SORT_HELP = (
     "rank (default): the list's own order; priority: highest first; due: soonest first; created: oldest first; "
     "title. Any but rank sorts across projects, and notes without the value come last"
@@ -196,9 +199,13 @@ def build_parser():
     # Issues.
     group = command(top, "issue", "create, change and find issues")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(sub, "new", "write a new issue note and print its path")
-    p.add_argument("type", help="bug, feature or task, or a subtype: new, enhancement, maintenance, investigation")
-    p.add_argument("title")
+    p = command(sub, "new", "write a new issue note and print its path; without a type or score it is a draft")
+    p.add_argument(
+        "type",
+        metavar="[type]",
+        help="bug, feature or task, or a subtype: new, enhancement, maintenance, investigation; leave out for a draft",
+    )
+    p.add_argument("title", nargs="?")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--template", metavar="FILE")
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP)
@@ -216,7 +223,6 @@ def build_parser():
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
     p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
     p.add_argument("--type", action="append", choices=TYPE_FILTERS, metavar="TYPE", help=TYPE_FILTER_HELP)
-    p.add_argument("--unscored", action="store_true", help="open issues without scores")
     p.add_argument("--paths", action="store_true", help="add a column with each note's path")
     p.add_argument("--json", action="store_true")
     p = command(sub, "search", "find issues whose title or body contains a text")
@@ -501,7 +507,10 @@ def _ref(row):
 
 
 def _shown_status(row):
-    """The status a table shows: `blocked` for an open note with an open blocker."""
+    """The status a table shows: `draft` for an open issue without a type or a full score, `blocked` for an open
+    note with an open blocker."""
+    if row.get("status") == "open" and row.get("draft"):
+        return DRAFT
     return BLOCKED if row.get("status") == "open" and row.get("blocked") else row.get("status", "")
 
 
@@ -651,11 +660,12 @@ def _run_issue(args, tree, cwd, today, config_home):
         project = args.project or which_project(tree, cwd, config_home=config_home)
         if project is None:
             raise MuspelError("no project given (-p), and this folder is not linked to a project")
+        kind, title = ("", args.type) if args.title is None else (args.type, args.title)
         path = new_issue(
             tree,
             project,
-            args.type,
-            args.title,
+            kind,
+            title,
             today=today,
             template=args.template,
             cwd=cwd,
@@ -676,7 +686,6 @@ def _run_issue(args, tree, cwd, today, config_home):
             plan=args.plan,
             status=args.status,
             include_closed=args.all,
-            unscored=args.unscored,
             types=args.type,
             parent=_epic_path(tree, args.parent, cwd),
             sort=args.sort,
@@ -816,9 +825,14 @@ def _run_draft(args, tree, cwd, today, config_home):
         if args.json:
             print(text)
         else:
-            rows = [[_ref(e), str(e.get("created") or ""), e["title"]] for e in json.loads(text)["drafts"]]
+            data = json.loads(text)
+            rows = sorted([*data["epics"], *data["issues"]], key=lambda e: (e["project"], e.get("created") or ""))
+            rows = [
+                [_ref(e), e.get("type") or "", ", ".join(e["missing"]), e.get("created") or "", e["title"]]
+                for e in rows
+            ]
             width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            print(text_table(["ID", "CREATED", "TITLE"], rows, width=width))
+            print(text_table(["ID", "TYPE", "MISSING", "CREATED", "TITLE"], rows, width=width))
     elif args.action == "convert":
         touched = Touched()
         draft = resolve_draft(tree, args.draft, cwd)

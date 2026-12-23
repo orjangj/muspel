@@ -10,7 +10,8 @@ from muspel.scoring import COST_OF_DELAY, DEFAULT_MODEL, DERIVED, Model, time_cr
 
 STATUSES = ["open", "done", "wontfix"]
 BLOCKED = "blocked"  # shown, never stored: an open note with an open blocker
-LIST_STATUSES = [*STATUSES, BLOCKED]
+DRAFT = "draft"  # shown, never stored: an open issue without a type or a full score
+LIST_STATUSES = [*STATUSES, DRAFT, BLOCKED]
 EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
 
@@ -62,7 +63,6 @@ EPIC = "epic"
 RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
 TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
-DRAFT_KEYS = ["id", "created"]
 
 
 def new_meta(**values):
@@ -253,6 +253,19 @@ class Scored:
     def priority(self):
         return self.model.priority(self.score, time_criticality=self.time_criticality)
 
+    @property
+    def missing(self):
+        """What it lacks to be ranked: `type` when it has none, then `score` when no input is set, or the inputs
+        not set yet."""
+        result = [] if self.meta.get("type") else ["type"]
+        unset = [k for k in self.model.inputs if self.score.get(k) in (None, "")]
+        return result + (["score"] if len(unset) == len(self.model.inputs) else unset)
+
+    @property
+    def is_draft(self):
+        """An open issue is a draft until it has a type and every score input its type takes; never stored."""
+        return self.is_open and bool(self.missing)
+
 
 @dataclass
 class Issue(Scored):
@@ -370,6 +383,8 @@ class Issue(Scored):
             "effective_due": self.effective_due.isoformat() if self.effective_due else None,
             "ready_to_file": self.evidence_ready and bool(file_to),
             "file_to": list(file_to),
+            "draft": self.is_draft,
+            "missing": self.missing if self.is_open else [],
             "blocked": bool(open_blockers),
             "open_blockers": list(open_blockers),
             "outcome": self.outcome or None,
@@ -402,6 +417,10 @@ class DatedNote:
         return parse_date(self.meta.get("since"))
 
     @property
+    def created(self):
+        return parse_date(self.meta.get("created"))
+
+    @property
     def id(self):
         return note_id(self.meta)
 
@@ -427,6 +446,10 @@ class Epic(DatedNote, Scored):
         return TYPES[EPIC].model
 
     @property
+    def type(self):
+        return EPIC
+
+    @property
     def effective_due(self):
         return self.due
 
@@ -439,30 +462,9 @@ class Epic(DatedNote, Scored):
             "done": done,
             "total": total,
             "priority": self.priority,
+            "draft": self.is_draft,
+            "missing": self.missing if self.is_open else [],
             **json_fields(self.meta, KEYS),
-        }
-
-
-@dataclass
-class Draft(DatedNote):
-    """An idea, finding or unknown written down to triage later: no type, plan, score or status. It stays open until
-    it is converted into an issue or epic, merged or deleted."""
-
-    @property
-    def status(self):
-        return "open"
-
-    @property
-    def created(self):
-        return parse_date(self.meta.get("created"))
-
-    def to_json(self, root):
-        return {
-            "path": str(self.path.relative_to(root)) if self.path else None,
-            "project": self.project,
-            "ref": self.ref,
-            "title": self.title,
-            **json_fields(self.meta, DRAFT_KEYS),
         }
 
 

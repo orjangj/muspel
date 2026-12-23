@@ -36,14 +36,14 @@ class EpicScoreTest(EpicTestCase):
         self.assertIn("job_size", err)
         self.assertEqual(list((self.root / "projects" / "api" / "issues").glob("*.md")), [])
 
-    def test_epic_new_with_one_input_fails(self):
-        code, _, err = self.run_cli("epic", "new", "Login rework", "-p", "api", "--score", "business_value=5")
+    def test_epic_new_with_one_input_is_a_draft(self):
+        self.epic("Login rework", "--score", "business_value=5")
 
-        self.assertEqual(code, 2)
-        self.assertIn("set together", err)
+        row = self.epic_rows()[0]
+        self.assertEqual((row["draft"], row["missing"]), (True, ["risk_reduction"]))
 
     def test_epic_edit_score_sets_inputs(self):
-        path = self.epic("Login rework")
+        path = self.epic("Login rework", scored=False)
 
         self.cli_ok("epic", "edit", str(path), *SCORED)
 
@@ -84,7 +84,7 @@ class EpicScoreTest(EpicTestCase):
         self.assertEqual(self.epic_rows()[0]["priority"], 16)  # 5 + 8 + 3
 
     def test_epic_list_json_unscored_priority_is_null(self):
-        self.epic("Login rework")
+        self.epic("Login rework", scored=False)
 
         self.assertIsNone(self.epic_rows()[0]["priority"])
 
@@ -105,15 +105,15 @@ class EpicScoreTest(EpicTestCase):
         self.assertIn("| # | ID | Epic | P | Due | Done |", section)
         self.assertIn(f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 9 | 2027-06-30 | 0/0 |", section)
 
-    def test_roadmap_unscored_epic_shows_question_mark(self):
-        epic = self.epic("Login rework")
+    def test_roadmap_unscored_epic_is_a_draft_and_not_in_the_epics_table(self):
+        self.epic("Login rework", scored=False)
 
         self.cli_ok("forge")
 
-        self.assertIn(f"| [Login rework](issues/{epic.name}) | ? |", self.roadmap())
+        self.assertIn("## Drafts (1)", self.roadmap())
+        self.assertNotIn("## Epics", self.roadmap())
 
     def test_roadmap_epics_rank_by_priority_then_due_then_title(self):
-        self.epic("Unscored")
         self.epic("Low", "--score", "business_value=1", "--score", "risk_reduction=1")
         self.epic("High late", *SCORED, "--due", "2027-06-30")
         self.epic("High soon", *SCORED, "--due", "2027-05-31")
@@ -121,7 +121,7 @@ class EpicScoreTest(EpicTestCase):
 
         self.cli_ok("forge")
 
-        self.assertEqual(self.epic_order(), ["High soon", "High late", "High undated", "Low", "Unscored"])
+        self.assertEqual(self.epic_order(), ["High soon", "High late", "High undated", "Low"])
 
     def test_child_priority_ignores_epic_score(self):
         epic = self.epic("Login rework", "--score", "business_value=20", "--score", "risk_reduction=20")

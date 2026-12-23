@@ -371,7 +371,7 @@ class TodoCliTest(CliTestCase):
 
         _, out, _ = self.run_cli("forge", "--check")
 
-        self.assertEqual(out.splitlines()[-1], "1 issues, 1 todos, 0 errors, 3 warnings")
+        self.assertEqual(out.splitlines()[-1], "1 issues, 1 todos, 0 errors, 2 warnings")
 
 
 if __name__ == "__main__":

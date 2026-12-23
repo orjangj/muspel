@@ -5,8 +5,8 @@ import unittest
 
 from tests.test_cli import CliTestCase
 
-BAD_NOTE = "---\nid: 9\ntype: story\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: now\n---\n# Bad\n"
-SUMMARY_TWO_WARNINGS = "1 issues, 0 errors, 2 warnings"  # not scored, no Done when
+BAD_NOTE = "---\nid: 9\ntype: story\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: backlog\n---\n# Bad\n"
+SUMMARY_ONE_WARNING = "1 issues, 0 errors, 1 warnings"  # no Done when
 
 
 class ForgeChecksTest(CliTestCase):
@@ -28,8 +28,8 @@ class ForgeChecksTest(CliTestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("Unscored", self.roadmap.read_text())
-        self.assertNotIn("warning: not scored", out)
-        self.assertEqual(out.splitlines()[-1], SUMMARY_TWO_WARNINGS)
+        self.assertNotIn("warning: no `## Done when`", out)
+        self.assertEqual(out.splitlines()[-1], SUMMARY_ONE_WARNING)
 
     def test_forge_with_an_error_writes_nothing_and_exits_one(self):
         self.run_cli("forge")
@@ -50,7 +50,7 @@ class ForgeChecksTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--check")
 
         self.assertEqual(code, 0)
-        self.assertIn("warning: not scored", out)
+        self.assertIn("warning: no `## Done when`", out)
 
     def test_forge_check_with_an_error_exits_one(self):
         self.run_cli("forge")
@@ -69,7 +69,7 @@ class ForgeChecksTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--strict")
 
         self.assertEqual(code, 1)
-        self.assertIn("warning: not scored", out)
+        self.assertIn("warning: no `## Done when`", out)
         self.assertEqual(self.roadmap.read_text(), before)
 
     def test_forge_check_strict_with_a_warning_exits_one(self):
@@ -84,8 +84,8 @@ class ForgeChecksTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["errors"], data["warnings"], data["issues"]), (0, 0, 2, 1))
-        self.assertEqual(data["findings"][0]["message"], "not scored")
+        self.assertEqual((code, data["errors"], data["warnings"], data["issues"]), (0, 0, 1, 1))
+        self.assertEqual(data["findings"][0]["message"], "no `## Done when`: say what is true when it is done")
 
     def test_forge_json_with_an_error_reports_nothing_written(self):
         self.bad()

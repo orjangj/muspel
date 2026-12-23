@@ -1,4 +1,5 @@
-"""scripts/migrate_realm.py: moves a realm's epics into issues/ and gives every issue the same frontmatter."""
+"""scripts/migrate_realm.py: moves a realm's epics and drafts into issues/, and gives every issue the same
+frontmatter."""
 
 import datetime
 import importlib.util
@@ -86,6 +87,69 @@ class MigrateRealmTest(TreeTestCase):
     def test_migrate_twice_changes_nothing_the_second_time(self):
         self.migrate()
         texts = {p: p.read_text() for p in (self.new, self.child, self.linker)}
+
+        self.migrate()
+
+        self.assertEqual({p: p.read_text() for p in texts}, texts)
+
+
+OLD_DRAFT = "---\nid: 2\ncreated: 2026-12-05\n---\n\n# Session timeout is never logged\n\n" + (
+    "Seen on [login](../issues/child.md).\n"
+)
+
+
+class MigrateDraftsTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.next_test_id("api")
+        self.next_test_id("api")  # id 2 is the draft's
+        self.old = self.root / "projects" / "api" / "drafts" / "2-session-timeout-is-never-logged.md"
+        self.old.parent.mkdir(parents=True)
+        self.old.write_text(OLD_DRAFT)
+        self.child = self.write_issue("api", "child", plan="backlog")
+        self.waiter = self.write_issue("api", "waiter", blocked_by=["../drafts/2-session-timeout-is-never-logged.md"])
+        self.new = self.root / "projects" / "api" / "issues" / "2-session-timeout-is-never-logged.md"
+
+    def migrate(self):
+        load_script().migrate(self.root)
+
+    def meta(self, path):
+        return parse_note(path.read_text())[0]
+
+    def test_migrate_moves_the_draft_into_issues_as_an_open_untyped_issue(self):
+        self.migrate()
+
+        self.assertFalse(self.old.exists())
+        meta = self.meta(self.new)
+        self.assertEqual(list(meta), list(FIELDS))
+        self.assertEqual(
+            (meta["id"], meta["type"], meta["status"], str(meta["since"]), str(meta["created"]), meta["plan"]),
+            (2, "", "open", "2026-12-05", "2026-12-05", "backlog"),
+        )
+
+    def test_migrate_removes_the_empty_drafts_folder(self):
+        self.migrate()
+
+        self.assertFalse(self.old.parent.exists())
+
+    def test_migrate_repoints_blockers_and_the_drafts_own_links(self):
+        self.migrate()
+
+        self.assertEqual(self.meta(self.waiter)["blocked_by"], ["2-session-timeout-is-never-logged.md"])
+        self.assertIn("](child.md)", self.new.read_text())
+
+    def test_migrate_leaves_the_draft_a_draft_without_errors(self):
+        self.migrate()
+
+        tree = Tree(self.root)
+        self.assertEqual([d.path for d in tree.drafts()], [self.new])
+        errors = [f.format(self.root) for f in check_tree(tree, TODAY) if f.level == "error"]
+        self.assertEqual(errors, [])
+
+    def test_migrate_twice_changes_nothing_the_second_time(self):
+        self.migrate()
+        texts = {p: p.read_text() for p in (self.new, self.child, self.waiter)}
 
         self.migrate()
 

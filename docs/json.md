@@ -14,7 +14,8 @@ changes meaning. A new key does not raise it, so a reader should ignore keys it 
 
 For example, version 4 came when `tree list` became `realm list` and its key `trees` became `realms`; every
 document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4. Version 5
-came when unset values became `null`, as the next section describes.
+came when unset values became `null`, as the next section describes. Version 6 came when drafts became issues: the
+`drafts` lists are gone, and a draft is an issue or epic row with `"draft": true`.
 
 ## Unset and empty values
 
@@ -35,12 +36,18 @@ two to open the note. The files a command wrote or deleted, in `written` and `re
 
 Issues, todos and epics each have one row shape, used by every command that lists them.
 
+A draft is an open issue or epic that is not ranked yet: it has no `type`, or not every score input its type
+takes. Its `status` stays `"open"`, as stored; `draft` says it is one, and `missing` says what it lacks. A task
+with only `business_value` set has `"missing": ["risk_reduction", "job_size"]`; a note with no type and no score
+has `["type", "score"]`.
+
 ### Issue rows
 
 | Key | Meaning |
 |---|---|
 | `path`, `project`, `ref`, `title` | Where the note is, and its stable reference `<project>:<id>` |
-| `priority` | The note's own priority from its scores; `null` while it is not scored |
+| `priority` | The note's own priority from its scores; `null` while it is a draft |
+| `draft`, `missing` | Whether it is a draft, and what it lacks: `type`, then `score` or the score inputs not set; `[]` for a ranked or closed issue |
 | `time_criticality` | Worked out from `effective_due` today; not stored |
 | `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both |
 | `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
@@ -62,14 +69,10 @@ frontmatter: `id`, `status`,
 ### Epic rows
 
 `path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, `priority`, the epic's cost
-of delay (business value + time criticality + risk reduction) or `null` when unscored, then the frontmatter: `id`,
-`status`, `since`, `created`, `due`. With `--children`, `children` lists the epic's issues by rank, then its todos by
+of delay (business value + time criticality + risk reduction) or `null` when unscored, `draft` and `missing` as for
+issues, then every frontmatter key, as for issues. With `--children`, `children` lists the epic's issues by rank, then its todos by
 due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
 and `priority` for an issue or `due` for a todo.
-
-### Draft rows
-
-`path`, `project`, `ref`, `title`, then the frontmatter: `id`, `created`.
 
 ## Lists
 
@@ -79,7 +82,7 @@ rest) choose the rows; they do not change the row shape.
 ```console
 $ muspel issue list -p shop --plan now --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "issues": [
     {
@@ -92,6 +95,8 @@ $ muspel issue list -p shop --plan now --json
       "effective_due": "2027-01-10",
       "ready_to_file": false,
       "file_to": [],
+      "draft": false,
+      "missing": [],
       "blocked": false,
       "open_blockers": [],
       "outcome": null,
@@ -128,7 +133,7 @@ $ muspel issue list -p shop --plan now --json
 ```console
 $ muspel issue search invoice --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "issues": [
     {
@@ -141,6 +146,8 @@ $ muspel issue search invoice --json
       "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
+      "draft": false,
+      "missing": [],
       "blocked": true,
       "open_blockers": [
         "2-cart-total-ignores-discounts.md"
@@ -181,7 +188,7 @@ $ muspel issue search invoice --json
 ```console
 $ muspel todo list --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "todos": [
     {
@@ -210,7 +217,7 @@ $ muspel todo list --json
 ```console
 $ muspel epic list --children --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "epics": [
     {
@@ -221,6 +228,10 @@ $ muspel epic list --children --json
       "done": 0,
       "total": 1,
       "priority": null,
+      "draft": true,
+      "missing": [
+        "score"
+      ],
       "id": 1,
       "type": "epic",
       "subtype": null,
@@ -252,35 +263,127 @@ $ muspel epic list --children --json
 }
 ```
 
-`muspel draft list` gives the drafts in the order they were written, by project.
+`muspel draft list` gives the drafts in the order they were written, by project: draft epics under `epics`, other
+drafts under `issues`. `muspel issue list --status draft` gives the same issues in rank order.
 
 ```console
 $ muspel draft list --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
-  "drafts": [
+  "epics": [
     {
-      "path": "projects/shop/drafts/7-gift-cards.md",
+      "path": "projects/shop/issues/1-checkout-rework.md",
+      "project": "shop",
+      "ref": "shop:1",
+      "title": "Checkout rework",
+      "done": 0,
+      "total": 1,
+      "priority": null,
+      "draft": true,
+      "missing": [
+        "score"
+      ],
+      "id": 1,
+      "type": "epic",
+      "subtype": null,
+      "projects": [],
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "evidence": [],
+      "plan": null,
+      "due": "2027-02-01",
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null
+    }
+  ],
+  "issues": [
+    {
+      "path": "projects/shop/issues/7-gift-cards.md",
       "project": "shop",
       "ref": "shop:7",
       "title": "Gift cards",
+      "priority": null,
+      "time_criticality": 1,
+      "effective_due": null,
+      "ready_to_file": false,
+      "file_to": [],
+      "draft": true,
+      "missing": [
+        "type",
+        "score"
+      ],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": null,
       "id": 7,
-      "created": "2026-12-17"
+      "type": null,
+      "subtype": null,
+      "projects": [],
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "evidence": [],
+      "plan": "backlog",
+      "due": null,
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null,
+      "open_blocker_refs": [],
+      "effective_priority": null,
+      "raised_by": null
+    },
+    {
+      "path": "projects/web/issues/1-slow-product-page.md",
+      "project": "web",
+      "ref": "web:1",
+      "title": "Slow product page",
+      "priority": null,
+      "time_criticality": 1,
+      "effective_due": null,
+      "ready_to_file": false,
+      "file_to": [],
+      "draft": true,
+      "missing": [
+        "score"
+      ],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": null,
+      "id": 1,
+      "type": "task",
+      "subtype": null,
+      "projects": [],
+      "status": "open",
+      "since": "2026-12-17",
+      "created": "2026-12-17",
+      "evidence": [],
+      "plan": "backlog",
+      "due": null,
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null,
+      "open_blocker_refs": [],
+      "effective_priority": null,
+      "raised_by": null
     }
   ]
 }
 ```
 
-`muspel list` gives all four kinds in one document, each list as its own command gives it. Drafts are left out
-when `--type` or a status other than `open` is given.
+`muspel list` gives epics, issues and todos in one document, each list as its own command gives it. Drafts are
+among the issues and epics.
 
 ```console
 $ muspel list -p web --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
-  "drafts": [],
   "epics": [],
   "issues": [
     {
@@ -293,6 +396,10 @@ $ muspel list -p web --json
       "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
+      "draft": true,
+      "missing": [
+        "score"
+      ],
       "blocked": false,
       "open_blockers": [],
       "outcome": null,
@@ -325,7 +432,7 @@ $ muspel list -p web --json
 ```console
 $ muspel project list --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "projects": [
     {
@@ -346,8 +453,8 @@ $ muspel project list --json
       "repos": [],
       "trackers": {},
       "paths": [],
-      "open": 2,
-      "drafts": 1,
+      "open": 3,
+      "drafts": 2,
       "now": 1,
       "next": 0,
       "backlog": 1
@@ -359,10 +466,10 @@ $ muspel project list --json
       "trackers": {},
       "paths": [],
       "open": 1,
-      "drafts": 0,
+      "drafts": 1,
       "now": 0,
       "next": 0,
-      "backlog": 1
+      "backlog": 0
     }
   ]
 }
@@ -376,7 +483,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 ```console
 $ muspel history -p shop --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "since": null,
   "until": null,
@@ -391,6 +498,8 @@ $ muspel history -p shop --json
       "effective_due": null,
       "ready_to_file": false,
       "file_to": [],
+      "draft": false,
+      "missing": [],
       "blocked": false,
       "open_blockers": [],
       "outcome": "Driver 4.2 in production; connection errors gone.",
@@ -428,23 +537,18 @@ and it exits with 1.
 ```console
 $ muspel forge --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "check": false,
-  "issues": 5,
+  "issues": 6,
   "todos": 1,
   "errors": 0,
-  "warnings": 3,
+  "warnings": 2,
   "findings": [
     {
       "path": "projects/shop/issues/6-drop-the-old-export.md",
       "level": "warning",
       "message": "closed more than 365 days ago (expired); `muspel forge --prune` deletes it"
-    },
-    {
-      "path": "projects/web/issues/1-slow-product-page.md",
-      "level": "warning",
-      "message": "not scored"
     },
     {
       "path": "projects/web/issues/1-slow-product-page.md",
@@ -464,6 +568,20 @@ $ muspel forge --json
   "deleted": [],
   "linked_from": {},
   "moves": [
+    {
+      "project": "shop",
+      "title": "Checkout rework",
+      "path": "projects/shop/issues/1-checkout-rework.md",
+      "from": "new",
+      "to": "drafts:1"
+    },
+    {
+      "project": "shop",
+      "title": "Gift cards",
+      "path": "projects/shop/issues/7-gift-cards.md",
+      "from": "new",
+      "to": "drafts:2"
+    },
     {
       "project": "shop",
       "title": "Cart total ignores discounts",
@@ -490,7 +608,7 @@ $ muspel forge --json
       "title": "Slow product page",
       "path": "projects/web/issues/1-slow-product-page.md",
       "from": "new",
-      "to": "backlog:1"
+      "to": "drafts:1"
     }
   ],
   "numbered": [],
@@ -513,23 +631,18 @@ $ muspel forge --json
 ```console
 $ muspel forge --prune --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "check": false,
-  "issues": 4,
+  "issues": 5,
   "todos": 1,
   "errors": 0,
-  "warnings": 3,
+  "warnings": 2,
   "findings": [
     {
       "path": "projects/shop/issues/6-drop-the-old-export.md",
       "level": "warning",
       "message": "closed more than 365 days ago (expired); `muspel forge --prune` deletes it"
-    },
-    {
-      "path": "projects/web/issues/1-slow-product-page.md",
-      "level": "warning",
-      "message": "not scored"
     },
     {
       "path": "projects/web/issues/1-slow-product-page.md",
@@ -553,6 +666,20 @@ $ muspel forge --prune --json
   "moves": [
     {
       "project": "shop",
+      "title": "Checkout rework",
+      "path": "projects/shop/issues/1-checkout-rework.md",
+      "from": "new",
+      "to": "drafts:1"
+    },
+    {
+      "project": "shop",
+      "title": "Gift cards",
+      "path": "projects/shop/issues/7-gift-cards.md",
+      "from": "new",
+      "to": "drafts:2"
+    },
+    {
+      "project": "shop",
       "title": "Cart total ignores discounts",
       "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
       "from": "new",
@@ -577,7 +704,7 @@ $ muspel forge --prune --json
       "title": "Slow product page",
       "path": "projects/web/issues/1-slow-product-page.md",
       "from": "new",
-      "to": "backlog:1"
+      "to": "drafts:1"
     }
   ],
   "numbered": [],
@@ -602,7 +729,7 @@ not move.
 ```console
 $ muspel issue transfer web:1 shop --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
@@ -614,27 +741,25 @@ $ muspel issue transfer web:1 shop --json
 }
 ```
 
-`muspel draft convert` gives the new note's path; the draft's file is among `removed`.
+`muspel draft convert` gives the note's path, which does not change: the draft is edited in place.
 
 ```console
 $ muspel draft convert shop:7 feature --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
     "~/notes/projects/shop/issues/7-gift-cards.md"
   ],
-  "removed": [
-    "~/notes/projects/shop/drafts/7-gift-cards.md"
-  ]
+  "removed": []
 }
 ```
 
 ```console
 $ muspel epic from-issue shop:3 --json
 {
-  "version": 5,
+  "version": 6,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/3-pay-by-invoice.md",
   "written": [

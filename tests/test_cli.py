@@ -12,6 +12,8 @@ from muspel.cli import main
 from muspel.model import parse_note
 
 TODAY = datetime.date(2026, 12, 17)
+# A full score, so a new issue is ranked: one without a type or a full score is a draft.
+SCORED = ("--score", "business_value=2", "--score", "risk_reduction=3", "--score", "job_size=2")
 
 
 class CliTestCase(unittest.TestCase):
@@ -211,7 +213,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--check")
 
         self.assertEqual(code, 0)
-        self.assertIn("warning: not scored", out)
+        self.assertIn("warning: no `## Done when`", out)
 
     def test_generate_check_exit_one_when_stale_zero_when_current(self):
         self.run_cli("issue", "new", "-p", "api", "task", "One")
@@ -223,7 +225,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertEqual((stale, current), (1, 0))
 
     def test_generate_then_show_prints_note(self):
-        self.run_cli("issue", "new", "-p", "api", "task", "Only one")
+        self.run_cli("issue", "new", "-p", "api", "task", "Only one", *SCORED)
         note = self.root / "projects" / "api" / "issues" / "1-only-one.md"
         note.write_text(note.read_text().replace("plan: backlog", "plan: now"))
         self.run_cli("forge")
@@ -234,7 +236,7 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.assertIn("# Only one", out)
 
     def test_show_path_prints_only_path(self):
-        self.run_cli("issue", "new", "-p", "api", "task", "Only one")
+        self.run_cli("issue", "new", "-p", "api", "task", "Only one", *SCORED)
         self.run_cli("forge")
 
         _, out, _ = self.run_cli("issue", "show", "--path", "api:backlog:1")
@@ -456,7 +458,7 @@ class SessionStartHookTest(CliTestCase):
     def test_session_start_linked_checkout_prints_project_and_now(self):
         self.setup_tree()
         checkout = self.linked_checkout()
-        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "First thing")[1].strip())
+        path = Path(self.run_cli("issue", "new", "-p", "api", "task", "First thing", *SCORED)[1].strip())
         path.write_text(path.read_text().replace("plan: backlog", "plan: now"))
         self.run_cli("forge")
 
@@ -496,7 +498,7 @@ class CommandSurfaceTest(CliTestCase):
         self.run_cli("project", "add", "web", "Web front end")
 
     def new(self, title, project="api", kind="task"):
-        return Path(self.run_cli("issue", "new", kind, title, "-p", project)[1].strip())
+        return Path(self.run_cli("issue", "new", kind, title, "-p", project, *SCORED)[1].strip())
 
     def close(self, path, *extra):
         return self.run_cli("issue", "close", str(path), *extra)
@@ -539,7 +541,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 5, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 6, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):
@@ -684,8 +686,8 @@ class IssueEditTransferSearchTest(CliTestCase):
 
         self.assertEqual([i["title"] for i in json.loads(out)["issues"]], ["Slow login"])
 
-    def test_issue_list_unscored_filters(self):
-        _, out, _ = self.run_cli("issue", "list", "--unscored", "--json")
+    def test_issue_list_status_draft_filters(self):
+        _, out, _ = self.run_cli("issue", "list", "--status", "draft", "--json")
 
         self.assertEqual(len(json.loads(out)["issues"]), 1)
 
@@ -707,7 +709,8 @@ class ForgeNumbersCliTest(CliTestCase):
         note = self.root / "projects" / "api" / "issues" / name
         note.parent.mkdir(parents=True, exist_ok=True)
         note.write_text(
-            "---\ntype: task\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: now\n---\n\n# X\n"
+            "---\ntype: task\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: now\n"
+            "score:\n  business_value: 2\n  risk_reduction: 3\n  job_size: 2\n---\n\n# X\n"
         )
 
     def test_forge_prints_the_notes_it_numbered(self):

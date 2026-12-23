@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muspel.model import (
-    DRAFT_KEYS,
     EPIC,
     EVIDENCE,
     KEYS,
@@ -79,6 +78,8 @@ def _validate(issue, tree, today, projects, repos_of):
 
     if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")
+    elif issue.is_draft and issue.plan != "backlog":
+        errors.append(draft_plan_error(issue))
 
     project_errors, listed = _projects_errors(issue, projects)
     errors += project_errors
@@ -101,7 +102,8 @@ def _validate(issue, tree, today, projects, repos_of):
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)
 
-    warnings += _outcome_warnings(issue, "bug" if kind == "bug" else "issue")
+    if kind:  # a draft without a type says what it is first; its Done when comes with the type
+        warnings += _outcome_warnings(issue, "bug" if kind == "bug" else "issue")
     if issue.status == "done" and not issue.outcome:
         warnings.append("done but no ## Outcome section")
     if issue.expired(today, tree.config.retention_days):
@@ -134,16 +136,16 @@ def _score_findings(note):
                 errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
             elif value not in (None, "") and value not in model.inputs[key]:
                 errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
-        if note.is_open and not any(score.get(k) not in (None, "") for k in model.inputs):
-            warnings.append("not scored")
-        elif note.is_open and not note.scored:
-            errors.append(f"{model.together_text()} are set together")
     return errors, warnings
 
 
 def _type_errors(m):
     """Errors in a note's type and subtype, and in the fields its type's rules (model.TYPES) leave empty or need."""
     kind = m.get("type")
+    if kind in (None, ""):
+        if m.get("status") not in ("open", "wontfix"):
+            return ["a closed issue needs a type, unless it is closed as wontfix"]
+        return [f"subtype '{m.get('subtype')}' needs a type"] if m.get("subtype") else []
     if kind not in TYPES:
         return [f"type '{kind}' not in {list(TYPES)}"]
     rules, errors = TYPES[kind], []
@@ -258,7 +260,7 @@ def _id_warnings(tree, metas):
     """A note with no id yet, a number used twice in one project, or one the project's counter would hand out
     again."""
     by_project, findings = {}, []
-    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]:
+    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
         if note.meta.get("id") in (None, ""):
             findings.append(Finding(note.path, "warning", "no id yet; `muspel forge` gives it one"))
         elif note.id:
@@ -283,23 +285,23 @@ def _title_errors(note):
     return [] if is_one_line(note.title) else [f"title must be one line without control characters: {note.title!r}"]
 
 
-def validate_draft(draft):
-    m = draft.meta
-    errors = [m["__error__"]] if "__error__" in m else []
-    errors += [f"unknown key '{k}'" for k in m if k not in DRAFT_KEYS and k != "__error__"] + _id_errors(draft)
-    if parse_date(m.get("created")) is None:
-        errors.append(f"created '{m.get('created', '')}' must be a date, YYYY-MM-DD")
-    return _title_errors(draft) + errors
+DRAFT_HINT = "give it a type and score"
 
 
-def _blocked_by_draft(note):
-    """Warnings for an open issue or todo that waits for a draft: the draft needs triage before the work can go."""
+def draft_plan_error(issue):
+    """The error for a draft planned in now or next: it has no priority to rank it there."""
+    return f"a draft stays in the backlog until it is ranked; set its {', '.join(issue.missing)} first, then plan it"
+
+
+def _blocked_by_draft(note, drafts):
+    """Warnings for an open issue or todo that waits for a draft: the draft needs a type and score before the work
+    can go. drafts: the resolved paths of the realm's drafts."""
     if not note.is_open:
         return []
     return [
-        Finding(note.path, "warning", f"blocked by '{b}', which is a draft; convert it or drop the blocker")
+        Finding(note.path, "warning", f"blocked by '{b}', which is a draft; {DRAFT_HINT}, or drop the blocker")
         for b in note.blocked_by
-        if not is_url(b) and (note.path.parent / b).resolve().parent.name == "drafts"
+        if not is_url(b) and (note.path.parent / b).resolve() in drafts
     ]
 
 
@@ -449,14 +451,16 @@ def check_tree(tree, today):
         Finding(p, "error", f"epics live in issues/ as `type: {EPIC}`; move this realm with scripts/migrate_realm.py")
         for p in tree.old_epic_files()
     ]
-    for draft in tree.drafts():
-        findings += [Finding(draft.path, "error", e) for e in validate_draft(draft)]
-    findings += [Finding(p, "warning", "no frontmatter; not a draft yet") for p in tree.unmigrated_drafts()]
+    findings += [
+        Finding(p, "error", "drafts live in issues/ as open issues; move this realm with scripts/migrate_realm.py")
+        for p in tree.old_draft_files()
+    ]
+    drafts = {n.path.resolve() for n in tree.drafts()}
     for note in [*tree.issues(), *tree.todos()]:
-        findings += _blocked_by_draft(note)
+        findings += _blocked_by_draft(note, drafts)
     findings += _id_warnings(tree, metas)
     root = tree.root.resolve()
-    for note in [*tree.issues(), *tree.todos(), *tree.epics(), *tree.drafts()]:
+    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
         findings += _broken_links(note.path, root)
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE

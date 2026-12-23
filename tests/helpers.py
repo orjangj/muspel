@@ -14,7 +14,13 @@ DEFAULT_META = {
     "plan": "now",
     "score": {"business_value": 2, "risk_reduction": 3, "job_size": 2},  # priority 3: time_criticality 1, no due date
 }
-EPIC_META = {"type": "epic", "status": "open", "since": "2026-12-01", "created": "2026-12-01"}
+EPIC_META = {
+    "type": "epic",
+    "status": "open",
+    "since": "2026-12-01",
+    "created": "2026-12-01",
+    "score": {"business_value": 2, "risk_reduction": 3},  # a scored epic: an unscored one is a draft
+}
 SCORE_INPUTS = ("business_value", "time_criticality", "risk_reduction", "job_size")
 # What an open note says is true when it is done, so check does not warn; a test of that warning writes its own.
 DONE_WHEN = "\n## Done when\n\nIt works.\n"
