@@ -435,24 +435,17 @@ def _with_status(notes, status, include_closed, by_path):
 
 
 def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
-    """Epics and issues in one document, each list as its own `list` command gives it, with the issues by project,
-    section and rank; drafts are among the issues and epics. sort: a key of SORTS, applied to each list. types: only
-    issues of these types or subtypes, and no epics. `todos` stays an empty list until the next JSON version drops
-    it."""
+    """Epics and issues in one `issues` list: per project its epics by cost of delay, then its issues by section
+    and rank; drafts among them. sort: a key of SORTS, applied to the whole list. types: only notes of these types
+    or subtypes; epics only when `epic` is one of them."""
     notes = load_notes(tree)
     kwargs = {"project": project, "status": status, "include_closed": include_closed, "notes": notes}
     section = {plan: n for n, plan in enumerate(PLANS)}
+    epics = json.loads(epics_json(tree, **kwargs))["issues"] if not types or EPIC in types else []
     issues = json.loads(list_json(tree, **kwargs, types=types))["issues"]
     issues.sort(key=lambda row: (row["project"], section.get(row.get("plan"), len(PLANS))))
-    data = {
-        **json_header(tree.root),
-        "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
-        "issues": issues,
-        "todos": [],
-    }
-    for kind in ("epics", "issues"):
-        data[kind] = _sorted(data[kind], sort)
-    return json.dumps(data, indent=2)
+    rows = sorted([*epics, *issues], key=lambda row: row["project"])
+    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
 
 
 def resolve_issue(tree, arg, cwd):
@@ -694,11 +687,18 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
     epics = _with_status(epics, status, include_closed, notes.by_path)
     children_of = notes.issues
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
-    rows = [e.to_json(tree.root, *epic_progress(e, children_of)) for e in epics]
+    rows = [_epic_row(tree, e, children_of) for e in epics]
     if children:
         for epic, row in zip(epics, rows, strict=True):
             row["children"] = _child_rows(tree, epic, children_of, include_closed)
-    return json.dumps({**json_header(tree.root), "epics": _sorted(rows, sort)}, indent=2)
+    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
+
+
+def _epic_row(tree, epic, notes):
+    """An epic's row with the keys issues_json gives an issue's: an epic has no blockers and is never raised."""
+    row = epic.to_json(tree.root, *epic_progress(epic, notes))
+    row.update(open_blocker_refs=[], effective_priority=epic.priority, raised_by=None)
+    return row
 
 
 def _child_rows(tree, epic, notes, include_closed):

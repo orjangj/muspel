@@ -46,13 +46,6 @@ class NoTodosTest(CliTestCase):
 
         self.assertNotIn("## Todos", (self.project / "ROADMAP.md").read_text())
 
-    def test_list_json_keeps_an_empty_todos_list(self):
-        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", *SCORED)
-
-        data = json.loads(self.ok("list", "--json"))
-
-        self.assertEqual(data["todos"], [])
-
     def test_a_small_job_is_a_task(self):
         args = ("issue", "new", "-p", "api", "Renew cert", "--type", "task", "--due", "2027-01-10", *SCORED)
         path = self.ok(*args).strip()

@@ -372,25 +372,34 @@ class Issue(Scored):
     def to_json(self, root, file_to=(), open_blockers=()):
         """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one. open_blockers: the
         blocked_by entries that are still open."""
-        data = {
-            "path": str(self.path.relative_to(root)) if self.path else None,
-            "project": self.project,
-            "ref": self.ref,
-            "title": self.title,
-            "priority": self.priority,
-            "time_criticality": self.time_criticality,
-            "effective_due": self.effective_due.isoformat() if self.effective_due else None,
-            "ready_to_file": self.evidence_ready and bool(file_to),
-            "file_to": list(file_to),
-            "draft": self.is_draft,
-            "missing": self.missing if self.is_open else [],
-            "blocked": bool(open_blockers),
-            "open_blockers": list(open_blockers),
-            "outcome": self.outcome or None,
-            **json_fields(self.meta, KEYS),
-        }
+        data = note_row(self, root, file_to=file_to, open_blockers=open_blockers)
+        data["ready_to_file"] = self.evidence_ready and bool(file_to)
         data["upstream"] = self.upstream or None
         return data
+
+
+def note_row(note, root, done=None, total=None, file_to=(), open_blockers=()):
+    """The `--json` row of an issue or epic: the same keys for both, null, false or [] where one does not apply.
+    done and total: an epic's closed and all children; null for an issue."""
+    return {
+        "path": str(note.path.relative_to(root)) if note.path else None,
+        "project": note.project,
+        "ref": note.ref,
+        "title": note.title,
+        "done": done,
+        "total": total,
+        "priority": note.priority,
+        "time_criticality": note.time_criticality,
+        "effective_due": note.effective_due.isoformat() if note.effective_due else None,
+        "ready_to_file": False,
+        "file_to": list(file_to),
+        "draft": note.is_draft,
+        "missing": note.missing if note.is_open else [],
+        "blocked": bool(open_blockers),
+        "open_blockers": list(open_blockers),
+        "outcome": section(note.body, "Outcome") or None,
+        **json_fields(note.meta, KEYS),
+    }
 
 
 @dataclass
@@ -453,15 +462,4 @@ class Epic(DatedNote, Scored):
         return self.due
 
     def to_json(self, root, done=0, total=0):
-        return {
-            "path": str(self.path.relative_to(root)) if self.path else None,
-            "project": self.project,
-            "ref": self.ref,
-            "title": self.title,
-            "done": done,
-            "total": total,
-            "priority": self.priority,
-            "draft": self.is_draft,
-            "missing": self.missing if self.is_open else [],
-            **json_fields(self.meta, KEYS),
-        }
+        return note_row(self, root, done=done, total=total)

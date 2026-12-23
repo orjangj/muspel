@@ -143,7 +143,7 @@ class DraftStatusTest(DraftTestCase):
         self.ok("issue", "new", "Login rework", "--type", "epic", "-p", "api")
         self.ok("forge")
 
-        self.assertTrue(json.loads(self.ok("issue", "list", "--type", "epic", "--json"))["epics"][0]["draft"])
+        self.assertTrue(json.loads(self.ok("issue", "list", "--type", "epic", "--json"))["issues"][0]["draft"])
         self.assertIn("Login rework", self.section("Drafts"))
         self.assertNotIn("## Epics", self.roadmap())
 

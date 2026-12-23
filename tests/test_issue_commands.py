@@ -218,7 +218,7 @@ class ListTest(IssueCommandsTestCase):
     def test_issue_list_type_epic_children_json_nests_the_children(self):
         data = json.loads(self.ok("issue", "list", "--type", "epic", "--children", "--json"))
 
-        self.assertEqual([c["title"] for c in data["epics"][0]["children"]], ["Child"])
+        self.assertEqual([c["title"] for c in data["issues"][0]["children"]], ["Child"])
 
     def test_issue_list_type_epic_with_another_type_is_refused(self):
         self.assertIn("--type epic", self.fails("issue", "list", "--type", "epic", "--type", "bug"))
@@ -237,7 +237,7 @@ class ListTest(IssueCommandsTestCase):
 
         data = json.loads(self.ok("issue", "list", "--type", "epic", "--status", "draft", "--json"))
 
-        self.assertEqual([e["title"] for e in data["epics"]], ["Unscored"])
+        self.assertEqual([e["title"] for e in data["issues"]], ["Unscored"])
 
     def test_issue_list_leaves_out_epics(self):
         titles = [r["title"] for r in json.loads(self.ok("issue", "list", "--json"))["issues"]]

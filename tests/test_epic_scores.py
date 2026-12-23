@@ -17,7 +17,7 @@ class EpicScoreTest(EpicTestCase):
         return [f.message for f in check_tree(Tree(self.root), TODAY) if f.path == path and f.level == "error"]
 
     def epic_rows(self, *extra):
-        return json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json", *extra))["epics"]
+        return json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json", *extra))["issues"]
 
     def epic_order(self):
         section = self.section(self.roadmap(), "Epics")

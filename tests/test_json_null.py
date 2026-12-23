@@ -71,11 +71,11 @@ class JsonNullTest(CliTestCase):
             with self.subTest(command=command):
                 self.assertEqual(empty_strings(self.data(*command)), [])
 
-    def test_every_output_has_version_6(self):
-        self.assertEqual(JSON_VERSION, 6)
+    def test_every_output_has_version_7(self):
+        self.assertEqual(JSON_VERSION, 7)
         for command in COMMANDS:
             with self.subTest(command=command):
-                self.assertEqual(self.data(*command)["version"], 6)
+                self.assertEqual(self.data(*command)["version"], 7)
 
     def test_unset_issue_fields_are_null(self):
         row = self.rows("issues", "issue", "list")["api:2"]
@@ -101,19 +101,15 @@ class JsonNullTest(CliTestCase):
 
         self.assertEqual(len({tuple(sorted(r)) for r in rows}), 1)
 
-    def test_every_row_of_a_kind_in_list_has_the_same_keys(self):
-        data = self.data("list", "--all")
-        for kind in ("epics", "issues"):
-            with self.subTest(kind=kind):
-                self.assertEqual(len({tuple(sorted(r)) for r in data[kind]}), 1)
+    def test_every_row_in_list_has_the_same_keys(self):
+        rows = self.data("list", "--all")["issues"]
+
+        self.assertEqual(len({tuple(sorted(r)) for r in rows}), 1)
 
     def test_unset_epic_fields_are_null(self):
-        epic = self.rows("epics", "issue", "list", "--type", "epic")["api:1"]
+        epic = self.rows("issues", "issue", "list", "--type", "epic")["api:1"]
 
         self.assertIsNone(epic["due"])
-
-    def test_list_keeps_an_empty_todos_list(self):
-        self.assertEqual(self.data("list", "--all")["todos"], [])
 
     def test_a_closed_issue_in_history_has_a_null_outcome_without_one(self):
         row = self.rows("issues", "history")["api:4"]

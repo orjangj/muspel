@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 6
+JSON_VERSION = 7
 
 
 def json_header(root):

@@ -352,25 +352,15 @@ def _run_list(args, tree):
     if args.json:
         print(text)
         return 0
-    data = json.loads(text)
-    rows, sources = [], []
-    for project in sorted({row["project"] for kind in ("epics", "issues") for row in data[kind]}):
-        for kind, key in (("epic", "epics"), ("issue", "issues")):
-            for row in data[key]:
-                if row["project"] != project:
-                    continue
-                when = (
-                    row.get("plan")
-                    if kind == "issue" and row.get("status") == "open"
-                    else _days(row.get("effective_due") or row.get("due"), tree.today or datetime.date.today())
-                )
-                rows.append([_ref(row), kind, _shown_status(row), when or "-", row["title"]])
-                sources.append(row)
-    if SORTS[args.sort]:
-        order = sorted(range(len(rows)), key=lambda n: SORTS[args.sort](sources[n]))
-        rows = [rows[n] for n in order]
+    today = tree.today or datetime.date.today()
+    rows = []
+    for row in json.loads(text)["issues"]:
+        planned = row["type"] != EPIC and row["status"] == "open" and row["plan"]
+        when = row["plan"] if planned else _days(row["effective_due"], today)
+        priority = list_priority(row["priority"], row["effective_priority"] if row["raised_by"] else None) or "-"
+        rows.append([_ref(row), row["type"] or "-", _shown_status(row), when, priority, row["title"]])
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    print(text_table(["ID", "KIND", "STATUS", "PLAN/DUE", "TITLE"], rows, width=width))
+    print(text_table(["ID", "TYPE", "STATUS", "PLAN/DUE", "P", "TITLE"], rows, width=width, cut=5))
     return 0
 
 
@@ -444,7 +434,6 @@ def _findings_json(tree, findings):
     errors = sum(1 for f in findings if f.level == "error")
     return {
         "issues": len(tree.issues()),
-        "todos": 0,  # until the next JSON version drops it
         "errors": errors,
         "warnings": len(findings) - errors,
         "findings": [
@@ -649,7 +638,7 @@ def _list(args, tree, cwd):
         return
     today = tree.today or datetime.date.today()
     rows = []
-    for e in json.loads(text)["epics"]:
+    for e in json.loads(text)["issues"]:
         due, done = _days(e.get("due"), today), f"{e['done']}/{e['total']}"
         rows.append([_ref(e), _shown_status(e), list_priority(e["priority"]), due, done, e["title"]])
         rows += [

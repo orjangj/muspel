@@ -19,18 +19,18 @@ class MuspelListTest(EpicTestCase):
 
     def rows(self, *args):
         lines = self.cli_ok("list", *args).splitlines()
-        return lines[0].split(), [line.split(None, 4) for line in lines[1:]]
+        return lines[0].split(), [line.split(None, 5) for line in lines[1:]]
 
     def test_list_project_shows_epics_then_issues_by_section(self):
         header, rows = self.rows("-p", "api")
-        self.assertEqual(header, ["ID", "KIND", "STATUS", "PLAN/DUE", "TITLE"])
+        self.assertEqual(header, ["ID", "TYPE", "STATUS", "PLAN/DUE", "P", "TITLE"])
         self.assertEqual(
             rows,
             [
-                ["api:1", "epic", "open", "+45d", "Login rework"],
-                ["api:3", "issue", "open", "now", "Urgent"],
-                ["api:2", "issue", "open", "backlog", "Gate"],
-                ["api:4", "issue", "blocked", "backlog", "Waiting"],
+                ["api:1", "epic", "open", "+45d", "8", "Login rework"],
+                ["api:3", "task", "open", "now", "3", "Urgent"],
+                ["api:2", "task", "open", "backlog", "3", "Gate"],
+                ["api:4", "task", "blocked", "backlog", "3", "Waiting"],
             ],
         )
 
@@ -40,19 +40,16 @@ class MuspelListTest(EpicTestCase):
 
     def test_list_all_adds_closed_notes(self):
         _, rows = self.rows("-p", "api", "--all")
-        self.assertIn(["api:5", "issue", "done", "-", "Finished"], rows)
+        self.assertIn(["api:5", "task", "done", "-", "3", "Finished"], rows)
 
     def test_list_status_blocked_lists_only_blocked_notes(self):
         _, rows = self.rows("-p", "api", "--status", "blocked")
-        self.assertEqual([row[4] for row in rows], ["Waiting"])
+        self.assertEqual([row[5] for row in rows], ["Waiting"])
 
-    def test_list_json_holds_each_kind(self):
+    def test_list_json_holds_epics_then_issues(self):
         data = json.loads(self.cli_ok("list", "-p", "api", "--json"))
-        self.assertEqual(
-            {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "todos")},
-            {"epics": ["Login rework"], "issues": ["Urgent", "Gate", "Waiting"], "todos": []},
-        )
-        self.assertEqual(data["version"], 6)
+        self.assertEqual([r["title"] for r in data["issues"]], ["Login rework", "Urgent", "Gate", "Waiting"])
+        self.assertEqual(data["version"], 7)
 
 
 class SortFixture(EpicTestCase):
@@ -75,7 +72,7 @@ class SortFixture(EpicTestCase):
         return [arg for name in inputs for arg in ("--score", f"{name}={value}")] + ["--score", "job_size=1"]
 
     def titles(self, *args):
-        return [line.split(None, 4)[4] for line in self.cli_ok("list", *args).splitlines()[1:]]
+        return [line.split(None, 5)[5] for line in self.cli_ok("list", *args).splitlines()[1:]]
 
 
 class MuspelListSortTest(SortFixture):
@@ -96,9 +93,9 @@ class MuspelListSortTest(SortFixture):
         self.assertEqual(code, 2)
         self.assertIn("invalid choice", err)
 
-    def test_list_json_sort_orders_each_list(self):
+    def test_list_json_sort_orders_epics_and_issues_together(self):
         data = json.loads(self.cli_ok("list", "--sort", "title", "--json"))
-        self.assertEqual([r["title"] for r in data["issues"]], ["High", "Low", "Task A"])
+        self.assertEqual([r["title"] for r in data["issues"]], ["Epic B", "High", "Low", "Task A"])
 
 
 class SubListSortTest(SortFixture):
@@ -106,7 +103,7 @@ class SubListSortTest(SortFixture):
 
     def json_titles(self, kind, *args):
         epic = ("--type", "epic") if kind == "epic" else ()
-        return [r["title"] for r in json.loads(self.cli_ok("issue", "list", *epic, *args, "--json"))[f"{kind}s"]]
+        return [r["title"] for r in json.loads(self.cli_ok("issue", "list", *epic, *args, "--json"))["issues"]]
 
     def test_issue_list_sort_title_is_alphabetical(self):
         self.issue("Alpha")

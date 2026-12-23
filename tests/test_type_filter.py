@@ -39,7 +39,4 @@ class TypeFilterTest(EpicTestCase):
 
     def test_list_type_keeps_only_issues_of_that_type(self):
         data = json.loads(self.cli_ok("list", "-p", "api", "--type", "bug", "--json"))
-        self.assertEqual(
-            {k: [r["title"] for r in data[k]] for k in ("epics", "issues", "todos")},
-            {"epics": [], "issues": ["Crash"], "todos": []},
-        )
+        self.assertEqual([r["title"] for r in data["issues"]], ["Crash"])

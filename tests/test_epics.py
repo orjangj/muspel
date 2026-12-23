@@ -216,7 +216,7 @@ class EpicCommandTest(EpicTestCase):
 
         out = self.cli_ok("issue", "list", "--type", "epic", "--json")
 
-        row = json.loads(out)["epics"][0]
+        row = json.loads(out)["issues"][0]
         self.assertEqual((row["title"], row["done"], row["total"]), ("Login rework", 0, 1))
 
     def test_epic_list_by_default_hides_closed_epics(self):
@@ -225,7 +225,7 @@ class EpicCommandTest(EpicTestCase):
 
         out = self.cli_ok("issue", "list", "--type", "epic", "--json")
 
-        self.assertEqual([e["title"] for e in json.loads(out)["epics"]], ["Open one"])
+        self.assertEqual([e["title"] for e in json.loads(out)["issues"]], ["Open one"])
 
     def test_epic_list_all_shows_closed_epics(self):
         self.epic("Open one")
@@ -233,7 +233,7 @@ class EpicCommandTest(EpicTestCase):
 
         out = self.cli_ok("issue", "list", "--type", "epic", "--all", "--json")
 
-        self.assertEqual(sorted(e["title"] for e in json.loads(out)["epics"]), ["Closed one", "Open one"])
+        self.assertEqual(sorted(e["title"] for e in json.loads(out)["issues"]), ["Closed one", "Open one"])
 
     def test_epic_edit_due_changes_due(self):
         epic = self.epic("Login rework")
@@ -358,22 +358,22 @@ class EpicChildrenTest(EpicTestCase):
         self.assertIn("not an epic note", err)
 
     def test_epic_list_children_json_lists_open_issues(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
         self.assertEqual([(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords")])
 
     def test_epic_list_children_lists_issues_by_section_then_priority(self):
         self.cli_ok("issue", "edit", str(self.issue("Later step", "--parent", str(self.login))), "--plan", "now")
 
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
 
         self.assertEqual([c["title"] for c in row["children"]][:2], ["Later step", "Hash passwords"])
 
     def test_epic_list_children_all_adds_closed_children(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--all", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--all", "--json"))["issues"][0]
         self.assertIn("Old step", [c["title"] for c in row["children"]])
 
     def test_epic_list_without_children_has_no_children_key(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json"))["issues"][0]
         self.assertNotIn("children", row)
 
     def test_epic_list_children_text_indents_children_under_the_epic(self):
@@ -421,6 +421,6 @@ class BlockedStatusTest(EpicTestCase):
     def test_epic_list_children_shows_blocked_child(self):
         epic = self.epic("Rework")
         self.issue("Child", "--parent", str(epic), "--blocked-by", str(self.gate))
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["epics"][0]
+        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
         self.assertEqual([(c["status"], c["blocked"]) for c in row["children"]], [("open", True)])
         self.assertIn("blocked", self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()[2].split())

@@ -15,13 +15,16 @@ changes meaning. A new key does not raise it, so a reader should ignore keys it 
 For example, version 4 came when `tree list` became `realm list` and its key `trees` became `realms`; every
 document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4. Version 5
 came when unset values became `null`, as the next section describes. Version 6 came when drafts became issues: the
-`drafts` lists are gone, and a draft is an issue or epic row with `"draft": true`.
+`drafts` lists are gone, and a draft is an issue or epic row with `"draft": true`. Version 7 came when epics
+became issues of type `epic`: issue and epic rows share one shape, epics are rows of `issues`, and the `epics` and
+`todos` keys are gone.
 
 ## Unset and empty values
 
 A value that is not set is `null`: an issue with no due date has `"due": null`, never `"due": ""`. A list that is
 empty is `[]`: an issue that waits for nothing has `"blocked_by": []`, never `null`. Every row of a kind has the
-same keys, so a reader can index a row without checking that the key is there.
+same keys, so a reader can index a row without checking that the key is there. An epic row has `null`, `false` or
+`[]` for the keys that do not apply to an epic, such as `plan` and `blocked_by`.
 
 This holds for frontmatter fields the note leaves empty or leaves out, and for the values muspel works out, such as
 `effective_due` and `outcome`.
@@ -34,25 +37,27 @@ two to open the note. The files a command wrote or deleted, in `written` and `re
 
 ## Notes
 
-Issues and epics each have one row shape, used by every command that lists them.
+Issues and epics share one row shape, used by every command that lists them. An epic is the row with
+`"type": "epic"`.
 
 A draft is an open issue or epic that is not ranked yet: it has no `type`, or not every score input its type
 takes. Its `status` stays `"open"`, as stored; `draft` says it is one, and `missing` says what it lacks. A task
 with only `business_value` set has `"missing": ["risk_reduction", "job_size"]`; a note with no type and no score
 has `["type", "score"]`.
 
-### Issue rows
+### Rows
 
 | Key | Meaning |
 |---|---|
 | `path`, `project`, `ref`, `title` | Where the note is, and its stable reference `<project>:<id>` |
-| `priority` | The note's own priority from its scores; `null` while it is a draft |
+| `done`, `total` | For an epic, its closed children and all its children; `null` for any other issue |
+| `priority` | The note's own priority from its scores; `null` while it is a draft. An epic's is its cost of delay: business value + time criticality + risk reduction |
 | `draft`, `missing` | Whether it is a draft, and what it lacks: `type`, then `score` or the score inputs not set; `[]` for a ranked or closed issue |
 | `time_criticality` | Worked out from `effective_due` today; not stored |
-| `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both |
-| `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it |
-| `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority |
-| `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open |
+| `effective_due` | The due date it is ranked by: its own `due`, its epic's, or the earlier of both. An epic's is its own `due` |
+| `effective_priority` | The priority it ranks by: its own, or a higher one it inherits because an issue in the same or an earlier section waits for it. An epic's is its `priority` |
+| `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority, and always for an epic |
+| `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open; `false` and `[]` for an epic |
 | `open_blocker_refs` | The same open blockers as a list names them: `<project>:<id>` for a note, the last part of a URL (`#12` for a number) |
 | `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
 | `outcome` | The text of its `## Outcome` section; `null` when the section is missing or empty |
@@ -60,12 +65,8 @@ has `["type", "score"]`.
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
-### Epic rows
-
-`path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, `priority`, the epic's cost
-of delay (business value + time criticality + risk reduction) or `null` when unscored, `draft` and `missing` as for
-issues, then every frontmatter key, as for issues. With `--children`, `children` lists the epic's issues by rank. A
-child row is short: `kind` (`issue`), `ref`, `path`, `title`, `status`, `blocked`, `plan` and `priority`.
+With `--children`, an epic row adds `children`, the epic's issues by rank. A child row is short: `kind` (`issue`),
+`ref`, `path`, `title`, `status`, `blocked`, `plan` and `priority`.
 
 ## Lists
 
@@ -75,7 +76,7 @@ rest) choose the rows; they do not change the row shape.
 ```console
 $ muspel issue list -p shop --plan now --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "issues": [
     {
@@ -83,6 +84,8 @@ $ muspel issue list -p shop --plan now --json
       "project": "shop",
       "ref": "shop:2",
       "title": "Cart total ignores discounts",
+      "done": null,
+      "total": null,
       "priority": 8.0,
       "time_criticality": 5,
       "effective_due": "2027-01-10",
@@ -126,7 +129,7 @@ $ muspel issue list -p shop --plan now --json
 ```console
 $ muspel issue search invoice --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "issues": [
     {
@@ -134,6 +137,8 @@ $ muspel issue search invoice --json
       "project": "shop",
       "ref": "shop:3",
       "title": "Pay by invoice",
+      "done": null,
+      "total": null,
       "priority": 1.4,
       "time_criticality": 1,
       "effective_due": null,
@@ -176,14 +181,14 @@ $ muspel issue search invoice --json
 }
 ```
 
-`muspel issue list --type epic` gives the epics by priority, then by due date.
+`muspel issue list --type epic` gives the epics by priority, then by due date, as rows of `issues`.
 
 ```console
 $ muspel issue list --type epic --children --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
-  "epics": [
+  "issues": [
     {
       "path": "projects/shop/issues/1-checkout-rework.md",
       "project": "shop",
@@ -192,10 +197,17 @@ $ muspel issue list --type epic --children --json
       "done": 0,
       "total": 1,
       "priority": null,
+      "time_criticality": 3,
+      "effective_due": "2027-02-01",
+      "ready_to_file": false,
+      "file_to": [],
       "draft": true,
       "missing": [
         "score"
       ],
+      "blocked": false,
+      "open_blockers": [],
+      "outcome": null,
       "id": 1,
       "type": "epic",
       "subtype": null,
@@ -210,6 +222,9 @@ $ muspel issue list --type epic --children --json
       "blocked_by": [],
       "upstream": null,
       "score": null,
+      "open_blocker_refs": [],
+      "effective_priority": null,
+      "raised_by": null,
       "children": [
         {
           "kind": "issue",
@@ -233,7 +248,7 @@ $ muspel issue list --type epic --children --json
 ```console
 $ muspel issue list --status draft --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "issues": [
     {
@@ -241,6 +256,8 @@ $ muspel issue list --status draft --json
       "project": "shop",
       "ref": "shop:7",
       "title": "Gift cards",
+      "done": null,
+      "total": null,
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
@@ -277,6 +294,8 @@ $ muspel issue list --status draft --json
       "project": "web",
       "ref": "web:1",
       "title": "Slow product page",
+      "done": null,
+      "total": null,
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
@@ -311,21 +330,22 @@ $ muspel issue list --status draft --json
 }
 ```
 
-`muspel list` gives epics and issues in one document, each list as its own command gives it. Drafts are among the
-issues and epics. `todos` is always an empty list; the next version removes it.
+`muspel list` gives epics and issues in one `issues` list: for each project its epics as `issue list --type epic`
+orders them, then its issues as `issue list` does. Drafts are among them. `--sort` orders the whole list.
 
 ```console
 $ muspel list -p web --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
-  "epics": [],
   "issues": [
     {
       "path": "projects/web/issues/1-slow-product-page.md",
       "project": "web",
       "ref": "web:1",
       "title": "Slow product page",
+      "done": null,
+      "total": null,
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
@@ -356,8 +376,7 @@ $ muspel list -p web --json
       "effective_priority": null,
       "raised_by": null
     }
-  ],
-  "todos": []
+  ]
 }
 ```
 
@@ -367,7 +386,7 @@ $ muspel list -p web --json
 ```console
 $ muspel project list --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "projects": [
     {
@@ -418,7 +437,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 ```console
 $ muspel history -p shop --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "since": null,
   "until": null,
@@ -428,6 +447,8 @@ $ muspel history -p shop --json
       "project": "shop",
       "ref": "shop:5",
       "title": "Upgrade the database driver",
+      "done": null,
+      "total": null,
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
@@ -465,18 +486,16 @@ their retention period. `moves` lists each note whose roadmap rank changed: `fro
 or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
 gave an id. With `--check` it changes nothing and `check` is `true`.
 
-`forge` checks the notes first. `issues` counts the notes it read, `todos` is always 0 until the next version
-removes it, and `findings` gives each error and warning with its level. An error, or with `--strict` a warning, stops
+`forge` checks the notes first. `issues` counts the notes it read, and `findings` gives each error and warning with its level. An error, or with `--strict` a warning, stops
 it: it then writes nothing, `check` is `true` and it exits with 1.
 
 ```console
 $ muspel forge --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "check": false,
   "issues": 7,
-  "todos": 0,
   "errors": 0,
   "warnings": 2,
   "findings": [
@@ -566,11 +585,10 @@ $ muspel forge --json
 ```console
 $ muspel forge --prune --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "check": false,
   "issues": 6,
-  "todos": 0,
   "errors": 0,
   "warnings": 2,
   "findings": [
@@ -664,7 +682,7 @@ the note is edited in place, also when `--type epic` makes it an epic.
 ```console
 $ muspel issue transfer web:1 shop --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
@@ -679,7 +697,7 @@ $ muspel issue transfer web:1 shop --json
 ```console
 $ muspel issue edit shop:7 --type feature --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
@@ -692,7 +710,7 @@ $ muspel issue edit shop:7 --type feature --json
 ```console
 $ muspel issue edit shop:3 --type epic --json
 {
-  "version": 6,
+  "version": 7,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/3-pay-by-invoice.md",
   "written": [
