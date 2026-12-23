@@ -40,21 +40,22 @@ class NoTodosTest(CliTestCase):
         self.assertTrue(any("scripts/migrate_realm.py" in m for m in messages), messages)
 
     def test_roadmap_has_no_todos_section(self):
-        self.ok("issue", "new", "-p", "api", "task", "Renew cert", *SCORED)
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", *SCORED)
 
         self.ok("forge")
 
         self.assertNotIn("## Todos", (self.project / "ROADMAP.md").read_text())
 
     def test_list_json_keeps_an_empty_todos_list(self):
-        self.ok("issue", "new", "-p", "api", "task", "Renew cert", *SCORED)
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", *SCORED)
 
         data = json.loads(self.ok("list", "--json"))
 
         self.assertEqual(data["todos"], [])
 
     def test_a_small_job_is_a_task(self):
-        path = self.ok("issue", "new", "-p", "api", "task", "Renew cert", "--due", "2027-01-10", *SCORED).strip()
+        args = ("issue", "new", "-p", "api", "Renew cert", "--type", "task", "--due", "2027-01-10", *SCORED)
+        path = self.ok(*args).strip()
 
         row = json.loads(self.ok("issue", "list", "--json"))["issues"][0]
 

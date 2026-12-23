@@ -14,7 +14,7 @@ set -x
 "${muspel[@]}" --version
 "${muspel[@]}" realm init "$realm"
 "${muspel[@]}" --realm "$realm" project add demo "Demo project"
-"${muspel[@]}" issue new bug "Smoke test bug" -p demo --realm "$realm"
+"${muspel[@]}" issue new "Smoke test bug" --type bug -p demo --realm "$realm"
 "${muspel[@]}" issue new "Smoke test idea" -p demo --realm "$realm"
 "${muspel[@]}" --realm "$realm" forge
 "${muspel[@]}" --realm "$realm" forge --check

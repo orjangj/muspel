@@ -69,7 +69,7 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
   each, and at least one step that reproduces it. Its Verification says how to show the fix.
-- An epic groups the issues that serve one outcome (`muspel issue new epic <title> [--due] [--score …]`): an
+- An epic groups the issues that serve one outcome (`muspel issue new <title> --type epic [--due] [--score …]`): an
   issue of type `epic` in `projects/<p>/issues/`. It is never planned; its progress is its children's. Its score is
   business_value and risk_reduction, no job_size; its priority, BV + TC + RR, ranks it among epics only. An issue's
   `parent` is always an epic. When `forge` warns that a parent is an
@@ -117,7 +117,7 @@ There are no todos. A small job is one of three things:
 - **Step**: its whole value is another issue's value (a review, a cleanup after a merge, a question to ask). Add it
   as a `- [ ] <action>` line under that issue's `## Steps`, creating the section after `## Done when` if missing.
 - **Task**: it delivers a result of its own, or has to happen by a date. Write it as a task
-  (`muspel issue new task <title> [--due]`) and score it; a due date sets its time_criticality.
+  (`muspel issue new <title> --type task [--due]`) and score it; a due date sets its time_criticality.
 - **Reminder**: a date with no result to check. It does not go in muspel; tell the user to put it in a calendar.
 
 Rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
@@ -187,7 +187,7 @@ document, and the work is planned as its child issues.
 ## Workflows
 
 **Write down work.** First check for a note that already covers it: `muspel issue search <words> --json`. Then
-run `muspel issue new <type|subtype> "<title>" [-p <project>]` and fill the sections, starting with
+run `muspel issue new "<title>" --type <type|subtype> [-p <project>]` and fill the sections, starting with
 `## Done when` (for a bug, Symptom and Trigger). For a bug, set the
 evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
 
@@ -223,7 +223,7 @@ stated.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8
 --score job_size=2`. Ask "is there a deadline?" and set `--due YYYY-MM-DD` when there is one; time_criticality
-comes from it. An epic takes business_value and risk_reduction only, on `muspel issue new epic` or `muspel issue edit`.
+comes from it. An epic takes business_value and risk_reduction only, on `muspel issue new --type epic` or `muspel issue edit`.
 When the issue has an epic, show the epic's score next to yours as context (`muspel issue list --type epic --json`), but score
 the issue on its own: the epic's importance does not raise its children. When you cannot place an input, write in
 the note what you are unsure

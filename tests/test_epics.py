@@ -22,12 +22,12 @@ class EpicTestCase(CliTestCase):
     def epic(self, title, *extra, scored=True):
         """A new epic, scored unless the test gives its own score or scored=False: an unscored epic is a draft."""
         score = EPIC_SCORE if scored and "--score" not in extra else ()
-        return Path(self.cli_ok("issue", "new", "epic", title, "-p", "api", *score, *extra).strip())
+        return Path(self.cli_ok("issue", "new", title, "--type", "epic", "-p", "api", *score, *extra).strip())
 
     def issue(self, title, *extra, scored=True):
         """A new task, scored unless the test gives its own score or scored=False: an unscored issue is a draft."""
         score = TASK_SCORE if scored and "--score" not in extra else ()
-        return Path(self.cli_ok("issue", "new", "task", title, "-p", "api", *score, *extra).strip())
+        return Path(self.cli_ok("issue", "new", title, "--type", "task", "-p", "api", *score, *extra).strip())
 
     def meta(self, path):
         return parse_note(Path(path).read_text())[0]
@@ -61,7 +61,7 @@ class EpicNewTest(EpicTestCase):
         self.assertLess(text.index("## Goal\n"), text.index("## Done when\n"))
 
     def test_epic_new_bad_due_fails_and_writes_nothing(self):
-        code, _, err = self.run_cli("issue", "new", "epic", "Login rework", "-p", "api", "--due", "soon")
+        code, _, err = self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api", "--due", "soon")
 
         self.assertEqual(code, 2)
         self.assertIn("due", err)

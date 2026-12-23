@@ -32,7 +32,7 @@ class RefreshTest(CliTestCase):
 
     def task(self, title, *extra):
         score = ("--score", "business_value=2", "--score", "risk_reduction=1", "--score", "job_size=1")
-        code, out, err = self.run_cli("issue", "new", "task", title, "-p", "api", *score, *extra)
+        code, out, err = self.run_cli("issue", "new", title, "--type", "task", "-p", "api", *score, *extra)
         self.assertEqual(code, 0, err)
         return Path(out.strip())
 
@@ -113,7 +113,7 @@ class RefreshTest(CliTestCase):
         self.assertEqual(self.run_cli("refresh")[0], 2)
 
     def test_refresh_issue_closed_upstream_is_reported(self):
-        code, out, err = self.run_cli("issue", "new", "task", "Filed", "-p", "api")
+        code, out, err = self.run_cli("issue", "new", "Filed", "--type", "task", "-p", "api")
         self.assertEqual(code, 0, err)
         self.run_cli("issue", "edit", out.strip(), "--upstream", ISSUE)
         self.states[gh(ISSUE)] = "closed"

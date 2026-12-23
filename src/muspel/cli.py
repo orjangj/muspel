@@ -201,13 +201,13 @@ def build_parser():
     group = command(top, "issue", "create, change and find issues")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "new", "write a new issue note and print its path; without a type or score it is a draft")
+    p.add_argument("title")
     p.add_argument(
-        "type",
-        metavar="[type]",
-        help="bug, feature, task or epic, or a subtype: new, enhancement, maintenance, investigation; leave out for a "
-        "draft",
+        "--type",
+        choices=NEW_TYPES,
+        metavar="TYPE",
+        help=f"one of {', '.join(NEW_TYPES)}; a subtype sets its type too. Leave out for a draft",
     )
-    p.add_argument("title", nargs="?")
     p.add_argument("-p", "--project", help=PROJECT_HELP)
     p.add_argument("--template", metavar="FILE")
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP)
@@ -542,7 +542,7 @@ def _project_of(args, tree, cwd, config_home):
 
 def _new(args, tree, cwd, today, config_home):
     project = _project_of(args, tree, cwd, config_home)
-    kind, title = ("", args.type) if args.title is None else (args.type, args.title)
+    kind, title = args.type or "", args.title
     if kind == EPIC:
         if args.parent or args.blocked_by or args.template:
             raise MuspelError(

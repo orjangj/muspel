@@ -51,7 +51,7 @@ muspel project add app "Phone app"
 
 Project names use lowercase letters, digits, `_` and `-`. `--repo` links a folder to the project; you can also link
 one later with `muspel project link <project> <path>`. Inside a linked folder, muspel knows the project, so
-`muspel issue new bug "…"` needs no project name there.
+`muspel issue new "…" --type bug` needs no project name there.
 
 What a link stores depends on the folder:
 
@@ -120,7 +120,7 @@ Create a note with `muspel issue new`. `-p` names the project; inside a linked c
 command prints the path of the new file:
 
 ```sh
-$ muspel issue new bug "Password reset link never expires" -p shop
+$ muspel issue new "Password reset link never expires" --type bug -p shop
 /home/you/notes/projects/shop/issues/1-password-reset-link-never-expires.md
 ```
 
@@ -312,7 +312,7 @@ An issue can wait for other work. `blocked_by` lists notes (issues, as paths rel
 URLs, and the issue is blocked while any of them is open:
 
 ```sh
-muspel issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
+muspel issue new "Retire the old importer" --type task -p shop --blocked-by shop:now:2
 muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
 ```
 
@@ -356,7 +356,7 @@ muspel has no separate kind of note for small work. A small job is one of three 
   calendar, not in muspel.
 
 ```sh
-muspel issue new task "Review PR 17" -p shop --due 2026-12-20 \
+muspel issue new "Review PR 17" --type task -p shop --due 2026-12-20 \
   --score business_value=2 --score risk_reduction=1 --score job_size=1
 ```
 
@@ -421,8 +421,8 @@ how many of its children are closed. An epic is an issue of type `epic`, in `pro
 other issues, and a due date is optional.
 
 ```sh
-muspel issue new epic "Login rework" -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
-muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
+muspel issue new "Login rework" --type epic -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
+muspel issue new "Hash passwords" --type task -p shop --parent shop:epics:1
 muspel issue list --type epic --children   # each epic with its open issues below it
 muspel issue list --parent shop:epics:1    # one epic's issues, in the issue table
 ```
@@ -521,7 +521,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
 | `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, epics first, then issues by section and priority. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; `issue list` takes the same `--sort`. `--type` keeps only issues of that type or subtype |
-| `muspel issue new [type] <title> [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. Type `epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
+| `muspel issue new <title> [--type T] [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. `--type` takes a type or subtype; `--type epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
 | `muspel issue show [--path] <issue>…` | Prints notes of any type |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues as a table, epics left out; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status (`--status draft` adds a MISSING column), `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue list --type epic [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--children` lists each epic's issues below it |

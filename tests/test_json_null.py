@@ -31,15 +31,16 @@ class JsonNullTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.ok("issue", "new", "epic", "-p", "api", "Checkout")
-        self.ok("issue", "new", "-p", "api", "task", "Bare task")
+        self.ok("issue", "new", "Checkout", "--type", "epic", "-p", "api")
+        self.ok("issue", "new", "-p", "api", "Bare task", "--type", "task")
         self.ok(
             "issue",
             "new",
             "-p",
             "api",
-            "bug",
             "Scored bug",
+            "--type",
+            "bug",
             "--score",
             "business_value=3",
             "--score",
@@ -47,9 +48,9 @@ class JsonNullTest(CliTestCase):
             "--score",
             "job_size=1",
         )
-        self.ok("issue", "new", "-p", "api", "feature", "Shipped feature")
+        self.ok("issue", "new", "-p", "api", "Shipped feature", "--type", "feature")
         self.ok("issue", "close", "api:4")
-        self.ok("issue", "new", "-p", "api", "task", "Renew cert")
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task")
         self.ok("issue", "new", "-p", "api", "An idea")
 
     def ok(self, *args):

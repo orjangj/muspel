@@ -12,10 +12,10 @@ class ParseOnceTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.ok("issue", "new", "epic", "-p", "api", "Checkout")
-        self.ok("issue", "new", "-p", "api", "task", "First")
-        self.ok("issue", "new", "-p", "api", "task", "Second", "--blocked-by", "api:2")
-        self.ok("issue", "new", "-p", "api", "task", "Renew cert", "--due", "2027-01-15")
+        self.ok("issue", "new", "Checkout", "--type", "epic", "-p", "api")
+        self.ok("issue", "new", "-p", "api", "First", "--type", "task")
+        self.ok("issue", "new", "-p", "api", "Second", "--type", "task", "--blocked-by", "api:2")
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", "--due", "2027-01-15")
         self.ok("issue", "new", "-p", "api", "An idea")
 
     def ok(self, *args):

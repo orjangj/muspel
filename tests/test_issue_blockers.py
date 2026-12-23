@@ -108,7 +108,7 @@ class IssueBlockersCliTest(CliTestCase):
         self.gate = self.new("Gate")
 
     def new(self, title, *extra, project="api"):
-        code, out, err = self.run_cli("issue", "new", "task", title, "-p", project, *extra)
+        code, out, err = self.run_cli("issue", "new", title, "--type", "task", "-p", project, *extra)
         self.assertEqual(code, 0, err)
         return Path(out.strip())
 

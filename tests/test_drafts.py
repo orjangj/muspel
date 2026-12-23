@@ -32,7 +32,7 @@ class DraftTestCase(CliTestCase):
         return path
 
     def task(self, title="Upgrade driver", *extra):
-        name = self.ok("issue", "new", "-p", "api", "task", title, *extra).strip().rsplit("/", 1)[-1]
+        name = self.ok("issue", "new", "-p", "api", title, "--type", "task", *extra).strip().rsplit("/", 1)[-1]
         return self.project / "issues" / name
 
     def meta(self, path):
@@ -140,7 +140,7 @@ class DraftStatusTest(DraftTestCase):
         self.assertFalse(self.rows()[0]["draft"])
 
     def test_unscored_epic_is_a_draft(self):
-        self.ok("issue", "new", "epic", "Login rework", "-p", "api")
+        self.ok("issue", "new", "Login rework", "--type", "epic", "-p", "api")
         self.ok("forge")
 
         self.assertTrue(json.loads(self.ok("issue", "list", "--type", "epic", "--json"))["epics"][0]["draft"])
@@ -382,7 +382,7 @@ class DraftDeleteMergeTest(DraftTestCase):
 
     def test_merge_into_a_task_appends_the_text(self):
         self.draft(body="\nAlso seen on logout.\n")
-        task = self.root / self.ok("issue", "new", "-p", "api", "task", "Ask about sessions").strip()
+        task = self.root / self.ok("issue", "new", "-p", "api", "Ask about sessions", "--type", "task").strip()
 
         self.ok("issue", "merge", "api:1", "--into", "api:2")
 

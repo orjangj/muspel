@@ -15,7 +15,7 @@ class MuspelListTest(EpicTestCase):
         self.cli_ok("issue", "edit", str(self.issue("Urgent")), "--plan", "now")
         self.issue("Waiting", "--blocked-by", str(self.gate))
         self.cli_ok("issue", "close", str(self.issue("Finished")))
-        self.cli_ok("issue", "new", "task", "Other project", "-p", "web")
+        self.cli_ok("issue", "new", "Other project", "--type", "task", "-p", "web")
 
     def rows(self, *args):
         lines = self.cli_ok("list", *args).splitlines()
@@ -66,7 +66,7 @@ class SortFixture(EpicTestCase):
         self.cli_ok("issue", "edit", str(self.issue("Low")), *self.scores(1))
         low_value = ("--score", "business_value=1", "--score", "risk_reduction=1", "--score", "job_size=13")
         self.issue("Task A", "--due", "2027-01-15", *low_value)
-        path = self.cli_ok("issue", "new", "task", "High", "-p", "web").strip()
+        path = self.cli_ok("issue", "new", "High", "--type", "task", "-p", "web").strip()
         self.cli_ok("issue", "edit", path, *self.scores(8))
 
     @staticmethod

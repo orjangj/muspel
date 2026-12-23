@@ -232,7 +232,7 @@ class ScoreCliTest(TreeTestCase):
 
     def test_cli_new_with_score_options_sets_the_score_block(self):
         result = self.run_cli(
-            "issue", "new", "task", "Clean up", "-p", "api",
+            "issue", "new", "Clean up", "--type", "task", "-p", "api",
             "--score", "business_value=1", "--score", "risk_reduction=2", "--score", "job_size=1",
         )  # fmt: skip
         self.assertEqual(result.returncode, 0, result.stderr)

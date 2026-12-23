@@ -11,11 +11,11 @@ class JsonRealmTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.ok("project", "add", "web", "Web shop")
-        self.ok("issue", "new", "epic", "-p", "api", "Checkout")
+        self.ok("issue", "new", "Checkout", "--type", "epic", "-p", "api")
         for title in ("First", "Second", "Third", "Fourth", "Fifth"):
-            self.ok("issue", "new", "-p", "api", "task", title)
+            self.ok("issue", "new", "-p", "api", title, "--type", "task")
         self.ok("issue", "close", "api:6")
-        self.ok("issue", "new", "-p", "api", "task", "Renew cert")
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task")
         self.ok("issue", "new", "-p", "api", "An idea")
         self.ok("issue", "new", "-p", "api", "Another idea")
 

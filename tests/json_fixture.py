@@ -36,13 +36,14 @@ def build(env, root):
     ok("realm", "init", str(root))
     ok("project", "add", "shop", "Web shop")
     ok("project", "add", "web", "Public website")
-    ok("issue", "new", "epic", "Checkout rework", "-p", "shop", "--due", "2027-02-01")
+    ok("issue", "new", "Checkout rework", "--type", "epic", "-p", "shop", "--due", "2027-02-01")
     score = ["--score", "business_value=8", "--score", "risk_reduction=3", "--due", "2027-01-10"]
     ok(
         "issue",
         "new",
-        "bug",
         "Cart total ignores discounts",
+        "--type",
+        "bug",
         "-p",
         "shop",
         "--parent",
@@ -56,8 +57,9 @@ def build(env, root):
     ok(
         "issue",
         "new",
-        "feature",
         "Pay by invoice",
+        "--type",
+        "feature",
         "-p",
         "shop",
         "--blocked-by",
@@ -70,14 +72,14 @@ def build(env, root):
         "job_size=5",
     )
     small = ["--score", "business_value=2", "--score", "risk_reduction=1", "--score", "job_size=1"]
-    ok("issue", "new", "task", "Renew the TLS certificate", "-p", "shop", "--due", "2027-01-15", *small)
-    ok("issue", "new", "task", "Upgrade the database driver", "-p", "shop", today=datetime.date(2026, 12, 1))
+    ok("issue", "new", "Renew the TLS certificate", "--type", "task", "-p", "shop", "--due", "2027-01-15", *small)
+    ok("issue", "new", "Upgrade the database driver", "--type", "task", "-p", "shop", today=datetime.date(2026, 12, 1))
     path = ok("issue", "close", "shop:5", today=datetime.date(2026, 12, 10))
     with open(path, "a") as note:
         note.write("Driver 4.2 in production; connection errors gone.\n")
-    ok("issue", "new", "task", "Drop the old export", "-p", "shop", today=datetime.date(2025, 6, 1))
+    ok("issue", "new", "Drop the old export", "--type", "task", "-p", "shop", today=datetime.date(2025, 6, 1))
     ok("issue", "close", "shop:6", "--wontfix", today=datetime.date(2025, 7, 1))
-    ok("issue", "new", "task", "Slow product page", "-p", "web")
+    ok("issue", "new", "Slow product page", "--type", "task", "-p", "web")
     ok("issue", "new", "Gift cards", "-p", "shop")
     # Say what is true when each open note is done, so check warns only about the unscored issue in web.
     shop = root / "projects" / "shop"

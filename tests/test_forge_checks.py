@@ -16,7 +16,7 @@ class ForgeChecksTest(CliTestCase):
         self.roadmap = self.root / "projects" / "api" / "ROADMAP.md"
 
     def unscored(self):
-        self.run_cli("issue", "new", "-p", "api", "task", "Unscored")
+        self.run_cli("issue", "new", "-p", "api", "Unscored", "--type", "task")
 
     def bad(self):
         (self.root / "projects" / "api" / "issues" / "9-bad.md").write_text(BAD_NOTE)

@@ -30,7 +30,7 @@ class EpicScoreTest(EpicTestCase):
         self.assertEqual(self.meta(path)["score"], {"business_value": 5, "risk_reduction": 3})
 
     def test_epic_new_with_job_size_fails_and_writes_nothing(self):
-        args = ("issue", "new", "epic", "Login rework", "-p", "api", *SCORED, "--score", "job_size=3")
+        args = ("issue", "new", "Login rework", "--type", "epic", "-p", "api", *SCORED, "--score", "job_size=3")
         code, _, err = self.run_cli(*args)
 
         self.assertEqual(code, 2)

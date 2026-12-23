@@ -18,7 +18,7 @@ class LinksColumnTest(CliTestCase):
         return out
 
     def new(self, title, *extra):
-        self.ok("issue", "new", "-p", "api", "task", title, *extra)
+        self.ok("issue", "new", "-p", "api", title, "--type", "task", *extra)
 
     def line_of(self, out, ref):
         return next(line for line in out.splitlines() if line.startswith(ref + " "))

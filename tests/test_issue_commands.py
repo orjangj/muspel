@@ -40,30 +40,30 @@ class GroupsTest(IssueCommandsTestCase):
                 self.assertIn(f"invalid choice: '{group}'", self.fails(group, "list"))
 
     def test_issue_move_is_gone(self):
-        self.new("task", "Gate", *SCORED)
+        self.new("Gate", "--type", "task", *SCORED)
 
         self.assertIn("invalid choice: 'move'", self.fails("issue", "move", "api:1", "now"))
 
 
 class NewEpicTest(IssueCommandsTestCase):
     def test_issue_new_epic_writes_an_epic_with_goal_and_done_when(self):
-        path = self.new("epic", "Login rework", "--due", "2027-01-31", *EPIC_SCORE)
+        path = self.new("Login rework", "--type", "epic", "--due", "2027-01-31", *EPIC_SCORE)
 
         meta = self.meta(path)
         self.assertEqual((meta["type"], meta["plan"], str(meta["due"])), ("epic", "", "2027-01-31"))
         self.assertIn("## Goal\n\n## Done when\n", path.read_text())
 
     def test_issue_new_epic_with_a_blocker_is_refused(self):
-        self.new("task", "Gate", *SCORED)
+        self.new("Gate", "--type", "task", *SCORED)
 
-        err = self.fails("issue", "new", "-p", "api", "epic", "Rework", "--blocked-by", "api:1")
+        err = self.fails("issue", "new", "-p", "api", "Rework", "--type", "epic", "--blocked-by", "api:1")
 
         self.assertIn("an epic", err)
 
 
 class EditPlanTest(IssueCommandsTestCase):
     def test_issue_edit_plan_moves_the_issue(self):
-        path = self.new("task", "Gate", *SCORED)
+        path = self.new("Gate", "--type", "task", *SCORED)
 
         self.ok("issue", "edit", "api:1", "--plan", "now")
 
@@ -75,13 +75,13 @@ class EditPlanTest(IssueCommandsTestCase):
         self.assertIn("a draft stays in the backlog", self.fails("issue", "edit", "api:1", "--plan", "now"))
 
     def test_issue_edit_plan_on_a_closed_issue_is_refused(self):
-        self.new("task", "Gate", *SCORED)
+        self.new("Gate", "--type", "task", *SCORED)
         self.ok("issue", "close", "api:1")
 
         self.assertIn("reopen it first", self.fails("issue", "edit", "api:1", "--plan", "now"))
 
     def test_clearing_a_score_points_at_edit_plan(self):
-        self.new("task", "Gate", *SCORED)
+        self.new("Gate", "--type", "task", *SCORED)
         self.ok("issue", "edit", "api:1", "--plan", "now")
 
         err = self.fails("issue", "edit", "api:1", "--score", "job_size=")
@@ -113,7 +113,7 @@ class EditTypeTest(IssueCommandsTestCase):
         self.assertEqual(self.meta(path)["evidence"], ["assumed"])
 
     def test_issue_edit_type_epic_makes_the_issue_an_epic_in_place(self):
-        path = self.new("task", "Sensor bugs", *SCORED)
+        path = self.new("Sensor bugs", "--type", "task", *SCORED)
 
         self.ok("issue", "edit", "api:1", "--type", "epic", *EPIC_SCORE)
 
@@ -130,7 +130,7 @@ class EditTypeTest(IssueCommandsTestCase):
         self.assertTrue(data["path"].endswith("1-idea.md"))
 
     def test_issue_edit_type_on_an_epic_is_refused(self):
-        self.new("epic", "Rework", *EPIC_SCORE)
+        self.new("Rework", "--type", "epic", *EPIC_SCORE)
 
         self.assertIn("an epic stays an epic", self.fails("issue", "edit", "api:1", "--type", "task"))
 
@@ -138,7 +138,7 @@ class EditTypeTest(IssueCommandsTestCase):
 class EditEpicTest(IssueCommandsTestCase):
     def setUp(self):
         super().setUp()
-        self.path = self.new("epic", "Rework", *EPIC_SCORE)
+        self.path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
 
     def test_issue_edit_due_and_score_change_an_epic(self):
         self.ok("issue", "edit", "api:1", "--due", "2027-02-01", "--score", "business_value=5")
@@ -161,7 +161,7 @@ class EditEpicTest(IssueCommandsTestCase):
 
 class AnyNoteTest(IssueCommandsTestCase):
     def test_issue_show_takes_an_epic_and_a_draft_rank(self):
-        epic = self.new("epic", "Rework", *EPIC_SCORE)
+        epic = self.new("Rework", "--type", "epic", *EPIC_SCORE)
         draft = self.new("Idea")
         self.ok("forge")
 
@@ -170,8 +170,8 @@ class AnyNoteTest(IssueCommandsTestCase):
         self.assertEqual(out.split(), [str(epic), str(draft)])
 
     def test_issue_close_on_an_epic_lists_its_open_children(self):
-        self.new("epic", "Rework", *EPIC_SCORE)
-        self.new("task", "Child", "--parent", "api:1", *SCORED)
+        self.new("Rework", "--type", "epic", *EPIC_SCORE)
+        self.new("Child", "--type", "task", "--parent", "api:1", *SCORED)
 
         out = self.ok("issue", "close", "api:1")
 
@@ -179,7 +179,7 @@ class AnyNoteTest(IssueCommandsTestCase):
         self.assertNotIn("## Outcome", (self.root / "projects/api/issues/1-rework.md").read_text())
 
     def test_issue_reopen_takes_an_epic(self):
-        path = self.new("epic", "Rework", *EPIC_SCORE)
+        path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
         self.ok("issue", "close", "api:1")
 
         self.ok("issue", "reopen", "api:1")
@@ -187,14 +187,14 @@ class AnyNoteTest(IssueCommandsTestCase):
         self.assertEqual(self.meta(path)["status"], "open")
 
     def test_issue_delete_takes_an_epic(self):
-        path = self.new("epic", "Rework", *EPIC_SCORE)
+        path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
 
         self.ok("issue", "delete", "api:1")
 
         self.assertFalse(path.exists())
 
     def test_issue_merge_takes_a_draft_into_an_epic(self):
-        epic = self.new("epic", "Rework", *EPIC_SCORE)
+        epic = self.new("Rework", "--type", "epic", *EPIC_SCORE)
         self.new("Idea")
 
         self.ok("issue", "merge", "api:2", "--into", "api:1")
@@ -205,8 +205,8 @@ class AnyNoteTest(IssueCommandsTestCase):
 class ListTest(IssueCommandsTestCase):
     def setUp(self):
         super().setUp()
-        self.new("epic", "Rework", *EPIC_SCORE)
-        self.new("task", "Child", "--parent", "api:1", *SCORED)
+        self.new("Rework", "--type", "epic", *EPIC_SCORE)
+        self.new("Child", "--type", "task", "--parent", "api:1", *SCORED)
         self.new("Idea")
 
     def test_issue_list_type_epic_lists_epics_with_progress(self):
@@ -233,7 +233,7 @@ class ListTest(IssueCommandsTestCase):
         self.assertIn("type, score", lines[1])
 
     def test_issue_list_type_epic_status_draft_lists_the_draft_epics(self):
-        self.new("epic", "Unscored")
+        self.new("Unscored", "--type", "epic")
 
         data = json.loads(self.ok("issue", "list", "--type", "epic", "--status", "draft", "--json"))
 

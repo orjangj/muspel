@@ -36,7 +36,7 @@ class EpicTypeTest(EpicTestCase):
         self.assertEqual(self.keys(path), list(FIELDS))
 
     def test_issue_new_bug_writes_every_field_in_order(self):
-        path = Path(self.cli_ok("issue", "new", "bug", "Login fails", "-p", "api").strip())
+        path = Path(self.cli_ok("issue", "new", "Login fails", "--type", "bug", "-p", "api").strip())
 
         self.assertEqual(self.keys(path), list(FIELDS))
 
@@ -99,7 +99,7 @@ class EpicTypeTest(EpicTestCase):
 
     def test_from_issue_keeps_the_path_and_clears_what_an_epic_has_not(self):
         scores = ["--score", "business_value=3", "--score", "risk_reduction=2", "--score", "job_size=2"]
-        path = Path(self.cli_ok("issue", "new", "bug", "Login fails", "-p", "api", *scores).strip())
+        path = Path(self.cli_ok("issue", "new", "Login fails", "--type", "bug", "-p", "api", *scores).strip())
 
         out = self.cli_ok("issue", "edit", str(path), "--type", "epic")
 

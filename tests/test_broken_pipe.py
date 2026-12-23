@@ -16,7 +16,7 @@ class BrokenPipeTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         for n in range(3):
-            self.assertEqual(self.run_cli("issue", "new", "-p", "api", "task", f"Task {n}")[0], 0)
+            self.assertEqual(self.run_cli("issue", "new", "-p", "api", f"Task {n}", "--type", "task")[0], 0)
 
     def run_closed(self, *args):
         """Run muspel with a stdout pipe that is closed before muspel writes to it; return (status, stderr)."""

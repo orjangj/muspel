@@ -11,7 +11,7 @@ class CloseUnblocksTest(CliTestCase):
         self.gate = self.issue("Gate")
 
     def issue(self, title, *extra):
-        code, out, err = self.run_cli("issue", "new", "task", title, "-p", "api", *extra)
+        code, out, err = self.run_cli("issue", "new", title, "--type", "task", "-p", "api", *extra)
         self.assertEqual(code, 0, err)
         return Path(out.strip())
 

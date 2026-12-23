@@ -105,11 +105,11 @@ class GenerateCliMovesTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("issue", "new", "task", "First", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "First", "--type", "task", "-p", "api", *SCORED)
         self.run_cli("forge")
 
     def test_generate_prints_moves_after_updated_files(self):
-        self.run_cli("issue", "new", "task", "Second", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
 
         _, out, _ = self.run_cli("forge")
 
@@ -124,7 +124,7 @@ class GenerateCliMovesTest(CliTestCase):
         )
 
     def test_generate_json_lists_files_and_moves(self):
-        self.run_cli("issue", "new", "task", "Second", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
 
         _, out, _ = self.run_cli("forge", "--json")
 

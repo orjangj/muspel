@@ -190,7 +190,7 @@ class IdOutputTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        _, out, _ = self.run_cli("issue", "new", "task", "Fix login", "-p", "api")
+        _, out, _ = self.run_cli("issue", "new", "Fix login", "--type", "task", "-p", "api")
         self.path = Path(out.strip())
 
     def test_issue_list_shows_reference_first(self):
@@ -216,14 +216,14 @@ class IdOutputTest(CliTestCase):
         self.assertEqual((code, out.strip()), (0, str(self.path)), err)
 
     def test_epic_close_takes_a_reference(self):
-        self.run_cli("issue", "new", "epic", "Login rework", "-p", "api")
+        self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api")
 
         code, _, err = self.run_cli("issue", "close", "api:2")
 
         self.assertEqual(code, 0, err)
 
     def test_issue_transfer_on_an_epic_reference_fails(self):
-        self.run_cli("issue", "new", "epic", "Login rework", "-p", "api")
+        self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api")
 
         code, _, err = self.run_cli("issue", "transfer", "api:2", "api")
 
