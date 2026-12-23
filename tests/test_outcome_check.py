@@ -25,12 +25,11 @@ class OutcomeCheckTest(TreeTestCase):
     def warnings(self):
         return [f.message for f in check_tree(self.tree, today=TODAY) if f.level == "warning"]
 
-    def write_dated(self, folder, body):
-        """A todo in todos/, or with folder "epics" an epic, which lives in issues/ as type epic."""
-        epic = folder == "epics"
-        path = self.root / "projects" / "api" / ("issues" if epic else folder) / "1-note.md"
+    def write_epic(self, body):
+        """An epic: an issue of type epic, in issues/."""
+        path = self.root / "projects" / "api" / "issues" / "1-note.md"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((DATED.replace("id: 1\n", "id: 1\ntype: epic\n") if epic else DATED) + body)
+        path.write_text(DATED.replace("id: 1\n", "id: 1\ntype: epic\n") + body)
 
     def test_task_without_done_when_warns(self):
         self.write_issue("api", "x", body="## Goal\n\nFaster exports.\n", outcome=False)
@@ -78,33 +77,28 @@ class OutcomeCheckTest(TreeTestCase):
 
         self.assertNotIn(NO_DONE_WHEN, self.warnings())
 
-    def test_todo_with_empty_done_when_warns(self):
-        self.write_dated("todos", "## Done when\n")
-
-        self.assertIn(NO_DONE_WHEN, self.warnings())
-
     def test_epic_without_done_when_warns(self):
-        self.write_dated("epics", "## Goal\n\nRelease 1.0.\n")
+        self.write_epic("## Goal\n\nRelease 1.0.\n")
 
         self.assertIn(NO_DONE_WHEN, self.warnings())
 
     def test_epic_done_when_every_child_closed_warns(self):
-        self.write_dated("epics", "## Done when\n\nEvery child is closed.\n")
+        self.write_epic("## Done when\n\nEvery child is closed.\n")
 
         self.assertIn(CHILDREN_ONLY, self.warnings())
 
     def test_epic_done_when_all_issues_done_warns(self):
-        self.write_dated("epics", "## Done when\n\nAll child issues are done\n")
+        self.write_epic("## Done when\n\nAll child issues are done\n")
 
         self.assertIn(CHILDREN_ONLY, self.warnings())
 
     def test_epic_done_when_every_child_filed_or_closed_warns(self):
-        self.write_dated("epics", "## Done when\n\nEvery child is filed or closed.\n")
+        self.write_epic("## Done when\n\nEvery child is filed or closed.\n")
 
         self.assertIn(CHILDREN_ONLY, self.warnings())
 
     def test_epic_with_an_outcome_reports_nothing(self):
-        self.write_dated("epics", "## Done when\n\n1.0 is tagged and every child is closed.\n")
+        self.write_epic("## Done when\n\n1.0 is tagged and every child is closed.\n")
 
         self.assertEqual(self.warnings(), [])
 

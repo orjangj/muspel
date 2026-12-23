@@ -10,7 +10,6 @@ from tests.test_cli import CliTestCase
 COMMANDS = [
     ("list", "--all"),
     ("issue", "list", "--all"),
-    ("todo", "list", "--all"),
     ("epic", "list", "--all", "--children"),
     ("draft", "list"),
     ("project", "list"),
@@ -50,7 +49,7 @@ class JsonNullTest(CliTestCase):
         )
         self.ok("issue", "new", "-p", "api", "feature", "Shipped feature")
         self.ok("issue", "close", "api:4")
-        self.ok("todo", "new", "Renew cert", "-p", "api")
+        self.ok("issue", "new", "-p", "api", "task", "Renew cert")
         self.ok("draft", "new", "-p", "api", "An idea")
 
     def ok(self, *args):
@@ -103,18 +102,17 @@ class JsonNullTest(CliTestCase):
 
     def test_every_row_of_a_kind_in_list_has_the_same_keys(self):
         data = self.data("list", "--all")
-        for kind in ("epics", "issues", "todos"):
+        for kind in ("epics", "issues"):
             with self.subTest(kind=kind):
                 self.assertEqual(len({tuple(sorted(r)) for r in data[kind]}), 1)
 
-    def test_unset_todo_and_epic_fields_are_null(self):
-        todo = self.rows("todos", "todo", "list")["api:5"]
+    def test_unset_epic_fields_are_null(self):
         epic = self.rows("epics", "epic", "list")["api:1"]
 
-        self.assertEqual(
-            (todo["due"], todo["effective_due"], todo["parent"], todo["blocked_by"]), (None, None, None, [])
-        )
         self.assertIsNone(epic["due"])
+
+    def test_list_keeps_an_empty_todos_list(self):
+        self.assertEqual(self.data("list", "--all")["todos"], [])
 
     def test_a_closed_issue_in_history_has_a_null_outcome_without_one(self):
         row = self.rows("issues", "history")["api:4"]

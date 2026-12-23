@@ -15,23 +15,18 @@ class CloseUnblocksTest(CliTestCase):
         self.assertEqual(code, 0, err)
         return Path(out.strip())
 
-    def todo(self, title, *extra):
-        code, out, err = self.run_cli("todo", "new", title, "-p", "api", *extra)
-        self.assertEqual(code, 0, err)
-        return Path(out.strip())
-
     def test_issue_close_without_dependents_prints_only_path(self):
         _, out, _ = self.run_cli("issue", "close", str(self.gate))
 
         self.assertEqual(out.splitlines(), [str(self.gate)])
 
-    def test_issue_close_prints_issue_and_todo_it_unblocks(self):
+    def test_issue_close_prints_each_issue_it_unblocks(self):
         self.issue("Waiting issue", "--blocked-by", str(self.gate))
-        self.todo("Waiting todo", "--blocked-by", str(self.gate))
+        self.issue("Waiting task", "--blocked-by", str(self.gate))
 
         _, out, _ = self.run_cli("issue", "close", str(self.gate))
 
-        self.assertEqual(out.splitlines()[1:], ['api: "Waiting issue" unblocked', 'api: "Waiting todo" unblocked'])
+        self.assertEqual(out.splitlines()[1:], ['api: "Waiting issue" unblocked', 'api: "Waiting task" unblocked'])
 
     def test_issue_close_does_not_list_note_with_other_open_blocker(self):
         other = self.issue("Other")
@@ -55,14 +50,6 @@ class CloseUnblocksTest(CliTestCase):
         _, out, _ = self.run_cli("issue", "close", str(self.gate))
 
         self.assertEqual(out.splitlines()[1:], [])
-
-    def test_todo_close_prints_todo_it_unblocks(self):
-        first = self.todo("First")
-        self.todo("Second", "--blocked-by", str(first))
-
-        _, out, _ = self.run_cli("todo", "close", str(first))
-
-        self.assertEqual(out.splitlines()[1:], ['api: "Second" unblocked'])
 
 
 if __name__ == "__main__":

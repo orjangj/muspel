@@ -1,4 +1,4 @@
-"""`issue list` and `todo list` name each open blocker of a row, and the issue a raised blocker blocks, in a LINKS
+"""`issue list` names each open blocker of a row, and the issue a raised blocker blocks, in a LINKS
 column after the title."""
 
 import json
@@ -51,8 +51,8 @@ class LinksColumnTest(CliTestCase):
 
         self.assertNotIn("BLOCKED BY", self.ok("issue", "list"))
 
-    def test_issue_list_names_a_todo_blocker_and_a_url(self):
-        self.ok("todo", "new", "Review", "-p", "api")
+    def test_issue_list_names_a_note_blocker_and_a_url(self):
+        self.new("Review")
         self.new("Waiter", "--blocked-by", "api:1", "--blocked-by", "https://github.com/acme/api/pull/12")
 
         line = self.line_of(self.ok("issue", "list"), "api:2")
@@ -73,20 +73,6 @@ class LinksColumnTest(CliTestCase):
         rows = json.loads(self.ok("issue", "list", "--json"))["issues"]
 
         self.assertEqual({r["ref"]: r["open_blocker_refs"] for r in rows}, {"api:1": [], "api:2": ["api:1"]})
-
-    def test_todo_list_shows_the_ref_of_an_open_blocker_after_the_title(self):
-        self.new("Blocker")
-        self.ok("todo", "new", "Review", "-p", "api", "--blocked-by", "api:1")
-
-        out = self.ok("todo", "list")
-
-        self.assertTrue(out.splitlines()[0].endswith("TITLE   LINKS"), out)
-        self.assertTrue(self.line_of(out, "api:2").endswith("Review  blocked by api:1"), out)
-
-    def test_todo_list_without_blocked_rows_has_no_column(self):
-        self.ok("todo", "new", "Review", "-p", "api")
-
-        self.assertNotIn("LINKS", self.ok("todo", "list"))
 
 
 if __name__ == "__main__":

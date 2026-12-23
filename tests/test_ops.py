@@ -675,11 +675,9 @@ class ControlCharacterTest(TreeTestCase):
         with self.assertRaisesRegex(MuspelError, "title must be one line"):
             new_issue(self.tree, "api", "bug", "Red \x1b[31mtitle", self.TODAY)
 
-    def test_new_todo_title_with_carriage_return_is_refused_and_writes_no_note(self):
-        from muspel.ops import new_todo
-
+    def test_new_issue_title_with_carriage_return_is_refused_and_writes_no_note(self):
         with self.assertRaisesRegex(MuspelError, "title must be one line"):
-            new_todo(self.tree, "api", "Review\rnow", self.TODAY)
+            new_issue(self.tree, "api", "task", "Review\rnow", self.TODAY)
         self.assertEqual(self.notes(), [])
 
     def test_new_epic_title_with_newline_is_refused_and_writes_no_note(self):

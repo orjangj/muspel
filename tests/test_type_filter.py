@@ -12,7 +12,7 @@ class TypeFilterTest(EpicTestCase):
         self.cli_ok("issue", "close", self.cli_ok("issue", "new", "bug", "Old crash", "-p", "api").strip())
         self.cli_ok("issue", "new", "enhancement", "Faster search", "-p", "api")
         self.cli_ok("issue", "new", "investigation", "Why slow", "-p", "api")
-        self.todo("Rotate keys")
+        self.issue("Rotate keys")
         self.epic("Login rework")
 
     def issue_titles(self, *args):

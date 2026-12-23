@@ -51,7 +51,7 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(self.messages(), [])
 
-    def test_check_todo_and_epic_links_to_missing_notes_are_warnings(self):
+    def test_check_epic_links_to_missing_notes_are_warnings(self):
         self.write_issue("api", "e", title="E", body="[a](a.md)\n", type="epic")
 
         self.assertWarning("links to a.md, which does not exist")

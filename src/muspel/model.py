@@ -62,7 +62,6 @@ TYPES = {
 EPIC = "epic"
 RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
-TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
 
 
 def new_meta(**values):
@@ -396,7 +395,7 @@ class Issue(Scored):
 
 @dataclass
 class DatedNote:
-    """A note outside the ranking, with a status and an optional due date: the base of todos and epics."""
+    """A note with a status and an optional due date: the base of epics."""
 
     path: Path | None
     project: str
@@ -436,7 +435,7 @@ class DatedNote:
 
 @dataclass
 class Epic(DatedNote, Scored):
-    """An issue of type epic: a group of issues and todos that serve one goal. It is never planned; its score is its
+    """An issue of type epic: a group of issues that serve one goal. It is never planned; its score is its
     cost of delay, which ranks it among epics only, and its progress is its children's."""
 
     today: datetime.date | None = None  # for the days left to the due date; the real date when None
@@ -465,38 +464,4 @@ class Epic(DatedNote, Scored):
             "draft": self.is_draft,
             "missing": self.missing if self.is_open else [],
             **json_fields(self.meta, KEYS),
-        }
-
-
-@dataclass
-class Todo(DatedNote):
-    """A task with an optional due date, outside the ranking: never scored, planned or filed upstream."""
-
-    inherited_due: datetime.date | None = None  # the due date of the epic it belongs to
-
-    @property
-    def effective_due(self):
-        """The due date it is worked to: its own, its epic's, or the earlier of both."""
-        dates = [d for d in (self.due, self.inherited_due) if d is not None]
-        return min(dates) if dates else None
-
-    @property
-    def parent(self):
-        return str(self.meta.get("parent") or "")
-
-    @property
-    def blocked_by(self):
-        value = self.meta.get("blocked_by")
-        return value if isinstance(value, list) else []
-
-    def to_json(self, root, open_blockers=()):
-        return {
-            "path": str(self.path.relative_to(root)) if self.path else None,
-            "project": self.project,
-            "ref": self.ref,
-            "title": self.title,
-            "blocked": bool(open_blockers),
-            "open_blockers": list(open_blockers),
-            "effective_due": self.effective_due.isoformat() if self.effective_due else None,
-            **json_fields(self.meta, TODO_KEYS),
         }

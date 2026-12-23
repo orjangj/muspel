@@ -3,9 +3,9 @@
 Every muspel command that lists or reports something takes `--json` and prints one JSON document to stdout. Scripts
 and AI agents read this rather than the tables, which change shape to fit the terminal.
 
-The examples below run against one small realm: projects `shop` and `web`, an epic, three open issues (one blocked),
-one issue closed this month, one closed over a year ago, and a todo. The date is 2026-12-17. A test runs every
-example and compares its output with this page, so the page always matches the code.
+The examples below run against one small realm: projects `shop` and `web`, an epic, four open issues (one blocked,
+one a task with a due date), one issue closed this month and one closed over a year ago. The date is 2026-12-17. A
+test runs every example and compares its output with this page, so the page always matches the code.
 
 ## Version
 
@@ -34,7 +34,7 @@ two to open the note. The files a command wrote or deleted, in `written` and `re
 
 ## Notes
 
-Issues, todos and epics each have one row shape, used by every command that lists them.
+Issues and epics each have one row shape, used by every command that lists them.
 
 A draft is an open issue or epic that is not ranked yet: it has no `type`, or not every score input its type
 takes. Its `status` stays `"open"`, as stored; `draft` says it is one, and `missing` says what it lacks. A task
@@ -60,19 +60,12 @@ has `["type", "score"]`.
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
-### Todo rows
-
-`path`, `project`, `ref`, `title`, `blocked`, `open_blockers`, `open_blocker_refs` and `effective_due` as for issues, then the
-frontmatter: `id`, `status`,
-`since`, `created`, `due`, `parent`, `blocked_by`.
-
 ### Epic rows
 
 `path`, `project`, `ref`, `title`, then `done` and `total`, the closed and all children, `priority`, the epic's cost
 of delay (business value + time criticality + risk reduction) or `null` when unscored, `draft` and `missing` as for
-issues, then every frontmatter key, as for issues. With `--children`, `children` lists the epic's issues by rank, then its todos by
-due date. A child row is short: `kind` (`issue` or `todo`), `ref`, `path`, `title`, `status`, `blocked`, and `plan`
-and `priority` for an issue or `due` for a todo.
+issues, then every frontmatter key, as for issues. With `--children`, `children` lists the epic's issues by rank. A
+child row is short: `kind` (`issue`), `ref`, `path`, `title`, `status`, `blocked`, `plan` and `priority`.
 
 ## Lists
 
@@ -178,35 +171,6 @@ $ muspel issue search invoice --json
       ],
       "effective_priority": 1.4,
       "raised_by": null
-    }
-  ]
-}
-```
-
-`muspel todo list` gives the todos by due date.
-
-```console
-$ muspel todo list --json
-{
-  "version": 6,
-  "realm": "~/notes",
-  "todos": [
-    {
-      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
-      "project": "shop",
-      "ref": "shop:4",
-      "title": "Renew the TLS certificate",
-      "blocked": false,
-      "open_blockers": [],
-      "effective_due": "2027-01-15",
-      "id": 4,
-      "status": "open",
-      "since": "2026-12-17",
-      "created": "2026-12-17",
-      "due": "2027-01-15",
-      "parent": null,
-      "blocked_by": [],
-      "open_blocker_refs": []
     }
   ]
 }
@@ -376,8 +340,8 @@ $ muspel draft list --json
 }
 ```
 
-`muspel list` gives epics, issues and todos in one document, each list as its own command gives it. Drafts are
-among the issues and epics.
+`muspel list` gives epics and issues in one document, each list as its own command gives it. Drafts are among the
+issues and epics. `todos` is always an empty list; the next version removes it.
 
 ```console
 $ muspel list -p web --json
@@ -453,11 +417,11 @@ $ muspel project list --json
       "repos": [],
       "trackers": {},
       "paths": [],
-      "open": 3,
+      "open": 4,
       "drafts": 2,
       "now": 1,
       "next": 0,
-      "backlog": 1
+      "backlog": 2
     },
     {
       "name": "web",
@@ -530,9 +494,9 @@ their retention period. `moves` lists each note whose roadmap rank changed: `fro
 or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
 gave an id. With `--check` it changes nothing and `check` is `true`.
 
-`forge` checks the notes first. `issues` and `todos` count the notes it read, and `findings` gives each error and
-warning with its level. An error, or with `--strict` a warning, stops it: it then writes nothing, `check` is `true`
-and it exits with 1.
+`forge` checks the notes first. `issues` counts the notes it read, `todos` is always 0 until the next version
+removes it, and `findings` gives each error and warning with its level. An error, or with `--strict` a warning, stops
+it: it then writes nothing, `check` is `true` and it exits with 1.
 
 ```console
 $ muspel forge --json
@@ -540,8 +504,8 @@ $ muspel forge --json
   "version": 6,
   "realm": "~/notes",
   "check": false,
-  "issues": 6,
-  "todos": 1,
+  "issues": 7,
+  "todos": 0,
   "errors": 0,
   "warnings": 2,
   "findings": [
@@ -591,17 +555,17 @@ $ muspel forge --json
     },
     {
       "project": "shop",
-      "title": "Pay by invoice",
-      "path": "projects/shop/issues/3-pay-by-invoice.md",
+      "title": "Renew the TLS certificate",
+      "path": "projects/shop/issues/4-renew-the-tls-certificate.md",
       "from": "new",
       "to": "backlog:1"
     },
     {
       "project": "shop",
-      "title": "Renew the TLS certificate",
-      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
+      "title": "Pay by invoice",
+      "path": "projects/shop/issues/3-pay-by-invoice.md",
       "from": "new",
-      "to": "todos:1"
+      "to": "backlog:2"
     },
     {
       "project": "web",
@@ -634,8 +598,8 @@ $ muspel forge --prune --json
   "version": 6,
   "realm": "~/notes",
   "check": false,
-  "issues": 5,
-  "todos": 1,
+  "issues": 6,
+  "todos": 0,
   "errors": 0,
   "warnings": 2,
   "findings": [
@@ -687,17 +651,17 @@ $ muspel forge --prune --json
     },
     {
       "project": "shop",
-      "title": "Pay by invoice",
-      "path": "projects/shop/issues/3-pay-by-invoice.md",
+      "title": "Renew the TLS certificate",
+      "path": "projects/shop/issues/4-renew-the-tls-certificate.md",
       "from": "new",
       "to": "backlog:1"
     },
     {
       "project": "shop",
-      "title": "Renew the TLS certificate",
-      "path": "projects/shop/todos/4-renew-the-tls-certificate.md",
+      "title": "Pay by invoice",
+      "path": "projects/shop/issues/3-pay-by-invoice.md",
       "from": "new",
-      "to": "todos:1"
+      "to": "backlog:2"
     },
     {
       "project": "web",

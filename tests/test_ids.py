@@ -4,7 +4,7 @@ from pathlib import Path
 
 from muspel.check import check_tree
 from muspel.model import dump_frontmatter, parse_note
-from muspel.ops import new_epic, new_issue, new_todo, number_notes, transfer_issue
+from muspel.ops import new_epic, new_issue, number_notes, transfer_issue
 from muspel.render import generate
 from tests.helpers import DEFAULT_META, DONE_WHEN, TreeTestCase
 from tests.test_cli import CliTestCase
@@ -54,10 +54,9 @@ class NewNoteIdTest(NoteIdTestCase):
 
     def test_new_notes_of_each_kind_share_one_number_space(self):
         issue = self.issue("Fix login")
-        todo = new_todo(self.tree, "api", "Review PR 3", TODAY)
         epic = new_epic(self.tree, "api", "Login rework", TODAY)
 
-        self.assertEqual([self.meta(p)["id"] for p in (issue, todo, epic)], [1, 2, 3])
+        self.assertEqual([self.meta(p)["id"] for p in (issue, epic)], [1, 2])
 
     def test_new_note_stores_next_id_in_project_file(self):
         self.issue("Fix login")
@@ -95,7 +94,7 @@ class IdCheckTest(NoteIdTestCase):
 
     def test_check_duplicate_id_in_project_is_warning_on_both(self):
         self.hand_note("api", "issues", "1-a.md", id=1)
-        self.hand_note("api", "todos", "1-b.md", id=1)
+        self.hand_note("api", "issues", "1-b.md", id=1)
 
         self.assertEqual(self.findings("warning").count("id 1 is also used by another note in api"), 2)
 
@@ -115,7 +114,7 @@ class IdCheckTest(NoteIdTestCase):
 class NumberNotesTest(NoteIdTestCase):
     def test_number_gives_ids_by_created_date_then_file_name(self):
         late = self.hand_note("api", "issues", "a.md", created="2026-12-05")
-        early = self.hand_note("api", "todos", "b.md", created="2026-12-01")
+        early = self.hand_note("api", "issues", "b.md", created="2026-12-01")
         same_day = self.hand_note("api", "issues", "c.md", created="2026-12-01")
 
         number_notes(self.tree)
@@ -216,15 +215,15 @@ class IdOutputTest(CliTestCase):
 
         self.assertEqual((code, out.strip()), (0, str(self.path)), err)
 
-    def test_todo_close_takes_a_reference(self):
-        self.run_cli("todo", "new", "Review PR 3", "-p", "api")
+    def test_epic_close_takes_a_reference(self):
+        self.run_cli("epic", "new", "Login rework", "-p", "api")
 
-        code, _, err = self.run_cli("todo", "close", "api:2")
+        code, _, err = self.run_cli("epic", "close", "api:2")
 
         self.assertEqual(code, 0, err)
 
-    def test_issue_command_on_a_todo_reference_fails(self):
-        self.run_cli("todo", "new", "Review PR 3", "-p", "api")
+    def test_issue_command_on_an_epic_reference_fails(self):
+        self.run_cli("epic", "new", "Login rework", "-p", "api")
 
         code, _, err = self.run_cli("issue", "close", "api:2")
 

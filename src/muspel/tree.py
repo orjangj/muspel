@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
+from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, dump_frontmatter, note_id, parse_note
 from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -391,28 +391,9 @@ class Tree:
             return []
         return sorted(p for p in folder.rglob("*.md") if p.name != "README.md")
 
-    def _dated(self, kind, cls):
-        result = []
-        for name in self.projects():
-            for path in self._notes(name, kind):
-                meta, title, body = self._parse(path)
-                if meta is not None:
-                    result.append(cls(path=path, project=name, title=title or path.stem, meta=meta, body=body))
-        return result
-
-    def _unmigrated(self, kind):
-        return [p for name in self.projects() for p in self._notes(name, kind) if self._parse(p)[0] is None]
-
-    def todos(self, epics=None):
-        """The todos. epics: the realm's epics when the caller has them, for the due dates todos inherit."""
-        todos = self._dated("todos", Todo)
-        dues = self._epic_dues(epics)
-        for todo in todos:
-            todo.inherited_due = self._inherited_due(todo.path, todo.meta, dues)
-        return todos
-
-    def unmigrated_todos(self):
-        return self._unmigrated("todos")
+    def old_todo_files(self):
+        """Notes in a project's todos folder, from before todos became tasks."""
+        return [p for name in self.projects() for p in self._notes(name, "todos")]
 
     def epics(self):
         """The issues of type epic, from each project's issues folder."""

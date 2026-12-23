@@ -1,6 +1,5 @@
 """Commands that change the tree: new issues, repo links, pruning; and the JSON list."""
 
-import datetime
 import json
 import os
 import re
@@ -19,7 +18,6 @@ from muspel.model import (
     TYPES,
     Epic,
     Issue,
-    Todo,
     dump_frontmatter,
     is_one_line,
     json_value,
@@ -380,19 +378,18 @@ class Notes:
     """Every note of the realm, loaded once for one command, with the index and refs the JSON builders need."""
 
     issues: list
-    todos: list
     epics: list
     drafts: list
-    by_path: dict  # a NoteIndex of the issues and todos
+    by_path: dict  # a NoteIndex of the issues
     refs: dict  # {resolved path: `<project>:<id>`} of every note that has an id
 
 
 def load_notes(tree):
     epics = tree.epics()
-    issues, todos = tree.issues(epics=epics), tree.todos(epics=epics)
+    issues = tree.issues(epics=epics)
     drafts = tree.drafts(issues=issues, epics=epics)
-    refs = {n.path.resolve(): n.ref for n in [*issues, *todos, *epics] if n.ref}
-    return Notes(issues, todos, epics, drafts, note_index(tree, [*issues, *todos]), refs)
+    refs = {n.path.resolve(): n.ref for n in [*issues, *epics] if n.ref}
+    return Notes(issues, epics, drafts, note_index(tree, issues), refs)
 
 
 def list_json(
@@ -439,9 +436,10 @@ def _with_status(notes, status, include_closed, by_path):
 
 
 def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
-    """Epics, issues and todos in one document, each list as its own `list` command gives it, with the issues by
-    project, section and rank; drafts are among the issues and epics. sort: a key of SORTS, applied to each list.
-    types: only issues of these types or subtypes, and no epics or todos."""
+    """Epics and issues in one document, each list as its own `list` command gives it, with the issues by project,
+    section and rank; drafts are among the issues and epics. sort: a key of SORTS, applied to each list. types: only
+    issues of these types or subtypes, and no epics. `todos` stays an empty list until the next JSON version drops
+    it."""
     notes = load_notes(tree)
     kwargs = {"project": project, "status": status, "include_closed": include_closed, "notes": notes}
     section = {plan: n for n, plan in enumerate(PLANS)}
@@ -451,9 +449,9 @@ def notes_json(tree, project=None, status=None, include_closed=False, sort="rank
         **json_header(tree.root),
         "epics": [] if types else json.loads(epics_json(tree, **kwargs))["epics"],
         "issues": issues,
-        "todos": [] if types else json.loads(todos_json(tree, **kwargs))["todos"],
+        "todos": [],
     }
-    for kind in ("epics", "issues", "todos"):
+    for kind in ("epics", "issues"):
         data[kind] = _sorted(data[kind], sort)
     return json.dumps(data, indent=2)
 
@@ -469,24 +467,8 @@ def resolve_issue(tree, arg, cwd):
     raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
 
 
-TODO_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?todos:\d+$")
-
-
-def resolve_todo(tree, arg, cwd):
-    """A todo from a reference (`api:todos:1`, `todos:2`) or a note path, relative to cwd."""
-    if not TODO_REF.match(arg) and ID_REF.match(arg):
-        return _ref_of_kind(tree, arg, Todo, "a todo")
-    path = resolve_ref(tree, arg) if TODO_REF.match(arg) else (Path(cwd) / arg).resolve()
-    for todo in tree.todos():
-        if todo.path.resolve() == path:
-            return todo
-    raise MuspelError(f"'{arg}' is not a todo note in {tree.root}")
-
-
 def _note_path(tree, arg, cwd):
-    """The path of an issue or todo note, from a reference or a path relative to cwd."""
-    if TODO_REF.match(arg):
-        return resolve_todo(tree, arg, cwd).path
+    """The path of an issue note, from a reference or a path relative to cwd."""
     if REF.match(arg):
         return resolve_issue(tree, arg, cwd).path
     if ID_REF.match(arg):
@@ -533,7 +515,7 @@ def drafts_json(tree, project=None, notes=None):
         tree.require_project(project)
         drafts = [e for e in drafts if e.project == project]
     drafts.sort(key=draft_key)
-    children = [*notes.issues, *notes.todos]
+    children = notes.issues
     epics = [e.to_json(tree.root, *epic_progress(e, children)) for e in drafts if isinstance(e, Epic)]
     issues = json.loads(issues_json(tree, [d for d in drafts if isinstance(d, Issue)], notes=notes))["issues"]
     return json.dumps({**json_header(tree.root), "epics": epics, "issues": issues}, indent=2)
@@ -561,18 +543,11 @@ def _parent_path(tree, arg, cwd):
     if REF.match(arg):
         return resolve_issue(tree, arg, cwd).path
     if ID_REF.match(arg):
-        note = _ref_note(tree, arg)
-        if isinstance(note, Todo):
-            raise MuspelError(f"{arg} is a todo; a parent is an epic or an issue")
-        return note.path
+        return _ref_note(tree, arg).path
     path = (Path(cwd) / arg).resolve()
     if any(n.path.resolve() == path for n in [*tree.epics(), *tree.issues()]):
         return path
     raise MuspelError(f"'{arg}' is not an epic or issue note in {tree.root}")
-
-
-def _parent_of_todo(tree, arg, base_dir, cwd):
-    return _relative(_parent_path(tree, arg, cwd), base_dir)
 
 
 def _new_note_path(folder, title, number):
@@ -589,7 +564,7 @@ def _free_path(path):
 
 
 def _project_notes(tree, project):
-    return [n for n in [*tree.issues(), *tree.todos(), *tree.epics()] if n.project == project]
+    return [n for n in [*tree.issues(), *tree.epics()] if n.project == project]
 
 
 def _next_id(tree, project):
@@ -661,77 +636,16 @@ def number_notes(tree, dry_run=False, touched=None):
     return numbered
 
 
-def _write_todo_fields(tree, todo, updates):
-    """Validate a todo with updates applied; write them only when they add no error."""
-    from muspel.check import validate_todo
-
-    before = set(validate_todo(todo))
-    added = [e for e in validate_todo(replace(todo, meta={**todo.meta, **updates})) if e not in before]
-    if added:
-        raise MuspelError("; ".join(added))
-    set_fields(todo.path, updates)
+def close_epic(epic, today, wontfix=False):
+    if not epic.is_open:
+        raise MuspelError(f"{epic.path.name} is already {epic.status}")
+    set_fields(epic.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
 
 
-def new_todo(tree, project, title, today, due="", parent=None, blocked_by=(), cwd=None):
-    from muspel.check import validate_todo
-
-    tree.require_project(project)
-    cwd = cwd or tree.root
-    if due and parse_date(due) is None:
-        raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
-    folder = tree.project_dir(project) / "todos"
-    number = _next_id(tree, project)
-    path = _new_note_path(folder, title, number)
-    meta = {
-        "id": number,
-        "status": "open",
-        "since": today.isoformat(),
-        "created": today.isoformat(),
-        "due": due or "",
-        "parent": _parent_of_todo(tree, parent, folder, cwd) if parent else "",
-        "blocked_by": [_blocker(tree, b, folder, cwd) for b in blocked_by],
-    }
-    errors = validate_todo(Todo(path=path, project=project, title=title, meta=meta, body=""))
-    if errors:
-        raise MuspelError("; ".join(errors))
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n## Done when\n")
-    _take_ids(tree, project, number + 1)
-    return path
-
-
-def edit_todo(tree, todo, due=None, parent=None, blocked_by=None, add_blocked_by=(), cwd=None):
-    """Change a todo's due date, parent or blockers. '' clears due and parent; an empty blocked_by clears the
-    list."""
-    cwd = cwd or tree.root
-    base = todo.path.parent
-    updates = {}
-    if due is not None:
-        updates["due"] = due
-    if parent is not None:
-        updates["parent"] = _parent_of_todo(tree, parent, base, cwd) if parent else ""
-    if blocked_by is not None or add_blocked_by:
-        current = [] if blocked_by is not None else list(todo.blocked_by)
-        for arg in [*(blocked_by or []), *add_blocked_by]:
-            blocker = _blocker(tree, arg, base, cwd)
-            if blocker not in current:
-                current.append(blocker)
-        updates["blocked_by"] = current
-    if not updates:
-        raise MuspelError("nothing to change; see `muspel todo edit --help`")
-    _write_todo_fields(tree, todo, updates)
-
-
-def close_todo(todo, today, wontfix=False):
-    if not todo.is_open:
-        raise MuspelError(f"{todo.path.name} is already {todo.status}")
-    set_fields(todo.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
-
-
-def reopen_todo(todo, today):
-    if todo.is_open:
-        raise MuspelError(f"{todo.path.name} is already open")
-    set_fields(todo.path, {"status": "open", "since": today.isoformat()})
+def reopen_epic(epic, today):
+    if epic.is_open:
+        raise MuspelError(f"{epic.path.name} is already open")
+    set_fields(epic.path, {"status": "open", "since": today.isoformat()})
 
 
 def new_epic(tree, project, title, today, due="", scores=None):
@@ -805,7 +719,7 @@ def edit_epic(epic, due=None, scores=None):
 
 def epics_json(tree, project=None, status=None, include_closed=False, children=False, sort="rank", notes=None):
     """Open epics, or all with include_closed, or those with one status. children: add each epic's issues, by
-    rank, then its todos, by due date; closed ones only with include_closed."""
+    rank; closed ones only with include_closed."""
     notes = notes or load_notes(tree)
     epics = list(notes.epics)
     if project:
@@ -815,7 +729,7 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
         epics = [e for e in epics if e.status == status]
     elif not include_closed:
         epics = [e for e in epics if e.is_open]
-    children_of = [*notes.issues, *notes.todos]
+    children_of = notes.issues
     epics.sort(key=lambda e: (e.project, *epic_key(e)))
     rows = [e.to_json(tree.root, *epic_progress(e, children_of)) for e in epics]
     if children:
@@ -832,7 +746,6 @@ def _child_rows(tree, epic, notes, include_closed):
         (n for n in shown if isinstance(n, Issue)),
         key=lambda i: (section.get(i.plan, len(PLANS)), rank_key(i, by_path)),
     )
-    todos = sorted((n for n in shown if isinstance(n, Todo)), key=_todo_key)
     return [
         {
             "kind": "issue",
@@ -845,22 +758,7 @@ def _child_rows(tree, epic, notes, include_closed):
             "priority": i.priority,
         }
         for i in issues
-    ] + [
-        {
-            "kind": "todo",
-            "ref": c.ref,
-            "path": str(c.path.relative_to(tree.root)),
-            "title": c.title,
-            "status": c.status,
-            "blocked": c.is_open and bool(open_blockers(c, by_path)),
-            "due": json_value("due", c.meta.get("due")),
-        }
-        for c in todos
     ]
-
-
-def _todo_key(todo):
-    return (todo.project, todo.due is None, todo.due or datetime.date.min, todo.title)
 
 
 def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
@@ -893,22 +791,6 @@ def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
     if touched is not None:
         touched.write(issue.path)
     return issue.path
-
-
-def todos_json(tree, project=None, status=None, include_closed=False, parent=None, sort="rank", notes=None):
-    """Open todos, or all with include_closed, or those with one status. parent: an epic's path; only its todos."""
-    notes = notes or load_notes(tree)
-    todos = list(notes.todos) if parent is None else epic_children(parent, notes.todos)
-    if project:
-        tree.require_project(project)
-        todos = [c for c in todos if c.project == project]
-    todos = _with_status(todos, status, include_closed, notes.by_path)
-    todos.sort(key=_todo_key)
-    rows = []
-    for c in todos:
-        blockers = open_blockers(c, notes.by_path) if c.is_open else []
-        rows.append({**c.to_json(tree.root, blockers), "open_blocker_refs": blocker_refs(c, blockers, notes.refs)})
-    return json.dumps({**json_header(tree.root), "todos": _sorted(rows, sort)}, indent=2)
 
 
 def set_fields(path, updates):
@@ -1074,7 +956,7 @@ def _repoint(tree, old, new, touched):
         if rewritten != text:
             md.write_text(rewritten)
             touched.write(md)
-    for note in [*tree.issues(), *tree.todos()]:
+    for note in tree.issues():
         if note.path.resolve() == old:
             continue
         updates = {}
@@ -1105,7 +987,7 @@ def referrers(tree, path):
         links = (t for t in LINK.findall(md.read_text()) if "://" not in t)
         if any((md.parent / t).resolve() == target for t in links):
             found.append(md)
-    for note in [*tree.issues(), *tree.todos()]:
+    for note in tree.issues():
         named = [n for n in (note.parent, *note.blocked_by) if n and "://" not in n]
         if note.path not in found and any((note.path.parent / n).resolve() == target for n in named):
             found.append(note.path)
@@ -1144,7 +1026,7 @@ def merge_note(tree, note, other, today, touched=None):
     text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     new.write_text(text)
     blockers = getattr(note, "blocked_by", [])
-    if isinstance(other, (Issue, Todo)):
+    if isinstance(other, Issue):
         current = parse_note(new.read_text())[0].get("blocked_by") or []
         carried = [b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in blockers]
         kept = []
@@ -1160,7 +1042,7 @@ def merge_note(tree, note, other, today, touched=None):
 
 
 def retitle(tree, note, title, keep_name=False, touched=None):
-    """Set the `# ` heading of an issue, todo or epic to title and, unless keep_name, rename its file to
+    """Set the `# ` heading of an issue or epic to title and, unless keep_name, rename its file to
     `<id>-<slug of title>.md`, rewriting links, parent and blocked_by that name it. Returns the note's path.
     The same title changes nothing."""
     title = title.strip()
@@ -1311,7 +1193,7 @@ class Fetched:
 def fetch_upstream(tree, today):
     """Read the state of every URL that open notes link to (blocked_by, upstream) into the realm's cache, and report
     what changed. Upstream is only read, and no note changes: a closed blocker stays in blocked_by as history."""
-    notes = [n for n in [*tree.issues(), *tree.todos()] if n.is_open]
+    notes = [n for n in tree.issues() if n.is_open]
     urls = [b for n in notes for b in n.blocked_by if "://" in b]
     urls += [i.upstream for i in notes if getattr(i, "upstream", "")]
     cache = upstream.read_cache(tree.root)

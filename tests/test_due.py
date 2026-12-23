@@ -163,11 +163,6 @@ class DueCliTest(EpicTestCase):
 
         self.assertNotIn("DUE", self.cli_ok("issue", "list").splitlines()[0])
 
-    def test_todo_list_shows_signed_days(self):
-        self.todo("Renew", "--due", days(0))
-
-        self.assertIn("0d", self.cli_ok("todo", "list"))
-
     def test_issue_list_json_keeps_the_date_and_gives_effective_due(self):
         self.epic("Release", "--due", days(5))
         self.issue("Child", "--parent", "api:1")

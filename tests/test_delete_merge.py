@@ -60,13 +60,6 @@ class DeleteTest(EpicTestCase):
         self.assertEqual(code, 2)
         self.assertIn("2-child.md", err)
 
-    def test_todo_delete_removes_the_note(self):
-        self.todo("Chore")
-
-        self.cli_ok("todo", "delete", "api:1")
-
-        self.assertEqual(self.notes("todos"), [])
-
 
 class MergeTest(EpicTestCase):
     """`merge NOTE --into OTHER`: OTHER keeps its fields and gains NOTE's text; links to NOTE point to OTHER."""
@@ -122,8 +115,8 @@ class MergeTest(EpicTestCase):
 
         self.assertEqual(code, 2)
 
-    def test_issue_merge_into_a_todo_is_refused(self):
-        self.todo("Chore")
+    def test_issue_merge_into_an_epic_is_refused(self):
+        self.epic("Chore")
 
         code, _, _ = self.run_cli("issue", "merge", "api:2", "--into", "api:3")
 

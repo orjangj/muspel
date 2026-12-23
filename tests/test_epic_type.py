@@ -68,14 +68,6 @@ class EpicTypeTest(EpicTestCase):
 
         self.assertEqual(self.errors(child), [])
 
-    def test_issue_with_a_todo_as_parent_is_an_error(self):
-        todo = self.todo("Review PR 17")
-        child = self.issue("Rotate keys")
-        text = child.read_text().replace("parent:\n", f"parent: ../todos/{todo.name}\n")
-        child.write_text(text)
-
-        self.assertIn(f"parent '../todos/{todo.name}' is not an epic note", self.errors(child))
-
     def test_epic_with_a_plan_is_an_error(self):
         path = self.epic("Login rework")
         path.write_text(path.read_text().replace("plan:\n", "plan: now\n"))

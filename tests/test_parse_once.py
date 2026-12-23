@@ -15,7 +15,7 @@ class ParseOnceTest(CliTestCase):
         self.ok("epic", "new", "-p", "api", "Checkout")
         self.ok("issue", "new", "-p", "api", "task", "First")
         self.ok("issue", "new", "-p", "api", "task", "Second", "--blocked-by", "api:2")
-        self.ok("todo", "new", "Renew cert", "-p", "api")
+        self.ok("issue", "new", "-p", "api", "task", "Renew cert", "--due", "2027-01-15")
         self.ok("draft", "new", "-p", "api", "An idea")
 
     def ok(self, *args):
@@ -42,7 +42,7 @@ class ParseOnceTest(CliTestCase):
 
     def test_list_loads_each_kind_of_note_once(self):
         calls = {}
-        for kind in ("issues", "todos", "epics", "drafts"):
+        for kind in ("issues", "epics", "drafts"):
             calls[kind] = mock.patch.object(Tree, kind, autospec=True, side_effect=getattr(Tree, kind))
         mocks = {kind: patch.start() for kind, patch in calls.items()}
         self.addCleanup(mock.patch.stopall)
@@ -59,7 +59,7 @@ class ParseOnceTest(CliTestCase):
 
         titles = sorted(i.title for i in tree.issues())
 
-        self.assertEqual(titles, ["An idea", "First, renamed", "Second"])  # a draft is an issue
+        self.assertEqual(titles, ["An idea", "First, renamed", "Renew cert", "Second"])  # a draft is an issue
 
     def test_changing_a_returned_note_does_not_change_the_next_read(self):
         tree = Tree(self.root)

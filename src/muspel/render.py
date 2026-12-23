@@ -26,14 +26,12 @@ SECTION_TITLES = {
     "next": "Next",
     "backlog": "Backlog",
     "epics": "Epics",
-    "todos": "Todos",
 }
-TODOS = "todos"
 EPICS = "epics"
 DRAFTS = "drafts"
 # A roadmap row: rank, then an optional `<project>:<id>` cell (rows written before ids have none), then the link.
 ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\]\(([^)]+)\)")
-MOVE_SECTIONS = ["drafts", *PLANS, "todos"]
+MOVE_SECTIONS = ["drafts", *PLANS]
 
 
 def text_table(headers, rows, width=None, cut=-1):
@@ -283,25 +281,25 @@ def note_index(tree, notes):
     return NoteIndex(notes, closed_urls(tree.root))
 
 
-def open_blockers(todo, by_path):
-    """The blockers of an issue or todo that are still open: a URL unless the cache read it as closed, a note while
+def open_blockers(note, by_path):
+    """The blockers of an issue that are still open: a URL unless the cache read it as closed, a note while
     it is open or missing."""
     result = []
-    for blocker in todo.blocked_by:
+    for blocker in note.blocked_by:
         if "://" in blocker:
             if blocker not in by_path.closed_urls:
                 result.append(blocker)
             continue
-        note = by_path.get((todo.path.parent / blocker).resolve())
+        note = by_path.get((note.path.parent / blocker).resolve())
         if note is None or note.is_open:
             result.append(blocker)
     return result
 
 
 def unblocked_by(tree, path):
-    """Open issues and todos that list the note at path in blocked_by and have no open blocker left, sorted by
+    """Open issues that list the note at path in blocked_by and have no open blocker left, sorted by
     project and title. Call after the note at path is closed."""
-    notes = [*tree.issues(), *tree.todos()]
+    notes = tree.issues()
     by_path = note_index(tree, notes)
     target = Path(path).resolve()
     waiting = [
@@ -312,40 +310,17 @@ def unblocked_by(tree, path):
     return sorted((n for n in waiting if not open_blockers(n, by_path)), key=lambda n: (n.project, n.title))
 
 
-def _blocker_cell(todo, blockers, by_path, base):
+def _blocker_cell(note, blockers, by_path, base):
     cells = []
     for blocker in blockers:
         if "://" in blocker:
             tail = blocker.rstrip("/").rsplit("/", 1)[-1]
             cells.append(upstream_label(blocker) if tail.isdigit() else f"[{blocker}]({blocker})")
             continue
-        target = (todo.path.parent / blocker).resolve()
-        note = by_path.get(target)
-        cells.append(f"[{note.title if note else target.stem}]({link(target, base)})")
+        target = (note.path.parent / blocker).resolve()
+        found = by_path.get(target)
+        cells.append(f"[{found.title if found else target.stem}]({link(target, base)})")
     return ", ".join(cells)
-
-
-def _todo_key(todo, by_path):
-    return (bool(open_blockers(todo, by_path)), todo.due is None, todo.due or datetime.date.min, todo.title)
-
-
-def _todos_section(todos, base, by_path, with_projects=False):
-    chosen = sorted((c for c in todos if c.is_open), key=lambda c: _todo_key(c, by_path))
-    if not chosen:
-        return ""
-    head = ["#", "ID", "Todo"] + (["Project"] if with_projects else []) + ["Due", "Parent", "Blocked by"]
-    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-    for rank, todo in enumerate(chosen, 1):
-        cells = [str(rank), todo.ref, f"[{todo.title}]({link(todo.path, base)})"]
-        if with_projects:
-            cells.append(todo.project)
-        cells += [
-            todo.due.isoformat() if todo.due else "",
-            _parent_cell(todo, by_path, base),
-            _blocker_cell(todo, open_blockers(todo, by_path), by_path, base),
-        ]
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n\n## Todos\n\n" + "\n".join(lines)
 
 
 def epic_children(epic_path, notes):
@@ -355,7 +330,7 @@ def epic_children(epic_path, notes):
 
 
 def epic_progress(epic, notes):
-    """(done, total) over the issues and todos whose parent is the epic; a closed child counts as done."""
+    """(done, total) over the issues whose parent is the epic; a closed child counts as done."""
     children = epic_children(epic.path, notes)
     return sum(1 for n in children if not n.is_open), len(children)
 
@@ -399,24 +374,19 @@ def _drafts_section(drafts, base):
     return f"## {SECTION_TITLES[DRAFTS]} ({len(chosen)})\n\n{table}\n\n"
 
 
-def project_block(tree, project, issues, by_path, todos=(), epics=(), drafts=()):
+def project_block(tree, project, issues, by_path, epics=(), drafts=()):
     base = tree.project_dir(project)
     sections = _drafts_section([e for e in drafts if e.project == project], base) + _sections(
         [i for i in issues if _belongs_to(i, project)], PLANS, base, by_path
     )
     own_epics = [e for e in epics if e.project == project]
-    return (
-        sections
-        + _epics_section(own_epics, base, [*issues, *todos])
-        + _todos_section([c for c in todos if c.project == project], base, by_path)
-    )
+    return sections + _epics_section(own_epics, base, issues)
 
 
-def global_block(tree, issues, by_path, todos=(), epics=(), drafts=()):
+def global_block(tree, issues, by_path, epics=(), drafts=()):
     parts = [
         _sections(issues, ["now", "next"], tree.root, by_path, with_projects=True)
-        + _epics_section(epics, tree.root, [*issues, *todos], with_projects=True)
-        + _todos_section(todos, tree.root, by_path, with_projects=True)
+        + _epics_section(epics, tree.root, issues, with_projects=True)
     ]
     rows = ["| Project | Drafts | Now | Next | Backlog | Description |", "|---|---|---|---|---|---|"]
     for name in tree.projects():
@@ -684,10 +654,9 @@ def generate(tree, today, check=False, prune=False):
             deleted.append(item.path)
             linked_from[item.path] = item.linked_from
         issues = [i for i in issues if i.path not in deleted]
-    todos = tree.todos()
     epics = tree.epics()
     drafts = tree.drafts(issues=issues, epics=epics)
-    by_path = note_index(tree, [*issues, *todos, *epics])
+    by_path = note_index(tree, [*issues, *epics])
     since = today - datetime.timedelta(days=tree.config.retention_days)
     window = f"Closed in the last {_plural(tree.config.retention_days, 'day')}."  # a date here would change daily
 
@@ -698,16 +667,16 @@ def generate(tree, today, check=False, prune=False):
     for name in tree.projects():
         folder = tree.project_dir(name)
         roadmap = folder / "ROADMAP.md"
-        outputs[roadmap] = project_roadmap(tree, name, project_block(tree, name, issues, by_path, todos, epics, drafts))
+        outputs[roadmap] = project_roadmap(tree, name, project_block(tree, name, issues, by_path, epics, drafts))
         result = history(tree, project=name, since=since, issues=issues)
         outputs[folder / "HISTORY.md"] = "<!-- Generated by muspel; edit the issue notes, not this file -->\n" + (
             history_markdown(result, folder, title=f"{name} history", period=window)
         )
     roadmap = tree.root / "ROADMAP.md"
-    outputs[roadmap] = f"# Roadmap\n\n{BEGIN}\n{global_block(tree, issues, by_path, todos, epics, drafts)}\n{END}\n"
+    outputs[roadmap] = f"# Roadmap\n\n{BEGIN}\n{global_block(tree, issues, by_path, epics, drafts)}\n{END}\n"
 
     changed = [path for path, text in outputs.items() if current(path) != text]
-    notes = {n.path.resolve(): n for n in [*tree.issues(), *todos]}
+    notes = {n.path.resolve(): n for n in tree.issues()}
     moves = []
     for name in tree.projects():
         roadmap = tree.project_dir(name) / "ROADMAP.md"
@@ -744,20 +713,20 @@ def roadmap_rows(tree, project, plan):
 
 
 def resolve_ref(tree, ref):
-    """`<project>:<now|next|backlog|epics|todos>:<n>` or `<now|next|epics|todos>:<n>`, read from the roadmap as
+    """`<project>:<drafts|now|next|backlog|epics>:<n>` or `<now|next|epics>:<n>`, read from the roadmap as
     last generated."""
     parts = ref.split(":")
     if len(parts) == 3:
         project, plan, rank = parts
         tree.require_project(project)
-        plans = [DRAFTS, *PLANS, EPICS, TODOS]
+        plans = [DRAFTS, *PLANS, EPICS]
     elif len(parts) == 2:
         project = None
         plan, rank = parts
-        plans = ["now", "next", EPICS, TODOS]
+        plans = ["now", "next", EPICS]
     else:
         raise MuspelError(
-            f"reference '{ref}' must be <project>:<now|next|backlog|epics|todos>:<n> or <now|next|epics|todos>:<n>"
+            f"reference '{ref}' must be <project>:<drafts|now|next|backlog|epics>:<n> or <now|next|epics>:<n>"
         )
     if plan not in plans or not rank.isdigit():
         raise MuspelError(f"reference '{ref}': section must be one of {plans} and the rank a number")

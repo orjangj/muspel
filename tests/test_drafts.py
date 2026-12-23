@@ -380,13 +380,13 @@ class DraftDeleteMergeTest(DraftTestCase):
 
         self.assertFalse(draft.exists())
 
-    def test_merge_into_a_todo_appends_the_text(self):
+    def test_merge_into_a_task_appends_the_text(self):
         self.draft(body="\nAlso seen on logout.\n")
-        todo = self.root / self.ok("todo", "new", "-p", "api", "Ask about sessions").strip()
+        task = self.root / self.ok("issue", "new", "-p", "api", "task", "Ask about sessions").strip()
 
         self.ok("draft", "merge", "api:1", "--into", "api:2")
 
-        self.assertIn("Also seen on logout.", todo.read_text())
+        self.assertIn("Also seen on logout.", task.read_text())
 
 
 class DraftSessionStartTest(DraftTestCase):

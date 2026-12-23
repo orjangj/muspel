@@ -4,7 +4,7 @@ from tests.test_epics import EpicTestCase
 
 
 class RetitleTest(EpicTestCase):
-    """`edit --title` on issues, todos and epics: the heading changes, and the file follows unless --keep-name."""
+    """`edit --title` on issues and epics: the heading changes, and the file follows unless --keep-name."""
 
     def setUp(self):
         super().setUp()
@@ -59,13 +59,6 @@ class RetitleTest(EpicTestCase):
         self.assertTrue(data["path"].endswith("1-new-gate.md"))
         self.assertTrue(any(p.endswith("1-old-gate.md") for p in data["removed"]))
         self.assertTrue(any(p.endswith("2-waiter.md") for p in data["written"]))
-
-    def test_todo_edit_title_renames_file(self):
-        self.todo("Old todo")
-
-        self.cli_ok("todo", "edit", "api:3", "--title", "New todo")
-
-        self.assertEqual(self.notes("todos"), ["3-new-todo.md"])
 
     def test_epic_edit_title_renames_file_and_repoints_children(self):
         self.epic("Old epic")

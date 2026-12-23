@@ -15,7 +15,7 @@ class JsonRealmTest(CliTestCase):
         for title in ("First", "Second", "Third", "Fourth", "Fifth"):
             self.ok("issue", "new", "-p", "api", "task", title)
         self.ok("issue", "close", "api:6")
-        self.ok("todo", "new", "Renew cert", "-p", "api")
+        self.ok("issue", "new", "-p", "api", "task", "Renew cert")
         self.ok("draft", "new", "-p", "api", "An idea")
         self.ok("draft", "new", "-p", "api", "Another idea")
 
@@ -34,14 +34,13 @@ class JsonRealmTest(CliTestCase):
             ("list",),
             ("issue", "list"),
             ("issue", "search", "First"),
-            ("todo", "list"),
             ("epic", "list"),
             ("draft", "list"),
             ("project", "list"),
             ("history",),
             ("forge", "--check"),
             ("issue", "edit", "api:2", "--title", "First, renamed"),
-            ("todo", "edit", "api:7", "--title", "Renew certs"),
+            ("issue", "edit", "api:7", "--title", "Renew certs"),
             ("draft", "edit", "api:8", "--title", "An idea, renamed"),
             ("epic", "edit", "api:1", "--title", "Checkout flow"),
             ("issue", "transfer", "api:3", "web"),

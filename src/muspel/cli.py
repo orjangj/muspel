@@ -16,15 +16,14 @@ from muspel.ops import (
     SUBTYPE_TO_TYPE,
     Touched,
     apply_link,
+    close_epic,
     close_issue,
-    close_todo,
     convert_draft,
     delete_note,
     drafts_json,
     edit_epic,
     edit_issue,
     edit_project,
-    edit_todo,
     epic_from_issue,
     epics_json,
     fetch_upstream,
@@ -36,19 +35,16 @@ from muspel.ops import (
     new_draft,
     new_epic,
     new_issue,
-    new_todo,
     notes_json,
     plan_link,
     projects_json,
+    reopen_epic,
     reopen_issue,
-    reopen_todo,
     resolve_draft,
     resolve_epic,
     resolve_issue,
-    resolve_todo,
     retitle,
     search_issues,
-    todos_json,
     transfer_issue,
     which_project,
 )
@@ -112,12 +108,11 @@ ROOT_HELP = (
     "`muspel realm which`)"
 )
 ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> or <now|next>:<n>) or a note path"
-TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"
 EPIC_HELP = "an id (<project>:<id>), a rank (<project>:epics:<n> or epics:<n>) or a note path"
 DRAFT_HELP = "an id (<project>:<id>), a rank (<project>:drafts:<n>) or a note path"
 CONVERT_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
-BLOCKER_HELP = "a note it waits for (issue or todo: a reference or a path) or a URL; repeatable"
+BLOCKER_HELP = "an issue it waits for (a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
@@ -171,7 +166,7 @@ def build_parser():
     p.add_argument("--json", action="store_true")
 
     # Projects.
-    p = command(top, "list", "list epics, issues and todos in one table")
+    p = command(top, "list", "list epics and issues in one table")
     p.add_argument("-p", "--project", help="only this project; every project by default")
     p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
     p.add_argument("--all", action="store_true", help=ALL_HELP)
@@ -271,45 +266,6 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the new path and every file written and removed")
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
 
-    # Todos.
-    group = command(top, "todo", "create, change and find todos: dated work outside the ranking")
-    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(sub, "new", "write a new todo note and print its path")
-    p.add_argument("title")
-    p.add_argument("-p", "--project", help=PROJECT_HELP)
-    p.add_argument("--due", default="", metavar="YYYY-MM-DD")
-    p.add_argument("--parent", metavar="ISSUE|EPIC", help="the issue or epic it serves: a reference or a note path")
-    p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
-    p = command(sub, "show", "print todo notes")
-    p.add_argument("todos", nargs="+", metavar="todo", help=TODO_HELP)
-    p.add_argument("--path", action="store_true", help="print only the path")
-    p = command(sub, "list", "list todos, by due date")
-    p.add_argument("-p", "--project")
-    p.add_argument("--status", choices=LIST_STATUSES, help=STATUS_FILTER_HELP)
-    p.add_argument("--all", action="store_true", help=ALL_HELP)
-    p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
-    p.add_argument("--parent", metavar="EPIC", help=PARENT_FILTER_HELP)
-    p.add_argument("--json", action="store_true")
-    p = command(sub, "edit", "change due date, parent or blockers; validated before anything is written")
-    p.add_argument("todo", help=TODO_HELP)
-    p.add_argument("--due", metavar="YYYY-MM-DD", help="'' to clear")
-    p.add_argument("--parent", metavar="ISSUE|EPIC", help="a reference or a note path; '' to clear")
-    p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
-    p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
-    _title_options(p)
-    p = command(sub, "close", "close a todo: set status and since")
-    p.add_argument("todo", help=TODO_HELP)
-    p.add_argument("--wontfix", action="store_true", help="close as won't do")
-    p = command(sub, "delete", "delete a todo nothing links to; merge it instead when its text matters")
-    p.add_argument("todo", help=TODO_HELP)
-    p.add_argument("--json", action="store_true", help="print the file removed")
-    p = command(sub, "merge", "merge a todo into another: its text is appended, links to it are repointed")
-    p.add_argument("todo", help=TODO_HELP)
-    p.add_argument("--into", required=True, metavar="TODO", help="the todo that stays")
-    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
-    p = command(sub, "reopen", "reopen a closed todo")
-    p.add_argument("todo", help=TODO_HELP)
-
     # Drafts.
     group = command(
         top, "draft", "write down ideas and findings to triage later, and convert them into issues or epics"
@@ -343,11 +299,11 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the file removed")
     p = command(sub, "merge", "merge a draft into any note: its text is appended, links to it are repointed")
     p.add_argument("draft", help=DRAFT_HELP)
-    p.add_argument("--into", required=True, metavar="NOTE", help="the issue, todo, epic or draft that stays")
+    p.add_argument("--into", required=True, metavar="NOTE", help="the issue, epic or draft that stays")
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
 
     # Epics.
-    group = command(top, "epic", "create, change and find epics: groups of issues and todos that serve one goal")
+    group = command(top, "epic", "create, change and find epics: groups of issues that serve one goal")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "new", "write a new epic note and print its path")
     p.add_argument("title")
@@ -362,7 +318,7 @@ def build_parser():
     p.add_argument("--status", choices=STATUSES, help="only notes with this status")
     p.add_argument("--all", action="store_true", help=ALL_HELP)
     p.add_argument("--sort", choices=list(SORTS), default="rank", help=SORT_HELP)
-    p.add_argument("--children", action="store_true", help="list each epic's issues, then its todos, below it")
+    p.add_argument("--children", action="store_true", help="list each epic's issues below it")
     p.add_argument("--json", action="store_true")
     p = command(sub, "edit", "change the due date, score or title; validated before anything is written")
     p.add_argument("epic", help=EPIC_HELP)
@@ -436,8 +392,8 @@ def _edit_fields(args, edit):
 
 
 def _note_of_any_kind(tree, arg, cwd):
-    """The issue, todo or epic that arg names, so merge can refuse a target of another kind by name."""
-    for resolve in (resolve_issue, resolve_todo, resolve_epic, resolve_draft):
+    """The issue, epic or draft that arg names, so merge can refuse a target of another kind by name."""
+    for resolve in (resolve_issue, resolve_epic, resolve_draft):
         try:
             return resolve(tree, arg, cwd)
         except MuspelError:
@@ -481,8 +437,8 @@ def _run_list(args, tree):
         return 0
     data = json.loads(text)
     rows, sources = [], []
-    for project in sorted({row["project"] for kind in ("epics", "issues", "todos") for row in data[kind]}):
-        for kind, key in (("epic", "epics"), ("issue", "issues"), ("todo", "todos")):
+    for project in sorted({row["project"] for kind in ("epics", "issues") for row in data[kind]}):
+        for kind, key in (("epic", "epics"), ("issue", "issues")):
             for row in data[key]:
                 if row["project"] != project:
                     continue
@@ -568,7 +524,7 @@ def _findings_json(tree, findings):
     errors = sum(1 for f in findings if f.level == "error")
     return {
         "issues": len(tree.issues()),
-        "todos": len(tree.todos()),
+        "todos": 0,  # until the next JSON version drops it
         "errors": errors,
         "warnings": len(findings) - errors,
         "findings": [
@@ -578,10 +534,9 @@ def _findings_json(tree, findings):
 
 
 def _findings_summary(tree, findings):
-    """`<n> issues[, <n> todos], <n> errors, <n> warnings`."""
+    """`<n> issues, <n> errors, <n> warnings`."""
     data = _findings_json(tree, findings)
-    counted = f"{data['issues']} issues, {data['todos']} todos" if data["todos"] else f"{data['issues']} issues"
-    return f"{counted}, {data['errors']} errors, {data['warnings']} warnings"
+    return f"{data['issues']} issues, {data['errors']} errors, {data['warnings']} warnings"
 
 
 def _print_fetched(result):
@@ -742,74 +697,6 @@ def _run_issue(args, tree, cwd, today, config_home):
     return 0
 
 
-def _run_todo(args, tree, cwd, today, config_home):
-    if args.action == "new":
-        project = args.project or which_project(tree, cwd, config_home=config_home)
-        if project is None:
-            raise MuspelError("no project given (-p), and this folder is not linked to a project")
-        path = new_todo(
-            tree, project, args.title, today, due=args.due, parent=args.parent, blocked_by=args.blocked_by, cwd=cwd
-        )
-        print(path)
-    elif args.action == "show":
-        for arg in args.todos:
-            path = resolve_todo(tree, arg, cwd).path
-            print(path if args.path else f"{path}\n\n{path.read_text()}")
-    elif args.action == "list":
-        text = todos_json(
-            tree,
-            project=args.project,
-            status=args.status,
-            include_closed=args.all,
-            parent=_epic_path(tree, args.parent, cwd),
-            sort=args.sort,
-        )
-        if args.json:
-            print(text)
-        else:
-            today = tree.today or datetime.date.today()
-            todos = json.loads(text)["todos"]
-            links = [link_text(c.get("open_blocker_refs", [])) for c in todos]
-            with_links = any(links)
-            rows = [
-                [_ref(c), _shown_status(c), _days(c.get("effective_due"), today), c["title"]]
-                + ([link_cell] if with_links else [])
-                for c, link_cell in zip(todos, links, strict=True)
-            ]
-            width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-            headers = ["ID", "STATUS", "DUE", "TITLE", *(["LINKS"] if with_links else [])]
-            print(text_table(headers, rows, width=width, cut=3))
-    elif args.action in ("delete", "merge"):
-        todo = resolve_todo(tree, args.todo, cwd)
-        other = _note_of_any_kind(tree, args.into, cwd) if args.action == "merge" else None
-        return _delete_or_merge(tree, todo, other, args, today)
-    else:
-        todo = resolve_todo(tree, args.todo, cwd)
-        if args.action == "edit":
-            blocked_by = None if args.blocked_by is None else [b for b in args.blocked_by if b]
-            _edit_fields(
-                args,
-                lambda: edit_todo(
-                    tree,
-                    todo,
-                    due=args.due,
-                    parent=args.parent,
-                    blocked_by=blocked_by,
-                    add_blocked_by=args.add_blocked_by,
-                    cwd=cwd,
-                ),
-            )
-            return _retitled(tree, resolve_todo(tree, str(todo.path), cwd), args) or 0
-        elif args.action == "close":
-            close_todo(todo, today, wontfix=args.wontfix)
-        else:
-            reopen_todo(todo, today)
-        print(todo.path)
-        if args.action == "close":
-            _print_unblocked(tree, todo.path)
-    return 0
-
-
 def _run_draft(args, tree, cwd, today, config_home):
     if args.action == "new":
         project = args.project or which_project(tree, cwd, config_home=config_home)
@@ -905,12 +792,12 @@ def _run_epic(args, tree, cwd, today, config_home):
             _edit_fields(args, lambda: edit_epic(epic, due=args.due, scores=dict(args.score)))
             return _retitled(tree, resolve_epic(tree, str(epic.path), cwd), args) or 0
         elif args.action == "close":
-            close_todo(epic, today, wontfix=args.wontfix)
+            close_epic(epic, today, wontfix=args.wontfix)
         else:
-            reopen_todo(epic, today)
+            reopen_epic(epic, today)
         print(epic.path)
         if args.action == "close":
-            for child in epic_children(epic.path, [*tree.issues(), *tree.todos()]):
+            for child in epic_children(epic.path, tree.issues()):
                 if child.is_open:
                     print(f'{child.project}: "{child.title}" is still open')
     return 0
@@ -950,8 +837,6 @@ def _run(args, env, cwd, today):
         return _run_project(args, tree, cwd, config_home)
     if args.command == "issue":
         return _run_issue(args, tree, cwd, today, config_home)
-    if args.command == "todo":
-        return _run_todo(args, tree, cwd, today, config_home)
     if args.command == "epic":
         return _run_epic(args, tree, cwd, today, config_home)
     if args.command == "draft":

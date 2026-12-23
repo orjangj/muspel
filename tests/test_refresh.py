@@ -30,8 +30,9 @@ class RefreshTest(CliTestCase):
         with mock.patch("muspel.upstream.run_command", run):
             return self.run_cli("forge", "--fetch", *extra)
 
-    def todo(self, title, *extra):
-        code, out, err = self.run_cli("todo", "new", title, "-p", "api", *extra)
+    def task(self, title, *extra):
+        score = ("--score", "business_value=2", "--score", "risk_reduction=1", "--score", "job_size=1")
+        code, out, err = self.run_cli("issue", "new", "task", title, "-p", "api", *score, *extra)
         self.assertEqual(code, 0, err)
         return Path(out.strip())
 
@@ -43,8 +44,8 @@ class RefreshTest(CliTestCase):
 
         self.assertEqual((code, out.splitlines()[0]), (0, "0 links read"))
 
-    def test_refresh_closed_pr_unblocks_todo_and_regenerates(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+    def test_refresh_closed_pr_unblocks_task_and_regenerates(self):
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
         code, out, _ = self.run_refresh()
@@ -54,8 +55,8 @@ class RefreshTest(CliTestCase):
         self.assertIn('api: "Bump pin" unblocked', out)
         self.assertNotIn(PR, self.roadmap())
 
-    def test_refresh_open_pr_keeps_todo_blocked(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+    def test_refresh_open_pr_keeps_task_blocked(self):
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "open"
 
         _, out, _ = self.run_refresh()
@@ -64,7 +65,7 @@ class RefreshTest(CliTestCase):
         self.assertIn(PR, self.roadmap())
 
     def test_refresh_twice_reports_change_once(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
         self.run_refresh()
 
@@ -74,7 +75,7 @@ class RefreshTest(CliTestCase):
         self.assertNotIn("unblocked", out)
 
     def test_refresh_reopened_pr_reports_change_and_blocks_again(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
         self.run_refresh()
         self.states[gh(PR)] = "open"
@@ -85,7 +86,7 @@ class RefreshTest(CliTestCase):
         self.assertIn(PR, self.roadmap())
 
     def test_refresh_keeps_closed_blocker_as_history_without_a_reminder(self):
-        path = self.todo("Bump pin", "--blocked-by", PR)
+        path = self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
         _, out, _ = self.run_refresh()
@@ -100,7 +101,7 @@ class RefreshTest(CliTestCase):
         self.assertIn("--fetch writes the cache", err)
 
     def test_forge_fetch_json_reports_what_it_read(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
         _, out, _ = self.run_refresh("--json")
@@ -122,7 +123,7 @@ class RefreshTest(CliTestCase):
         self.assertIn(f'api: "Filed" closed upstream ({ISSUE}), note still open', out)
 
     def test_refresh_unknown_url_is_reported_and_stays_open(self):
-        self.todo("Wait for upstream", "--blocked-by", OTHER)
+        self.task("Wait for upstream", "--blocked-by", OTHER)
 
         code, out, _ = self.run_refresh()
 
@@ -131,7 +132,7 @@ class RefreshTest(CliTestCase):
         self.assertIn(OTHER, self.roadmap())
 
     def test_refresh_missing_cli_keeps_cached_state(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
         self.run_refresh()
         del self.states[gh(PR)]
@@ -141,7 +142,7 @@ class RefreshTest(CliTestCase):
         self.assertNotIn(PR, self.roadmap())
 
     def test_refresh_writes_cache_that_ignores_itself(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
 
         self.run_refresh()
@@ -151,23 +152,23 @@ class RefreshTest(CliTestCase):
         self.assertEqual(json.loads((cache / "upstream.json").read_text())["urls"][PR]["state"], "closed")
 
     def test_refresh_drops_cache_entry_no_note_links(self):
-        path = self.todo("Bump pin", "--blocked-by", PR)
+        path = self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
         self.run_refresh()
-        self.run_cli("todo", "edit", str(path), "--blocked-by", "")
+        self.run_cli("issue", "edit", str(path), "--blocked-by", "")
 
         self.run_refresh()
 
         self.assertEqual(json.loads((self.root / ".cache" / "upstream.json").read_text())["urls"], {})
 
-    def test_todo_list_json_after_refresh_counts_closed_url_as_done(self):
-        self.todo("Bump pin", "--blocked-by", PR)
+    def test_issue_list_json_after_refresh_counts_closed_url_as_done(self):
+        self.task("Bump pin", "--blocked-by", PR)
         self.states[gh(PR)] = "closed"
         self.run_refresh()
 
-        _, out, _ = self.run_cli("todo", "list", "--json")
+        _, out, _ = self.run_cli("issue", "list", "--json")
 
-        self.assertEqual(json.loads(out)["todos"][0]["blocked"], False)
+        self.assertEqual(json.loads(out)["issues"][0]["blocked"], False)
 
 
 if __name__ == "__main__":

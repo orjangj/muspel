@@ -26,7 +26,7 @@ def fill(path, old, new):
 
 def build(env, root):
     """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this
-    month and one closed over a year ago, and a todo. Its roadmaps are not forged yet."""
+    month and one closed over a year ago, and a task with a due date. Its roadmaps are not forged yet."""
 
     def ok(*args, today=TODAY):
         code, out, err = run(env, root, *args, today=today)
@@ -69,7 +69,8 @@ def build(env, root):
         "--score",
         "job_size=5",
     )
-    ok("todo", "new", "Renew the TLS certificate", "-p", "shop", "--due", "2027-01-15")
+    small = ["--score", "business_value=2", "--score", "risk_reduction=1", "--score", "job_size=1"]
+    ok("issue", "new", "task", "Renew the TLS certificate", "-p", "shop", "--due", "2027-01-15", *small)
     ok("issue", "new", "task", "Upgrade the database driver", "-p", "shop", today=datetime.date(2026, 12, 1))
     path = ok("issue", "close", "shop:5", today=datetime.date(2026, 12, 10))
     with open(path, "a") as note:
@@ -86,4 +87,4 @@ def build(env, root):
     fill(shop / "issues" / "2-cart-total-ignores-discounts.md", "## Trigger\n", "## Trigger\n\n1. Add a discount.\n")
     done_when = "## Done when\n"
     fill(shop / "issues" / "3-pay-by-invoice.md", done_when, done_when + "\nAn order can be paid by invoice.\n")
-    fill(shop / "todos" / "4-renew-the-tls-certificate.md", done_when, done_when + "\nThe new certificate is live.\n")
+    fill(shop / "issues" / "4-renew-the-tls-certificate.md", done_when, done_when + "\nThe new certificate is live.\n")

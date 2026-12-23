@@ -27,7 +27,6 @@ projects/<project>/PROJECT.md   frontmatter (description, repos with their track
 projects/<project>/ROADMAP.md   generated: the project's Drafts, Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes: bugs, features, tasks, epics, and drafts
-projects/<project>/todos/*.md  the todo notes: dated work outside the ranking
 projects/shared/                issues with no project, or with several
 ```
 
@@ -50,7 +49,7 @@ evidence: [static]        # bugs only: assumed | static | observed | reproduced
 plan: now                 # now | next | backlog
 due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
 parent: 3-x.md            # optional; path of the epic note, relative to this note
-blocked_by: [other.md]    # optional; notes (issues or todos) or URLs this issue waits for
+blocked_by: [other.md]    # optional; notes (issues) or URLs this issue waits for
 upstream:                 # set when filed
 score:                    # three WSJF inputs; time_criticality comes from due. See scoring.md
   business_value: 3
@@ -66,14 +65,14 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
-- Every issue, todo and epic says what is true when it is done, in `## Done when`, before it gets a score.
+- Every issue and epic says what is true when it is done, in `## Done when`, before it gets a score.
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
   each, and at least one step that reproduces it. Its Verification says how to show the fix.
-- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due] [--score …]`): an
+- An epic groups the issues that serve one outcome (`muspel epic new <title> [--due] [--score …]`): an
   issue of type `epic` in `projects/<p>/issues/`. It is never planned; its progress is its children's. Its score is
   business_value and risk_reduction, no job_size; its priority, BV + TC + RR, ranks it among epics only. An issue's
-  `parent` is always an epic; a todo's is an epic or the issue it serves. When `forge` warns that a parent is an
+  `parent` is always an epic. When `forge` warns that a parent is an
   issue, suggest `muspel epic from-issue <issue>`, which changes the issue's type in place; run it only after the
   user agrees, and first move any work of the issue's own into a new issue under the epic.
 - Write an epic only when its outcome has a `## Done when` of its own and takes at least three issues, each
@@ -88,7 +87,7 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
 - When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
   Do it whenever a note's goal or steps say it needs another note's work ("reuses the delete command", "after
   api:14"): ranking reads only `blocked_by`, never the prose. Say in your reply which links you set.
-  A blocked issue keeps its place by priority. `issue close` and `todo close` print the notes they unblock
+  A blocked issue keeps its place by priority. `issue close` prints the issues it unblocks
   (`<project>: "<title>" unblocked`); tell the user. A blocker ranks at the
   priority of the most urgent issue waiting for it in the same or an earlier section (the roadmap's P shows `own (raised from
   <ref>)`; `issue list` shows `raised^` and names `<ref>` under LINKS), and before its waiters on a tie. Never plan an issue earlier than a blocker it waits for; `forge` warns about that. Ask the user whether
@@ -100,25 +99,40 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
   it writes, and `--parent` and `transfer` compute the paths.
-- Delete a note with `muspel issue|todo|epic delete`, only when it holds nothing worth keeping (noise). A note
-  whose text matters elsewhere is merged instead: `muspel issue|todo|epic merge <note> --into <other>`, then edit
+- Delete a note with `muspel issue|epic delete`, only when it holds nothing worth keeping (noise). A note
+  whose text matters elsewhere is merged instead: `muspel issue|epic merge <note> --into <other>`, then edit
   the appended `## Merged from` section into place. Never `rm` a note. Run `muspel forge` after either.
 - When unsure whether a note is noise, ask the user, and name what each choice loses: a delete drops the note's
   text and leaves no link to it; a merge keeps the text in the other note and repoints the links.
 - Before a cleanup of several notes, show one table (note, delete or merge, into, reason) and wait for a yes
   before changing any of them.
-- Change a note's title with `muspel issue|todo|epic edit <note> --title "<title>" --json`, never by hand: it
+- Change a note's title with `muspel issue|epic edit <note> --title "<title>" --json`, never by hand: it
   renames the file and rewrites links inside the realm. muspel writes nothing outside the realm, so search the
   folders around it for the old file name from `removed` and fix those links yourself.
 
-## Todos
+## Small work
 
-A todo is work with an optional due date that is never scored, planned or filed: a review, an email to send, a
-cleanup after a merge. If a task would score the same as the issue it serves, or its whole value is that issue's
-value, write it as a todo (`muspel todo new <title> [--due] [--parent <issue|epic>] [--blocked-by <note|url>]`),
-not as an issue. `blocked_by` takes notes or URLs; a URL stays open until `muspel forge --fetch` reads it as closed. Change todos with
-`muspel todo edit|close|reopen`, never by hand. Rows of the Todos tables are `<project>:todos:<n>` and
-`todos:<n>`; rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
+There are no todos. A small job is one of three things:
+
+- **Step**: its whole value is another issue's value (a review, a cleanup after a merge, a question to ask). Add it
+  as a `- [ ] <action>` line under that issue's `## Steps`, creating the section after `## Done when` if missing.
+- **Task**: it delivers a result of its own, or has to happen by a date. Write it as a task
+  (`muspel issue new task <title> [--due]`) and score it; a due date sets its time_criticality.
+- **Reminder**: a date with no result to check. It does not go in muspel; tell the user to put it in a calendar.
+
+Rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
+
+**Triage former todos.** A realm moved by `scripts/migrate_realm.py` holds its old todos as unscored tasks in the
+backlog, so each open one is a draft. `forge` warns about each one whose parent is an issue. Show the user one
+table (note, step, task or reminder, into, reason) and wait for a yes. Then, per approved row:
+
+- step: add the `- [ ]` line to the parent's `## Steps`, remove the note from every `blocked_by` that names it
+  (`muspel issue edit <waiter> --blocked-by …`), then `muspel issue delete <note>`;
+- task: score it (see Score); clear a parent that is an issue with `muspel issue edit <note> --parent ''`, and set
+  `--blocked-by <parent>` instead when it waits for that issue;
+- reminder: `muspel issue delete <note>`, after the user has it elsewhere.
+
+A closed former todo stays a closed task; it needs only a one-line `## Outcome`.
 
 ## Drafts
 
@@ -153,7 +167,7 @@ and each draft. A draft that has a type and lacks only scores needs scoring (see
 | delete | Not worth doing, already done, or no longer true |
 | keep | Not enough is known to judge it; say what would settle it |
 
-Apply only the rows the user approves; triage is a planning decision. Never convert into a todo.
+Apply only the rows the user approves; triage is a planning decision.
 
 **Convert.** For each approved row:
 
@@ -184,7 +198,6 @@ it under 80 characters, about twelve words, and make it say what the note is abo
 - Bug: the symptom, as a statement of what is broken. "Note file names are cut in the middle of a word", not
   "Fix slugify".
 - Feature or task: the outcome, in the imperative. "Document the --json output format".
-- Todo: the action, in the imperative. "Review the dependency bump in web".
 - Epic: the goal. "Release muspel 0.1.0".
 - Name the exact command, field or identifier. Leave out the project name, since the folder gives it, and openers
   such as "Investigate", "Issue with" or "Problem:".
@@ -195,7 +208,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 
 - Write one note per such part, scored on its own impact, not the goal's.
 - Several symptoms of one root cause stay one bug: never cut a Mechanism chain apart.
-- A step whose whole value is another note's value is a step in that note, or a todo under it, not an issue.
+- A step whose whole value is another note's value is a `- [ ]` line under that note's `## Steps`, not an issue.
 - Put three or more parts under one epic; two parts need no epic. Set `blocked_by` where one part must wait for
   another.
 - Show the proposed split to the user before writing more than one note.
@@ -205,7 +218,7 @@ Split only when parts deliver results on their own, each worth closing even if t
 note has none, write it first; `forge` warns about each open note without one. If the user cannot say what is
 true at the end, leave the note unscored and ask whether it is an investigation (done when its question is
 answered), findings to split into issues, or a draft. A finding or feature found during other work that has no
-outcome yet is written as a draft (`draft new`), and becomes an issue, epic or todo once its Done when can be
+outcome yet is written as a draft (`draft new`), and becomes an issue or epic once its Done when can be
 stated.
 Read [scoring.md](scoring.md), pick each input from its anchors, and set them together, on
 `muspel issue new` or later on `muspel issue edit <issue>`: `--score business_value=3 --score risk_reduction=8

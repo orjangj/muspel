@@ -44,7 +44,7 @@ class JsonDocTest(unittest.TestCase):
 
     def test_doc_has_an_example_for_every_json_command(self):
         commands = {args.split(" -")[0] for args, _ in examples(DOC.read_text())}
-        names = ["issue list", "issue search", "issue transfer", "todo list", "epic list", "epic from-issue", "list"]
+        names = ["issue list", "issue search", "issue transfer", "epic list", "epic from-issue", "list"]
         names += ["draft list", "draft convert"]
         names += ["project list", "history", "forge"]
         for name in names:

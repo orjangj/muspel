@@ -270,7 +270,7 @@ projects/shop/issues/2-upgrade-the-database-driver.md: warning: no `## Done when
 
 `--strict` treats warnings as errors, for CI.
 
-The checks also warn about a link in an issue, todo or epic to a `.md` file in the realm that does not exist, such
+The checks also warn about a link in an issue or epic to a `.md` file in the realm that does not exist, such
 as a note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder
 in `projects/` without a `PROJECT.md` is not a project: muspel skips its notes and warns about it.
 
@@ -308,7 +308,7 @@ too:
 
 An issue without a type or a full score is not ranked here: it is a draft, listed under Drafts (see below).
 
-An issue can wait for other work. `blocked_by` lists notes (issues or todos, as paths relative to the note) or
+An issue can wait for other work. `blocked_by` lists notes (issues, as paths relative to the note) or
 URLs, and the issue is blocked while any of them is open:
 
 ```sh
@@ -316,7 +316,7 @@ muspel issue new task "Retire the old importer" -p shop --blocked-by shop:now:2
 muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
 ```
 
-A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list`, `todo list` and `epic list --children` show `blocked` as its status, and
+A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list` and `epic list --children` show `blocked` as its status, and
 `--status blocked` lists only those. The note itself keeps `status: open`: blocked is worked out from `blocked_by`
 each time, so it clears by itself when the blocker closes.
 
@@ -331,7 +331,7 @@ Only a waiter planned in the same section or an earlier one raises its blocker, 
 reorder the work planned now. muspel never moves a note to another section: `muspel forge` warns when a blocker is
 planned later than the issue that waits for it, and reports a cycle in `blocked_by` as an error.
 
-Closing a note prints the issues and todos it unblocks:
+Closing a note prints the issues it unblocks:
 
 ```sh
 $ muspel issue close shop:now:2
@@ -344,38 +344,24 @@ A note is listed only when the closed note was its last open blocker. A URL coun
 `muspel forge` warns when an issue in Now waits for an issue planned for Next or Backlog. The global `ROADMAP.md` ranks Now and Next across all projects, with a Projects column, and
 counts each project's open issues.
 
-## Todos
+## Small work
 
-A todo is work that needs doing but does not need a rank: reviewing a pull request, sending questions and
-recording the answers, deleting a draft once a PR merges. Todos are never scored, planned or filed upstream. They
-live in `projects/<project>/todos/`, next to `issues/`.
+muspel has no separate kind of note for small work. A small job is one of three things:
+
+- A step toward an issue's result. It goes in that issue's body, as a `- [ ]` line under `## Steps`, and is ticked
+  when done. It needs no note of its own, because its whole value is the issue's value.
+- A task: an issue of type `task`, scored and ranked like any other. A due date raises its time criticality, so a
+  small task that has to happen this week ranks above larger work that can wait.
+- A reminder: something with a date but no result to check, such as calling a supplier on Friday. It belongs in a
+  calendar, not in muspel.
 
 ```sh
-muspel todo new "Review PR 17" -p shop --due 2026-12-20 --parent shop:now:1
-muspel todo new "Delete the first-PR drafts" -p shop --blocked-by https://github.com/acme/shop/pull/1
-muspel todo list
-muspel todo close shop:todos:1
+muspel issue new task "Review PR 17" -p shop --due 2026-12-20 \
+  --score business_value=2 --score risk_reduction=1 --score job_size=1
 ```
 
-```markdown
----
-status: open             # open | done | wontfix
-since: 2026-12-18        # date the todo entered its status
-created: 2026-12-18
-due: 2026-12-20          # optional
-parent: ../issues/login-rework.md            # optional; the issue it serves
-blocked_by: [other-todo.md, https://github.com/acme/shop/pull/1]   # optional
----
-
-# Review PR 17
-```
-
-A todo is blocked while any note in `blocked_by` is open. A URL counts as open until `muspel forge --fetch` reads it
-as closed. The roadmaps list open todos under Todos, after the issues: unblocked todos first, by
-due date, then undated ones, then blocked ones with what they wait for.
-
-The rule of thumb: if a task would score the same as the issue it serves, or its whole value is that issue's
-value, it is a todo. If it produces something people outside the team track, it is an issue.
+A list of todos beside the ranking split the work in two: the roadmap ranked one half and left the other to be
+read by date. `muspel forge` reports a note left in a `projects/<project>/todos/` folder as an error.
 
 ## Drafts
 
@@ -425,20 +411,19 @@ Missing column says what each one lacks:
 
 Drafts are not ranked; they keep the order they were written in. `muspel issue list` shows `draft` as their status
 and `--status draft` lists only them. The global `ROADMAP.md` and `muspel project list` count each project's
-drafts apart from its backlog, and the session-start hook names the count. `muspel forge` warns about an issue or
-todo that waits for a draft, because the draft has to be ranked first.
+drafts apart from its backlog, and the session-start hook names the count. `muspel forge` warns about an issue
+that waits for a draft, because the draft has to be ranked first.
 
 ## Epics
 
-An epic groups the issues and todos that serve one goal, such as "Login rework" or "Release 1.0". Its progress is
+An epic groups the issues that serve one goal, such as "Login rework" or "Release 1.0". Its progress is
 how many of its children are closed. An epic is an issue of type `epic`, in `projects/<project>/issues/` with the
 other issues, and a due date is optional.
 
 ```sh
 muspel epic new "Login rework" -p shop --due 2027-01-31 --score business_value=8 --score risk_reduction=3
 muspel issue new task "Hash passwords" -p shop --parent shop:epics:1
-muspel todo new "Review the login plan" -p shop --parent shop:epics:1
-muspel epic list --children                # each epic with its open issues and todos below it
+muspel epic list --children                # each epic with its open issues below it
 muspel issue list --parent shop:epics:1    # one epic's issues, in the issue table
 ```
 
@@ -477,7 +462,7 @@ The roadmaps list open epics under Epics, after Backlog, by priority, then by du
 without its score is a draft, listed under Drafts until it is scored. A Done column shows progress, such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
 children still open, and closes it anyway.
 
-An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
+An issue's `parent` is always an epic.
 
 Older realms used an issue as the epic. `muspel forge` warns about each issue whose parent is an issue, and
 `muspel epic from-issue <issue>` turns that issue into an epic in place: its type becomes `epic`, and its subtype,
@@ -521,7 +506,7 @@ longer blocks. An issue whose `upstream` link is closed is reported, and you clo
 ## Commands
 
 Commands for the whole realm stay at the top level. The rest are grouped by what they act on: `muspel realm …`,
-`muspel project …`, `muspel issue …` and `muspel todo …`.
+`muspel project …`, `muspel issue …`, `muspel epic …` and `muspel draft …`.
 
 | Command | Does |
 |---|---|
@@ -535,7 +520,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
 | `muspel project list [--json]` | Lists projects with their open-issue counts |
-| `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics, issues and todos in one table, epics first, then issues by section and priority, then todos. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue, todo and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
+| `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, epics first, then issues by section and priority. PLAN/DUE shows an issue's plan or a due date. `--sort priority\|due\|created\|title` sorts across projects and kinds instead; the issue and epic lists take the same `--sort`. `--type` keeps only issues of that type or subtype |
 | `muspel issue new [type] <title> [-p P] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft |
 | `muspel draft new <title> [-p P]` | Writes a draft: an issue with no type or score, to triage later |
 | `muspel draft list [-p P] [--json]` / `show [--path] <draft>…` | Lists drafts in the order written, with what each lacks / prints them |
@@ -546,16 +531,11 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options]` | Changes frontmatter fields, including `--blocked-by` and `--add-blocked-by`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|move\|transfer <issue> …` | Changes state, section or project |
-| `muspel issue\|todo\|epic delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
-| `muspel issue\|todo\|epic merge <note> --into <other> [--json]` | Appends the note's text to another of the same kind under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note |
-| `muspel todo new <title> [-p P] [--due] [--parent] [--blocked-by]…` | Writes a new todo note |
-| `muspel todo show [--path] <todo>…` | Prints todo notes |
-| `muspel todo list [-p P] [--status\|--all] [--sort KEY] [--parent EPIC] [--json]` | Lists open todos by due date, with whether each is blocked. `--all` adds closed ones, `--parent` keeps an epic's todos |
-| `muspel todo edit <todo> [--due] [--parent] [--blocked-by] [--add-blocked-by] [--title]` | Changes due date, parent, blockers or title |
-| `muspel todo close\|reopen <todo> [--wontfix]` | Changes state |
+| `muspel issue\|epic delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
+| `muspel issue\|epic merge <note> --into <other> [--json]` | Appends the note's text to another of the same kind under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note |
 | `muspel epic new <title> [-p P] [--due] [--score NAME=VALUE]…` | Writes a new epic note; its score takes `business_value` and `risk_reduction` |
 | `muspel epic show [--path] <epic>…` | Prints epic notes |
-| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues and todos below it |
+| `muspel epic list [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, with their progress. `--all` adds closed ones, `--children` lists each epic's issues below it |
 | `muspel epic edit <epic> [--due] [--score NAME=VALUE]… [--title]` | Changes the due date, score or title |
 | `muspel epic close\|reopen <epic> [--wontfix]` | Changes state; closing lists the children still open |
 | `muspel epic from-issue <issue> [--json]` | Turns an issue used as an epic into an epic |
@@ -579,7 +559,7 @@ $ muspel issue transfer web:4 shop --json
 
 ## References
 
-Every issue, todo and epic has a number, unique within its project. `shop:14` is note 14 of the shop project,
+Every issue and epic has a number, unique within its project. `shop:14` is note 14 of the shop project,
 whatever kind it is. The number is the note's `id`, its file name starts with it (`14-password-reset-link.md`),
 and lists and roadmaps show the reference in their ID column. It never changes, so use it to point at a note in a
 chat, a message or a commit.
@@ -601,8 +581,8 @@ Links to the note from files outside the realm are not followed, so number a not
 elsewhere.
 
 Roadmap rows also have a rank reference. `shop:now:1` is row 1 of Now in the shop roadmap; `now:2` is row 2 of Now
-in the global roadmap. `shop:todos:1` and `todos:1` point at rows of the Todos tables the same way, and
-`shop:epics:1` and `epics:1` at rows of the Epics tables.
+in the global roadmap. `shop:epics:1` and `epics:1` point at rows of the Epics tables the same way, and
+`shop:drafts:1` at a row of the shop Drafts table.
 
 ```sh
 muspel issue show shop:14              # prints the note
@@ -750,8 +730,8 @@ In Norse myth, Muspelheim is the realm of fire. Its sparks met the ice of Niflhe
 world took shape there. muspel does the same for work: raw ideas, bugs and features go in, and come out scored,
 ranked and planned.
 
-The myth is where muspel started, not a vocabulary to learn. The notes have plain names: drafts, issues, epics
-and todos. Two words keep the theme where they still say what they mean: a `realm` holds your projects, and `forge` puts
+The myth is where muspel started, not a vocabulary to learn. The notes have plain names: drafts, issues and
+epics. Two words keep the theme where they still say what they mean: a `realm` holds your projects, and `forge` puts
 the notes to the test and makes the roadmaps from them before anything is filed upstream.
 
 ## License

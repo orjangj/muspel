@@ -88,15 +88,6 @@ class RankChangesTest(TreeTestCase):
 
         self.assertEqual(self.moves(), ['api: "C" new -> now:1'])
 
-    def test_new_todo_reports_todos_section(self):
-        self.issue("a", 5)
-        self.moves()
-        todo = self.root / "projects" / "api" / "todos" / "review.md"
-        todo.parent.mkdir()
-        todo.write_text("---\nstatus: open\nsince: 2026-12-17\ncreated: 2026-12-17\n---\n\n# Review\n")
-
-        self.assertEqual(self.moves(), ['api: "Review" new -> todos:1'])
-
     def test_check_reports_moves_without_writing(self):
         self.issue("a", 5)
         self.moves()

@@ -156,5 +156,92 @@ class MigrateDraftsTest(TreeTestCase):
         self.assertEqual({p: p.read_text() for p in texts}, texts)
 
 
+OLD_TODO = (
+    "---\nid: 3\nstatus: open\nsince: 2026-12-02\ncreated: 2026-12-01\ndue: 2027-01-10\n"
+    "parent: ../issues/child.md\nblocked_by: [../issues/gate.md]\n---\n\n# Read the trace\n\n## Done when\n\nRead.\n"
+)
+
+
+class MigrateTodosTest(TreeTestCase):
+    def setUp(self):
+        super().setUp()
+        self.add("api")
+        self.next_test_id("api")
+        self.next_test_id("api")
+        self.next_test_id("api")  # id 3 is the todo's
+        self.old = self.root / "projects" / "api" / "todos" / "3-read-the-trace.md"
+        self.old.parent.mkdir(parents=True)
+        self.old.write_text(OLD_TODO)
+        self.child = self.write_issue("api", "child", plan="backlog")
+        self.gate = self.write_issue("api", "gate", plan="backlog")
+        self.waiter = self.write_issue("api", "waiter", blocked_by=["../todos/3-read-the-trace.md"])
+        self.new = self.root / "projects" / "api" / "issues" / "3-read-the-trace.md"
+
+    def migrate(self):
+        load_script().migrate(self.root)
+
+    def meta(self, path):
+        return parse_note(path.read_text())[0]
+
+    def test_migrate_moves_the_todo_into_issues_as_a_task_in_the_backlog(self):
+        self.migrate()
+
+        self.assertFalse(self.old.exists())
+        meta = self.meta(self.new)
+        self.assertEqual(list(meta), list(FIELDS))
+        self.assertEqual(
+            (meta["id"], meta["type"], meta["status"], meta["plan"], str(meta["since"]), str(meta["due"])),
+            (3, "task", "open", "backlog", "2026-12-02", "2027-01-10"),
+        )
+
+    def test_migrate_keeps_the_todos_parent_and_blockers(self):
+        self.migrate()
+
+        meta = self.meta(self.new)
+        self.assertEqual((meta["parent"], meta["blocked_by"]), ("child.md", ["gate.md"]))
+
+    def test_migrate_repoints_blockers_that_name_the_todo(self):
+        self.migrate()
+
+        self.assertEqual(self.meta(self.waiter)["blocked_by"], ["3-read-the-trace.md"])
+
+    def test_migrate_repoints_a_todo_blocked_by_a_todo_that_moved_first(self):
+        after = self.old.with_name("4-after.md")
+        after.write_text(OLD_TODO.replace("id: 3", "id: 4").replace("../issues/gate.md", "3-read-the-trace.md"))
+
+        self.migrate()
+
+        self.assertEqual(self.meta(self.new.with_name("4-after.md"))["blocked_by"], ["3-read-the-trace.md"])
+
+    def test_migrate_keeps_a_closed_todo_closed(self):
+        self.old.write_text(OLD_TODO.replace("status: open\nsince: 2026-12-02", "status: done\nsince: 2026-12-09"))
+
+        self.migrate()
+
+        meta = self.meta(self.new)
+        self.assertEqual((meta["type"], meta["status"], str(meta["since"])), ("task", "done", "2026-12-09"))
+
+    def test_migrate_removes_the_empty_todos_folder(self):
+        self.migrate()
+
+        self.assertFalse(self.old.parent.exists())
+
+    def test_migrate_leaves_the_open_todo_a_draft_without_errors(self):
+        self.migrate()
+
+        tree = Tree(self.root)
+        self.assertIn(self.new, [d.path for d in tree.drafts()])
+        errors = [f.format(self.root) for f in check_tree(tree, TODAY) if f.level == "error"]
+        self.assertEqual(errors, [])
+
+    def test_migrate_twice_changes_nothing_the_second_time(self):
+        self.migrate()
+        texts = {p: p.read_text() for p in (self.new, self.child, self.waiter)}
+
+        self.migrate()
+
+        self.assertEqual({p: p.read_text() for p in texts}, texts)
+
+
 if __name__ == "__main__":
     unittest.main()

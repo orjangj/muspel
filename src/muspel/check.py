@@ -12,7 +12,6 @@ from muspel.model import (
     PLANS,
     SHARED,
     STATUSES,
-    TODO_KEYS,
     TYPES,
     is_one_line,
     parse_date,
@@ -204,7 +203,7 @@ def _outcome_warnings(note, kind):
     """Warnings for an open note that does not say what is true when it is done.
 
     A bug says it in its Symptom (the actual and the expected behaviour) and Trigger (a step that reproduces it);
-    an issue, todo or epic in `## Done when`. An epic's Done when must say more than that its children are closed.
+    an issue or epic in `## Done when`. An epic's Done when must say more than that its children are closed.
     """
     if not note.is_open:
         return []
@@ -234,7 +233,7 @@ def is_url(text):
 
 
 def _dated_errors(note, keys):
-    """Errors shared by todos and epics: keys, status, dates."""
+    """Errors in the keys, status and dates of an epic."""
     m = note.meta
     errors = [m["__error__"]] if "__error__" in m else []
     errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"] + _id_errors(note)
@@ -260,7 +259,7 @@ def _id_warnings(tree, metas):
     """A note with no id yet, a number used twice in one project, or one the project's counter would hand out
     again."""
     by_project, findings = {}, []
-    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
+    for note in [*tree.issues(), *tree.epics()]:
         if note.meta.get("id") in (None, ""):
             findings.append(Finding(note.path, "warning", "no id yet; `muspel forge` gives it one"))
         elif note.id:
@@ -294,7 +293,7 @@ def draft_plan_error(issue):
 
 
 def _blocked_by_draft(note, drafts):
-    """Warnings for an open issue or todo that waits for a draft: the draft needs a type and score before the work
+    """Warnings for an open issue that waits for a draft: the draft needs a type and score before the work
     can go. drafts: the resolved paths of the realm's drafts."""
     if not note.is_open:
         return []
@@ -317,21 +316,12 @@ def validate_epic(epic, projects=()):
     return errors
 
 
-def validate_todo(todo):
-    errors = _title_errors(todo) + _dated_errors(todo, TODO_KEYS)
-    if todo.parent:
-        target = (todo.path.parent / todo.parent).resolve()
-        if not target.is_file() or target.parent.name != "issues":
-            errors.append(f"parent '{todo.parent}' is not an issue or epic note")
-    return errors + _blocker_errors(todo, "todo")
-
-
 def _blocker_errors(note, kind):
-    """Errors in the blocked_by of an issue or todo: a list of note paths, relative to the note, or URLs."""
+    """Errors in the blocked_by of an issue: a list of note paths, relative to the note, or URLs."""
     errors = []
     blockers = note.meta.get("blocked_by")
     if blockers not in (None, "") and not isinstance(blockers, list):
-        errors.append("blocked_by must be a list of notes or URLs, like [other.md, ../todos/x.md]")
+        errors.append("blocked_by must be a list of notes or URLs, like [other.md, https://…]")
     for blocker in note.blocked_by:
         if is_url(blocker):
             continue
@@ -360,7 +350,7 @@ def _blocked_by_later_plan(issue):
 
 
 def _cycle_errors(notes):
-    """One error on each open issue or todo in a cycle of blocked_by links between open notes: such notes wait for
+    """One error on each open issue in a cycle of blocked_by links between open notes: such notes wait for
     each other forever, and no priority can pass along the cycle."""
     by_path = {n.path.resolve(): n for n in notes if n.is_open}
     edges = {
@@ -439,11 +429,7 @@ def check_tree(tree, today):
         findings += [Finding(issue.path, "warning", w) for w in warnings]
     findings += [Finding(p, "warning", "no frontmatter; not an issue yet") for p in tree.unmigrated()]
     findings += _issue_parent_warnings(tree)
-    findings += _cycle_errors([*tree.issues(), *tree.todos()])
-    for todo in tree.todos():
-        findings += [Finding(todo.path, "error", e) for e in validate_todo(todo)]
-        findings += [Finding(todo.path, "warning", w) for w in _outcome_warnings(todo, "todo")]
-    findings += [Finding(p, "warning", "no frontmatter; not a todo yet") for p in tree.unmigrated_todos()]
+    findings += _cycle_errors(tree.issues())
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic, projects)]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
@@ -455,12 +441,16 @@ def check_tree(tree, today):
         Finding(p, "error", "drafts live in issues/ as open issues; move this realm with scripts/migrate_realm.py")
         for p in tree.old_draft_files()
     ]
+    findings += [
+        Finding(p, "error", "todos are tasks in issues/ now; move this realm with scripts/migrate_realm.py")
+        for p in tree.old_todo_files()
+    ]
     drafts = {n.path.resolve() for n in tree.drafts()}
-    for note in [*tree.issues(), *tree.todos()]:
+    for note in tree.issues():
         findings += _blocked_by_draft(note, drafts)
     findings += _id_warnings(tree, metas)
     root = tree.root.resolve()
-    for note in [*tree.issues(), *tree.todos(), *tree.epics()]:
+    for note in [*tree.issues(), *tree.epics()]:
         findings += _broken_links(note.path, root)
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE
