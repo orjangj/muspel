@@ -50,7 +50,7 @@ created: 2026-12-17       # never changes
 evidence: [static]        # bugs only: assumed | static | observed | reproduced
 plan: now                 # now | next | backlog
 due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
-parent: ../epics/x.md     # optional; path of the epic note, relative to this note
+parent: 3-x.md            # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues or todos) or URLs this issue waits for
 upstream:                 # set when filed
 score:                    # three WSJF inputs; time_criticality comes from due. See scoring.md
@@ -62,19 +62,20 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
 # Short title stating the problem or the goal
 ```
 
-- A note in `projects/<p>/` belongs to `<p>`; leave `projects` out. A note in `projects/shared/` lists
-  `projects: []` or at least two projects. One project means it belongs in that project's folder.
+- Every issue has the same keys in the same order, epics included; a key that does not apply stays empty. A note in
+  `projects/<p>/` belongs to `<p>` and keeps `projects: []`. A note in `projects/shared/` lists `projects: []` or
+  at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
   `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - Every issue, todo and epic says what is true when it is done, in `## Done when`, before it gets a score.
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line
   each, and at least one step that reproduces it. Its Verification says how to show the fix.
-- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due]`, in
-  `projects/<p>/epics/`). It is never scored or ranked; its progress is its children's. An issue's `parent` is
-  always an epic; a todo's is an epic or the issue it serves. When `forge` warns that a parent is an issue,
-  suggest `muspel epic from-issue <issue>`; run it only after the user agrees, and first move any work of the
-  issue's own into a new issue under the epic.
+- An epic groups the issues and todos that serve one outcome (`muspel epic new <title> [--due]`): an issue of
+  type `epic` in `projects/<p>/issues/`. It is never scored or ranked; its progress is its children's. An issue's
+  `parent` is always an epic; a todo's is an epic or the issue it serves. When `forge` warns that a parent is an
+  issue, suggest `muspel epic from-issue <issue>`, which changes the issue's type in place; run it only after the
+  user agrees, and first move any work of the issue's own into a new issue under the epic.
 - Write an epic only when its outcome has a `## Done when` of its own and takes at least three issues, each
   delivering a result of its own. "Every child is closed" holds for any group, so it is not an outcome.
   "Release api 1.0", done when 1.0 is tagged and its changelog lists every change since 0.9, is an epic.

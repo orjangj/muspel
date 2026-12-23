@@ -143,4 +143,4 @@ class MergeTest(EpicTestCase):
 
         self.cli_ok("epic", "merge", "api:4", "--into", "api:3")
 
-        self.assertIn("parent: ../epics/3-epic-a.md", child.read_text())
+        self.assertIn("parent: 3-epic-a.md", child.read_text())

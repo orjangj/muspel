@@ -14,6 +14,7 @@ DEFAULT_META = {
     "plan": "now",
     "score": {"business_value": 2, "risk_reduction": 3, "job_size": 2},  # priority 3: time_criticality 1, no due date
 }
+EPIC_META = {"type": "epic", "status": "open", "since": "2026-12-01", "created": "2026-12-01"}
 SCORE_INPUTS = ("business_value", "time_criticality", "risk_reduction", "job_size")
 # What an open note says is true when it is done, so check does not warn; a test of that warning writes its own.
 DONE_WHEN = "\n## Done when\n\nIt works.\n"
@@ -42,14 +43,18 @@ class TreeTestCase(unittest.TestCase):
         add_project(self.tree, name, description)
 
     def write_issue(self, project, slug, title=None, body="", outcome=True, **meta):
-        """Score inputs given as keywords go into the score block; None leaves a field or an input out.
+        """Score inputs given as keywords go into the score block; None leaves a field or an input out. With
+        type="epic", the note starts from an open epic instead: no subtype, plan or score.
 
         With outcome, a body that has no Done when (or, for a bug, no Symptom) gets one at its end.
         """
-        score = dict(DEFAULT_META["score"])
-        score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
         merged = {"id": meta.pop("id") if "id" in meta else self.next_test_id(project)}
-        merged |= {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
+        if meta.get("type") == "epic":
+            merged |= {**EPIC_META, **meta}
+        else:
+            score = dict(DEFAULT_META["score"])
+            score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
+            merged |= {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
         merged = {k: v for k, v in merged.items() if v is not None}
         path = self.root / "projects" / project / "issues" / f"{slug}.md"
         path.parent.mkdir(parents=True, exist_ok=True)

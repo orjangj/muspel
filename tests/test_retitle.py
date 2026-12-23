@@ -73,5 +73,5 @@ class RetitleTest(EpicTestCase):
 
         self.cli_ok("epic", "edit", "api:3", "--title", "New epic")
 
-        self.assertEqual(self.notes("epics"), ["3-new-epic.md"])
-        self.assertIn("parent: ../epics/3-new-epic.md", child.read_text())
+        self.assertIn("3-new-epic.md", self.notes("issues"))
+        self.assertIn("parent: 3-new-epic.md", child.read_text())

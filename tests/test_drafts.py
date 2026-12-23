@@ -150,7 +150,7 @@ class DraftConvertTest(DraftTestCase):
 
         self.ok("draft", "convert", "api:1", "epic", "--due", "2027-02-01")
 
-        epic = self.project / "epics" / "1-session-timeout-is-never-logged.md"
+        epic = self.project / "issues" / "1-session-timeout-is-never-logged.md"
         meta = self.meta(epic)
         self.assertEqual((meta["id"], meta["status"], str(meta["due"])), (1, "open", "2027-02-01"))
         self.assertIn("A larger rework.", epic.read_text())

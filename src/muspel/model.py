@@ -8,33 +8,69 @@ from pathlib import Path
 
 from muspel.scoring import DEFAULT_MODEL, DERIVED, Model, time_criticality
 
-TYPES = {"bug": [""], "feature": ["new", "enhancement"], "task": ["maintenance", "investigation"]}
 STATUSES = ["open", "done", "wontfix"]
 BLOCKED = "blocked"  # shown, never stored: an open note with an open blocker
 LIST_STATUSES = [*STATUSES, BLOCKED]
 EVIDENCE = ["assumed", "static", "observed", "reproduced"]
 PLANS = ["now", "next", "backlog"]
-KEYS = [
-    "id",
-    "type",
-    "subtype",
-    "projects",
-    "status",
-    "since",
-    "created",
-    "evidence",
-    "plan",
-    "due",
-    "parent",
-    "blocked_by",
-    "upstream",
-    "score",
-]
+
+# The frontmatter of every issue, epics included: each key with its empty value, in the order a note is written.
+# A key that does not apply to a type stays, empty; TYPES says which values each type takes.
+FIELDS = {
+    "id": "",
+    "type": "",
+    "subtype": "",
+    "projects": [],
+    "status": "",
+    "since": "",
+    "created": "",
+    "evidence": [],
+    "plan": "",
+    "due": "",
+    "parent": "",
+    "blocked_by": [],
+    "upstream": "",
+    "score": "",
+}
+KEYS = list(FIELDS)
+LIST_KEYS = {k for k, v in FIELDS.items() if isinstance(v, list)}
+
+
+@dataclass(frozen=True)
+class TypeRules:
+    """What a type of issue takes. subtypes: the subtypes it allows besides none. ranked: scored and planned, so it
+    has a place in now, next or backlog. evidence: needs an evidence level. parent: may name an epic as parent.
+    blocked_by: may wait for other notes. children: other notes may name it as parent."""
+
+    subtypes: tuple = ()
+    ranked: bool = True
+    evidence: bool = False
+    parent: bool = True
+    blocked_by: bool = True
+    children: bool = False
+
+
+TYPES = {
+    "bug": TypeRules(evidence=True),
+    "feature": TypeRules(subtypes=("new", "enhancement")),
+    "task": TypeRules(subtypes=("maintenance", "investigation")),
+    "epic": TypeRules(ranked=False, parent=False, blocked_by=False, children=True),
+}
+EPIC = "epic"
+RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
 LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
 TODO_KEYS = ["id", "status", "since", "created", "due", "parent", "blocked_by"]
-EPIC_KEYS = ["id", "status", "since", "created", "due"]
 DRAFT_KEYS = ["id", "created"]
-LIST_KEYS = {"projects", "evidence", "blocked_by"}
+
+
+def new_meta(**values):
+    """The frontmatter of a new issue: every key of FIELDS in its order, values given by name, the rest empty."""
+    unknown = set(values) - set(FIELDS)
+    if unknown:
+        raise ValueError(f"not frontmatter keys: {sorted(unknown)}")
+    return {k: values[k] if k in values else FIELDS[k] for k in FIELDS}
+
+
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -374,7 +410,8 @@ class DatedNote:
 
 @dataclass
 class Epic(DatedNote):
-    """A group of issues and todos that serve one goal: never scored or planned; its progress is its children's."""
+    """An issue of type epic: a group of issues and todos that serve one goal, never scored or planned; its progress
+    is its children's."""
 
     def to_json(self, root, done=0, total=0):
         return {
@@ -384,7 +421,7 @@ class Epic(DatedNote):
             "title": self.title,
             "done": done,
             "total": total,
-            **json_fields(self.meta, EPIC_KEYS),
+            **json_fields(self.meta, KEYS),
         }
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from muspel.model import (
     DRAFT_KEYS,
-    EPIC_KEYS,
+    EPIC,
     EVIDENCE,
     KEYS,
     LEGACY_KEYS,
@@ -60,25 +60,13 @@ def _validate(issue, tree, today, projects, repos_of):
             warnings.append(f"`{old}` is now `{new}`; rename the key")
 
     kind = m.get("type")
-    if kind not in TYPES:
-        errors.append(f"type '{kind}' not in {list(TYPES)}")
-    elif m.get("subtype") and m.get("subtype") not in TYPES[kind]:
-        allowed = [s for s in TYPES[kind] if s] or ["(empty)"]
-        errors.append(f"subtype '{m.get('subtype')}' not allowed for {kind}; use {allowed}")
+    errors += _type_errors(m)
 
     if issue.status not in STATUSES:
         errors.append(f"status '{m.get('status')}' not in {STATUSES}")
     for key in ("since", "created"):
         if parse_date(m.get(key)) is None:
             errors.append(f"{key} '{m.get(key, '')}' must be a date, YYYY-MM-DD")
-
-    evidence = m.get("evidence") or []
-    if not isinstance(evidence, list) or any(v not in EVIDENCE for v in evidence):
-        errors.append(f"evidence {evidence} must be a list of {EVIDENCE}")
-    elif kind == "bug" and not evidence:
-        errors.append("a bug needs evidence")
-    elif kind in TYPES and kind != "bug" and evidence:
-        errors.append("evidence is for bugs only")
 
     model = issue.model
     errors += [f"`{k}` is from the old scoring; this realm scores with {model.name}" for k in OLD_SCORE_KEYS if k in m]
@@ -115,29 +103,9 @@ def _validate(issue, tree, today, projects, repos_of):
     if (issue.is_open and issue.plan not in PLANS) or (issue.plan and issue.plan not in PLANS):
         errors.append(f"plan '{issue.plan}' not in {PLANS}")
 
-    listed = m.get("projects")
-    if listed is not None and not isinstance(listed, list):
-        errors.append("projects must be a list, like [api, web]")
-        listed = []
-    listed = listed or []
-    if issue.project == SHARED:
-        for name in listed:
-            if name not in projects or name == SHARED:
-                errors.append(f"unknown project '{name}'")
-        if len(listed) == 1:
-            errors.append(f"lists one project; it belongs in projects/{listed[0]}/issues/")
-    elif listed and listed != [issue.project]:
-        errors.append(
-            f"a note in projects/{issue.project}/ lists only its own project, not {listed}; "
-            f"one for several projects goes in projects/{SHARED}/issues/"
-        )
-
-    if issue.parent:
-        target = (issue.path.parent / issue.parent).resolve()
-        if not target.is_file():
-            errors.append(f"parent '{issue.parent}' is not a file next to this note")
-        elif target.parent.name not in ("issues", "epics"):
-            errors.append(f"parent '{issue.parent}' is not an epic note")
+    project_errors, listed = _projects_errors(issue, projects)
+    errors += project_errors
+    errors += _parent_errors(issue)
 
     if issue.upstream:
         match = GITHUB_ISSUE.match(issue.upstream)
@@ -163,6 +131,65 @@ def _validate(issue, tree, today, projects, repos_of):
         days = tree.config.retention_days
         warnings.append(f"closed more than {days} days ago (expired); `muspel forge --prune` deletes it")
     return errors, warnings
+
+
+def _type_errors(m):
+    """Errors in a note's type and subtype, and in the fields its type's rules (model.TYPES) leave empty or need."""
+    kind = m.get("type")
+    if kind not in TYPES:
+        return [f"type '{kind}' not in {list(TYPES)}"]
+    rules, errors = TYPES[kind], []
+    if m.get("subtype") and m.get("subtype") not in rules.subtypes:
+        allowed = list(rules.subtypes) or ["(empty)"]
+        errors.append(f"subtype '{m.get('subtype')}' not allowed for {kind}; use {allowed}")
+    evidence = m.get("evidence") or []
+    if not isinstance(evidence, list) or any(v not in EVIDENCE for v in evidence):
+        errors.append(f"evidence {evidence} must be a list of {EVIDENCE}")
+    elif rules.evidence and not evidence:
+        errors.append(f"a {kind} needs evidence")
+    elif not rules.evidence and evidence:
+        errors.append("evidence is for bugs only")
+    if not rules.ranked and m.get("plan") not in (None, ""):
+        errors.append(f"an {kind} has no plan")
+    if not rules.ranked and m.get("score") not in (None, "", {}):
+        errors.append(f"an {kind} is not scored")
+    if not rules.parent and m.get("parent") not in (None, ""):
+        errors.append(f"an {kind} has no parent")
+    if not rules.blocked_by and m.get("blocked_by") not in (None, "", []):
+        errors.append(f"an {kind} waits for nothing; give its children the blockers")
+    return errors
+
+
+def _projects_errors(note, projects):
+    """(errors, projects listed) for the projects key: a shared note lists two or more, any other none or its own."""
+    listed = note.meta.get("projects")
+    if listed is not None and not isinstance(listed, list):
+        return ["projects must be a list, like [api, web]"], []
+    listed, errors = listed or [], []
+    if note.project == SHARED:
+        for name in listed:
+            if name not in projects or name == SHARED:
+                errors.append(f"unknown project '{name}'")
+        if len(listed) == 1:
+            errors.append(f"lists one project; it belongs in projects/{listed[0]}/issues/")
+    elif listed and listed != [note.project]:
+        errors.append(
+            f"a note in projects/{note.project}/ lists only its own project, not {listed}; "
+            f"one for several projects goes in projects/{SHARED}/issues/"
+        )
+    return errors, listed
+
+
+def _parent_errors(note):
+    """An issue's parent is a note in an issues folder: an epic, or an issue that `forge` warns should be one."""
+    if not note.parent:
+        return []
+    target = (note.path.parent / note.parent).resolve()
+    if not target.is_file():
+        return [f"parent '{note.parent}' is not a file next to this note"]
+    if target.parent.name != "issues":
+        return [f"parent '{note.parent}' is not an epic note"]
+    return []
 
 
 def _outcome_warnings(note, kind):
@@ -270,15 +297,22 @@ def _blocked_by_draft(note):
     ]
 
 
-def validate_epic(epic):
-    return _title_errors(epic) + _dated_errors(epic, EPIC_KEYS)
+def validate_epic(epic, projects=()):
+    """Errors in an epic: an issue of type epic, with the fields its rules leave empty. projects: the realm's, for a
+    shared epic's projects."""
+    errors = _title_errors(epic) + _dated_errors(epic, [*KEYS, *LEGACY_KEYS]) + _type_errors(epic.meta)
+    errors += _projects_errors(epic, projects or [epic.project])[0]
+    upstream = epic.meta.get("upstream")
+    if upstream not in (None, "") and not is_url(upstream):
+        errors.append(f"upstream '{upstream}' is not a URL")
+    return errors
 
 
 def validate_todo(todo):
     errors = _title_errors(todo) + _dated_errors(todo, TODO_KEYS)
     if todo.parent:
         target = (todo.path.parent / todo.parent).resolve()
-        if not target.is_file() or target.parent.name not in ("issues", "epics"):
+        if not target.is_file() or target.parent.name != "issues":
             errors.append(f"parent '{todo.parent}' is not an issue or epic note")
     return errors + _blocker_errors(todo, "todo")
 
@@ -348,11 +382,11 @@ def _cycle_errors(notes):
 
 def _issue_parent_warnings(tree):
     """One warning on each issue that other issues name as parent: an issue's parent is an epic."""
-    children = {}
+    children, epics = {}, {e.path.resolve() for e in tree.epics()}
     for issue in tree.issues():
         if issue.parent:
             target = (issue.path.parent / issue.parent).resolve()
-            if target.is_file() and target.parent.name == "issues":
+            if target.is_file() and target.parent.name == "issues" and target not in epics:
                 children[target] = children.get(target, 0) + 1
     return [
         Finding(
@@ -402,9 +436,12 @@ def check_tree(tree, today):
         findings += [Finding(todo.path, "warning", w) for w in _outcome_warnings(todo, "todo")]
     findings += [Finding(p, "warning", "no frontmatter; not a todo yet") for p in tree.unmigrated_todos()]
     for epic in tree.epics():
-        findings += [Finding(epic.path, "error", e) for e in validate_epic(epic)]
+        findings += [Finding(epic.path, "error", e) for e in validate_epic(epic, projects)]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
-    findings += [Finding(p, "warning", "no frontmatter; not an epic yet") for p in tree.unmigrated_epics()]
+    findings += [
+        Finding(p, "error", f"epics live in issues/ as `type: {EPIC}`; move this realm with scripts/migrate_realm.py")
+        for p in tree.old_epic_files()
+    ]
     for draft in tree.drafts():
         findings += [Finding(draft.path, "error", e) for e in validate_draft(draft)]
     findings += [Finding(p, "warning", "no frontmatter; not a draft yet") for p in tree.unmigrated_drafts()]

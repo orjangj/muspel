@@ -43,10 +43,10 @@ class EpicTestCase(CliTestCase):
 
 
 class EpicNewTest(EpicTestCase):
-    def test_epic_new_writes_note_in_epics_folder(self):
+    def test_epic_new_writes_note_in_issues_folder(self):
         path = self.epic("Login rework", "--due", "2027-01-31")
 
-        self.assertEqual(path.parent, self.root / "projects" / "api" / "epics")
+        self.assertEqual(path.parent, self.root / "projects" / "api" / "issues")
         meta = self.meta(path)
         self.assertEqual((meta["status"], str(meta["due"])), ("open", "2027-01-31"))
 
@@ -61,7 +61,7 @@ class EpicNewTest(EpicTestCase):
 
         self.assertEqual(code, 2)
         self.assertIn("due", err)
-        self.assertFalse((self.root / "projects" / "api" / "epics").exists())
+        self.assertEqual(list((self.root / "projects" / "api" / "issues").glob("*.md")), [])
 
     def test_check_counts_epics_without_errors(self):
         self.epic("Login rework")
@@ -72,12 +72,12 @@ class EpicNewTest(EpicTestCase):
 
     def test_check_epic_with_unknown_key_is_error(self):
         path = self.epic("Login rework")
-        path.write_text(path.read_text().replace("status: open", "status: open\nplan: now"))
+        path.write_text(path.read_text().replace("status: open", "status: open\ncolour: red"))
 
         code, result = self.check()
 
         self.assertEqual(code, 1)
-        self.assertIn("unknown key 'plan'", json.dumps(result))
+        self.assertIn("unknown key 'colour'", json.dumps(result))
 
 
 class EpicParentTest(EpicTestCase):
@@ -88,14 +88,14 @@ class EpicParentTest(EpicTestCase):
 
         self.cli_ok("issue", "edit", str(issue), "--parent", "api:epics:1")
 
-        self.assertEqual(self.meta(issue)["parent"], f"../epics/{epic.name}")
+        self.assertEqual(self.meta(issue)["parent"], epic.name)
 
     def test_issue_new_parent_sets_epic(self):
         epic = self.epic("Login rework")
 
         issue = self.issue("Hash passwords", "--parent", str(epic))
 
-        self.assertEqual(self.meta(issue)["parent"], f"../epics/{epic.name}")
+        self.assertEqual(self.meta(issue)["parent"], epic.name)
 
     def test_issue_parent_issue_is_warning_naming_from_issue(self):
         parent = self.issue("Old epic")
@@ -124,7 +124,7 @@ class EpicParentTest(EpicTestCase):
 
         todo = self.todo("Review the plan", "--parent", str(epic))
 
-        self.assertEqual(self.meta(todo)["parent"], f"../epics/{epic.name}")
+        self.assertEqual(self.meta(todo)["parent"], f"../issues/{epic.name}")
         self.assertEqual(self.check()[0], 0)
 
 
@@ -147,7 +147,7 @@ class EpicRoadmapTest(EpicTestCase):
 
         section = self.section(self.roadmap(), "Epics")
         self.assertIn("| # | ID | Epic | Due | Done |", section)
-        self.assertIn(f"| 1 | api:1 | [Login rework](epics/{epic.name}) | 2027-01-31 | 1/3 |", section)
+        self.assertIn(f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 2027-01-31 | 1/3 |", section)
 
     def test_roadmap_epics_come_after_backlog_and_before_todos(self):
         self.epic("Login rework")
@@ -187,7 +187,7 @@ class EpicRoadmapTest(EpicTestCase):
 
         self.cli_ok("forge")
 
-        self.assertIn(f"[Login rework](epics/{epic.name})", self.section(self.roadmap(), "Backlog"))
+        self.assertIn(f"[Login rework](issues/{epic.name})", self.section(self.roadmap(), "Backlog"))
 
     def test_global_roadmap_lists_epics_with_project(self):
         self.epic("Login rework")
@@ -285,25 +285,25 @@ class EpicFromIssueTest(EpicTestCase):
         self.linker = self.issue("Links to it")
         self.linker.write_text(self.linker.read_text() + f"\nSee [the bugs]({self.old.name}).\n")
 
-    def test_from_issue_writes_epic_and_deletes_issue(self):
+    def test_from_issue_turns_the_issue_into_an_epic_in_place(self):
         out = self.cli_ok("epic", "from-issue", str(self.old))
 
         epic = Path(out.strip())
-        self.assertEqual(epic, self.root / "projects" / "api" / "epics" / self.old.name)
-        self.assertFalse(self.old.exists())
+        self.assertEqual(epic, self.old)
         self.assertIn("# Sensor bugs", epic.read_text())
-        self.assertEqual(self.meta(epic)["status"], "open")
+        self.assertEqual((self.meta(epic)["type"], self.meta(epic)["status"]), ("epic", "open"))
 
-    def test_from_issue_repoints_issue_and_todo_children(self):
+    def test_from_issue_leaves_issue_and_todo_children_unchanged(self):
+        before = (self.meta(self.child)["parent"], self.meta(self.helper)["parent"])
+
         self.cli_ok("epic", "from-issue", str(self.old))
 
-        target = f"../epics/{self.old.name}"
-        self.assertEqual((self.meta(self.child)["parent"], self.meta(self.helper)["parent"]), (target, target))
+        self.assertEqual((self.meta(self.child)["parent"], self.meta(self.helper)["parent"]), before)
 
-    def test_from_issue_rewrites_links(self):
+    def test_from_issue_leaves_links_unchanged(self):
         self.cli_ok("epic", "from-issue", str(self.old))
 
-        self.assertIn(f"]({'../epics/' + self.old.name})", self.linker.read_text())
+        self.assertIn(f"]({self.old.name})", self.linker.read_text())
 
     def test_from_issue_leaves_tree_without_errors_or_parent_warnings(self):
         self.cli_ok("epic", "from-issue", str(self.old))
@@ -328,7 +328,7 @@ class EpicFromIssueTest(EpicTestCase):
 
         self.assertEqual(code, 2)
         self.assertIn("parent", err)
-        self.assertTrue(self.old.exists())
+        self.assertEqual(self.meta(self.old)["type"], "task")
 
 
 class EpicTransferTest(EpicTestCase):

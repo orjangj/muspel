@@ -80,7 +80,7 @@ def build(env, root):
     ok("draft", "new", "Gift cards", "-p", "shop")
     # Say what is true when each open note is done, so check warns only about the unscored issue in web.
     shop = root / "projects" / "shop"
-    fill(shop / "epics" / "1-checkout-rework.md", "## Done when\n", "## Done when\n\nCheckout takes two steps.\n")
+    fill(shop / "issues" / "1-checkout-rework.md", "## Done when\n", "## Done when\n\nCheckout takes two steps.\n")
     bug = "## Symptom\n\n- Observed: the total ignores discounts.\n- Expected: discounts lower the total.\n"
     fill(shop / "issues" / "2-cart-total-ignores-discounts.md", "## Symptom\n", bug)
     fill(shop / "issues" / "2-cart-total-ignores-discounts.md", "## Trigger\n", "## Trigger\n\n1. Add a discount.\n")

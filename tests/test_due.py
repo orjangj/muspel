@@ -62,13 +62,8 @@ class DueRankingTest(TreeTestCase):
         return tree
 
     def epic(self, slug, due):
-        path = self.root / "projects/api/epics" / f"{slug}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            f"---\nid: {self.next_test_id('api')}\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\n"
-            f"due: {due}\n---\n\n# {slug}\n"
-        )
-        return f"../epics/{slug}.md"
+        self.write_issue("api", slug, type="epic", due=due)
+        return f"{slug}.md"
 
     def test_issue_without_due_ranks_with_time_criticality_1(self):
         self.assertEqual(self.issue("a").priority, 5)

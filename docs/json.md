@@ -106,7 +106,7 @@ $ muspel issue list -p shop --plan now --json
       ],
       "plan": "now",
       "due": "2027-01-10",
-      "parent": "../epics/1-checkout-rework.md",
+      "parent": "1-checkout-rework.md",
       "blocked_by": [],
       "upstream": null,
       "score": {
@@ -213,17 +213,26 @@ $ muspel epic list --children --json
   "realm": "~/notes",
   "epics": [
     {
-      "path": "projects/shop/epics/1-checkout-rework.md",
+      "path": "projects/shop/issues/1-checkout-rework.md",
       "project": "shop",
       "ref": "shop:1",
       "title": "Checkout rework",
       "done": 0,
       "total": 1,
       "id": 1,
+      "type": "epic",
+      "subtype": null,
+      "projects": [],
       "status": "open",
       "since": "2026-12-17",
       "created": "2026-12-17",
+      "evidence": [],
+      "plan": null,
       "due": "2027-02-01",
+      "parent": null,
+      "blocked_by": [],
+      "upstream": null,
+      "score": null,
       "children": [
         {
           "kind": "issue",
@@ -585,7 +594,8 @@ $ muspel forge --prune --json
 }
 ```
 
-`muspel issue transfer` and `muspel epic from-issue` give the note's new path.
+`muspel issue transfer` gives the note's new path, and `muspel epic from-issue` the path of the epic, which does
+not move.
 
 ```console
 $ muspel issue transfer web:1 shop --json
@@ -624,12 +634,10 @@ $ muspel epic from-issue shop:3 --json
 {
   "version": 5,
   "realm": "~/notes",
-  "path": "~/notes/projects/shop/epics/3-pay-by-invoice.md",
+  "path": "~/notes/projects/shop/issues/3-pay-by-invoice.md",
   "written": [
-    "~/notes/projects/shop/epics/3-pay-by-invoice.md"
-  ],
-  "removed": [
     "~/notes/projects/shop/issues/3-pay-by-invoice.md"
-  ]
+  ],
+  "removed": []
 }
 ```

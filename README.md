@@ -157,7 +157,7 @@ score:
 | `created` | `YYYY-MM-DD` | The day the note was written; never changes |
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in |
-| `parent` | a path, like `../epics/login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
+| `parent` | a path, like `3-login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
 | `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `forge` warns until the key is renamed |
 | `score` | the four WSJF inputs | Empty until the issue is scored; see [Priority](#priority) |
 
@@ -417,8 +417,8 @@ issue or todo that waits for a draft, because the draft has to be converted firs
 ## Epics
 
 An epic groups the issues and todos that serve one goal, such as "Login rework" or "Release 1.0". It is never
-scored or ranked: its progress is how many of its children are closed. Epics live in `projects/<project>/epics/`,
-next to `issues/` and `todos/`, and a due date is optional.
+scored or ranked: its progress is how many of its children are closed. An epic is an issue of type `epic`, in
+`projects/<project>/issues/` with the other issues, and a due date is optional.
 
 ```sh
 muspel epic new "Login rework" -p shop --due 2027-01-31
@@ -430,14 +430,27 @@ muspel issue list --parent shop:epics:1    # one epic's issues, in the issue tab
 
 ```markdown
 ---
+id: 3
+type: epic
+subtype:
+projects: []
 status: open             # open | done | wontfix
 since: 2026-12-18
 created: 2026-12-18
+evidence: []
+plan:
 due: 2027-01-31          # optional
+parent:
+blocked_by: []
+upstream:
+score:
 ---
 
 # Login rework
 ```
+
+Every issue has the same keys in the same order, epics included. A key that does not apply to a type stays empty:
+an epic has no subtype, evidence, plan, parent, blockers or score.
 
 The roadmaps list open epics under Epics, after Backlog: dated ones first, by due date, then the rest by title,
 with a Done column such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
@@ -446,9 +459,9 @@ children still open, and closes it anyway.
 An issue's `parent` is always an epic. A todo's `parent` is an epic, or the one issue it serves.
 
 Older realms used an issue as the epic. `muspel forge` warns about each issue whose parent is an issue, and
-`muspel epic from-issue <issue>` turns that issue into an epic: it writes the epic, points the children at it,
-rewrites the links to it across the realm, and deletes the issue note. The issue's scores and plan are dropped, so
-move any work of its own into a new issue under the epic first.
+`muspel epic from-issue <issue>` turns that issue into an epic in place: its type becomes `epic`, and its subtype,
+evidence, plan, blockers and scores are cleared. The file stays where it is, so its children and the links to it
+need no change. Move any work of the issue's own into a new issue under the epic first.
 
 ## Linked issues and pull requests
 
@@ -533,12 +546,13 @@ When the realm sits inside a larger git repository, commit only the files a comm
 ready to name after `git commit --`:
 
 ```sh
-$ muspel epic from-issue shop:backlog:4 --json
+$ muspel issue transfer web:4 shop --json
 {
-  "version": 3,
-  "path": "/home/you/notes/projects/shop/epics/login-rework.md",
-  "written": ["/home/you/notes/projects/shop/epics/3-login-rework.md", "/home/you/notes/projects/shop/issues/4-oauth.md"],
-  "removed": ["/home/you/notes/projects/shop/issues/3-login-rework.md"]
+  "version": 5,
+  "realm": "/home/you/notes",
+  "path": "/home/you/notes/projects/shop/issues/7-oauth.md",
+  "written": ["/home/you/notes/projects/shop/issues/7-oauth.md", "/home/you/notes/projects/shop/issues/3-login-rework.md"],
+  "removed": ["/home/you/notes/projects/web/issues/4-oauth.md"]
 }
 ```
 

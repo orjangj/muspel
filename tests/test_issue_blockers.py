@@ -120,8 +120,8 @@ class IssueBlockersCliTest(CliTestCase):
 
         self.assertEqual(self.meta(path)["blocked_by"], ["1-gate.md", "https://github.com/acme/api/pull/1"])
 
-    def test_issue_new_without_blocked_by_writes_no_blocked_by_key(self):
-        self.assertNotIn("blocked_by", self.meta(self.gate))
+    def test_issue_new_without_blocked_by_writes_an_empty_list(self):
+        self.assertEqual(self.meta(self.gate)["blocked_by"], [])
 
     def test_issue_edit_add_blocked_by_appends(self):
         path = self.new("Top")

@@ -36,18 +36,14 @@ class WrittenPathsTest(EpicTestCase):
         self.assertNotIn(str(untouched), data["written"])
         self.assertEqual(data["removed"], [str(note)])
 
-    def test_epic_from_issue_json_lists_epic_children_and_removed_issue(self):
+    def test_epic_from_issue_json_lists_only_the_epic_written_in_place(self):
         old = self.issue("Sensor bugs")
         child = self.issue("CO2 drift")
         self.cli_ok("issue", "edit", str(child), "--parent", str(old))
 
         data = self.json_of("epic", "from-issue", str(old))
 
-        epic = str(self.root / "projects" / "api" / "epics" / old.name)
-        self.assertEqual(data["path"], epic)
-        self.assertIn(epic, data["written"])
-        self.assertIn(str(child), data["written"])
-        self.assertEqual(data["removed"], [str(old)])
+        self.assertEqual((data["path"], data["written"], data["removed"]), (str(old), [str(old)], []))
 
     def test_prune_json_lists_deleted_note_and_regenerated_files(self):
         expired = self.issue("Old")

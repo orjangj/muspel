@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import PROJECT_NAME, SHARED, Draft, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
+from muspel.model import EPIC, PROJECT_NAME, SHARED, Draft, Epic, Issue, Todo, dump_frontmatter, note_id, parse_note
 from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -415,10 +415,18 @@ class Tree:
         return self._unmigrated("todos")
 
     def epics(self):
-        return self._dated("epics", Epic)
+        """The issues of type epic, from each project's issues folder."""
+        result = []
+        for name in self.projects():
+            for path in self._notes(name):
+                meta, title, body = self._parse(path)
+                if meta is not None and meta.get("type") == EPIC:
+                    result.append(Epic(path=path, project=name, title=title or path.stem, meta=meta, body=body))
+        return result
 
-    def unmigrated_epics(self):
-        return self._unmigrated("epics")
+    def old_epic_files(self):
+        """Notes in a project's epics folder, where epics lived before they became issues of type epic."""
+        return [p for name in self.projects() for p in self._notes(name, "epics")]
 
     def drafts(self):
         return self._dated("drafts", Draft)
@@ -441,7 +449,7 @@ class Tree:
         for name in self.projects():
             for path in self._notes(name):
                 meta, title, body = self._parse(path)
-                if meta is not None:
+                if meta is not None and meta.get("type") != EPIC:
                     result.append(
                         Issue(
                             path=path,

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from muspel import __version__
 from muspel.check import check_tree
-from muspel.model import BLOCKED, EVIDENCE, LIST_STATUSES, PLANS, STATUSES, TYPES, parse_note
+from muspel.model import BLOCKED, EPIC, EVIDENCE, LIST_STATUSES, PLANS, RANKED_TYPES, STATUSES, TYPES, parse_note
 from muspel.ops import (
     SORTS,
     SUBTYPE_TO_TYPE,
@@ -86,7 +86,7 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
-TYPE_FILTERS = [*TYPES, *(sub for subs in TYPES.values() for sub in subs if sub)]
+TYPE_FILTERS = [*RANKED_TYPES, *(sub for kind in RANKED_TYPES for sub in TYPES[kind].subtypes)]
 TYPE_FILTER_HELP = "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS)
 STATUS_FILTER_HELP = "only notes with this status; blocked: open with an open blocker, and open includes those"
 SORT_HELP = (
@@ -108,7 +108,7 @@ ISSUE_HELP = "an id (<project>:<id>), a rank (<project>:<now|next|backlog>:<n> o
 TODO_HELP = "an id (<project>:<id>), a rank (<project>:todos:<n> or todos:<n>) or a note path"
 EPIC_HELP = "an id (<project>:<id>), a rank (<project>:epics:<n> or epics:<n>) or a note path"
 DRAFT_HELP = "an id (<project>:<id>), a rank (<project>:drafts:<n>) or a note path"
-CONVERT_TYPES = [*TYPES, *SUBTYPE_TO_TYPE, "epic"]
+CONVERT_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "a note it waits for (issue or todo: a reference or a path) or a URL; repeatable"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
@@ -228,7 +228,7 @@ def build_parser():
         metavar="NAME=VALUE",
         help=SCORE_HELP + "; NAME= clears it",
     )
-    p.add_argument("--type", choices=list(TYPES))
+    p.add_argument("--type", choices=RANKED_TYPES)
     p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP + "; '' to clear")
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
     p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")

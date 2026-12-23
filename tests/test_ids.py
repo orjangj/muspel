@@ -32,6 +32,8 @@ class NoteIdTestCase(TreeTestCase):
         path = self.root / "projects" / project / folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         merged = {**DEFAULT_META, **meta} if folder == "issues" else {"status": "open", "since": "2026-12-01", **meta}
+        if meta.get("type") == "epic":
+            merged = {"status": "open", "since": "2026-12-01", **meta}
         path.write_text(dump_frontmatter(merged) + f"\n# {name}\n{DONE_WHEN}")
         return path
 
@@ -167,7 +169,7 @@ class NumberNotesTest(NoteIdTestCase):
 
     def test_number_leaves_check_without_id_findings(self):
         self.hand_note("api", "issues", "x.md")
-        self.hand_note("api", "epics", "e.md")
+        self.hand_note("api", "issues", "e.md", type="epic", created="2026-12-01")
 
         number_notes(self.tree)
 

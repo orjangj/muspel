@@ -10,7 +10,10 @@ from pathlib import Path
 from muspel import upstream
 from muspel.model import (
     BLOCKED,
+    EPIC,
+    FIELDS,
     PLANS,
+    RANKED_TYPES,
     SHARED,
     TYPES,
     Draft,
@@ -20,6 +23,7 @@ from muspel.model import (
     dump_frontmatter,
     is_one_line,
     json_value,
+    new_meta,
     parse_date,
     parse_note,
     split_frontmatter,
@@ -54,7 +58,7 @@ BUILTIN_TEMPLATES = {
     "feature": ["Problem", "Proposal", "Scope", "Open questions", "Done when"],
     "task": ["Goal", "Steps", "Done when"],
 }
-SUBTYPE_TO_TYPE = {sub: kind for kind, subs in TYPES.items() for sub in subs if sub}
+SUBTYPE_TO_TYPE = {sub: kind for kind in RANKED_TYPES for sub in TYPES[kind].subtypes}
 
 
 def _write_project_meta(tree, project, meta):
@@ -228,28 +232,29 @@ def new_issue(
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
     tree.require_project(project)
-    if kind in TYPES:
+    if kind in RANKED_TYPES:
         kind, subtype = kind, ""
     elif kind in SUBTYPE_TO_TYPE:
         kind, subtype = SUBTYPE_TO_TYPE[kind], kind
     else:
-        raise MuspelError(f"type '{kind}' must be one of {list(TYPES)} or {list(SUBTYPE_TO_TYPE)}")
+        raise MuspelError(f"type '{kind}' must be one of {RANKED_TYPES} or {list(SUBTYPE_TO_TYPE)}")
     if plan not in PLANS:
         raise MuspelError(f"plan '{plan}' must be one of {PLANS}")
     folder = tree.project_dir(project) / "issues"
     number, path, created = _new_place(tree, project, folder, title, today, draft)
-    meta = {"id": number, "type": kind, "subtype": subtype}
-    if project == SHARED:
-        meta["projects"] = []
-    meta.update({"status": "open", "since": today.isoformat(), "created": created})
-    if kind == "bug":
-        meta["evidence"] = ["assumed"]
-    meta["plan"] = plan
-    meta["due"] = due or ""
-    meta["parent"] = _relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else ""
-    if blocked_by:
-        meta["blocked_by"] = [_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by]
-    meta.update({"upstream": "", "score": ""})
+    meta = new_meta(
+        id=number,
+        type=kind,
+        subtype=subtype,
+        status="open",
+        since=today.isoformat(),
+        created=created,
+        evidence=["assumed"] if TYPES[kind].evidence else [],
+        plan=plan,
+        due=due or "",
+        parent=_relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
+        blocked_by=[_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by],
+    )
     body = _draft_body(draft, folder) if draft else template_body(tree, project, kind, template=template, cwd=cwd)
     if scores:
         _check_new_score(tree, project, title, path, meta, body, today, scores)
@@ -737,9 +742,9 @@ def new_epic(tree, project, title, today, due="", draft=None):
     from muspel.check import validate_epic
 
     tree.require_project(project)
-    folder = tree.project_dir(project) / "epics"
+    folder = tree.project_dir(project) / "issues"
     number, path, created = _new_place(tree, project, folder, title, today, draft)
-    meta = {"id": number, "status": "open", "since": today.isoformat(), "created": created, "due": due or ""}
+    meta = new_meta(id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "")
     errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body=""))
     if errors:
         raise MuspelError("; ".join(errors))
@@ -761,9 +766,6 @@ def new_draft(tree, project, title, today):
     path.write_text(f"{dump_frontmatter({'id': number, 'created': created})}\n# {title}\n")
     _take_ids(tree, project, number + 1)
     return path
-
-
-EPIC = "epic"
 
 
 def convert_draft(tree, draft, kind, today, plan="backlog", scores=None, due="", touched=None):
@@ -858,26 +860,25 @@ def _todo_key(todo):
 
 
 def epic_from_issue(tree, issue, today, touched=None):
-    """Turn an issue that groups others into an epic: write the epic, repoint the children, rewrite links to the
-    issue, delete it. The issue's scores and plan are dropped."""
+    """Turn an issue that groups others into an epic, in place: its type becomes epic and the fields an epic leaves
+    empty are cleared (subtype, evidence, plan, score, blocked_by). The file stays, so its children and links still
+    point at it."""
     if issue.parent:
         raise MuspelError(f"{issue.path.name} has a parent ({issue.parent}); an epic has none. Clear it first")
-    new = (tree.project_dir(issue.project) / "epics" / issue.path.name).resolve()
-    if new.exists():
-        raise MuspelError(f"{new.relative_to(tree.root)} exists")
-    old = issue.path.resolve()
-    status = "open" if issue.is_open else issue.status
-    meta = {
-        **({"id": issue.meta["id"]} if "id" in issue.meta else {}),
-        "status": status,
-        "since": (today if issue.is_open else issue.since or today).isoformat(),
-        "created": str(issue.meta.get("created") or today.isoformat()),
-        "due": "",
-    }
-    _move_note(tree, old, new, touched)
-    _, rest = split_frontmatter(new.read_text())
-    new.write_text(dump_frontmatter(meta) + rest)
-    return new
+    kept = {k: issue.meta[k] for k in FIELDS if k in issue.meta}
+    meta = new_meta(
+        **kept
+        | {"type": EPIC, "subtype": "", "evidence": [], "plan": "", "score": "", "blocked_by": []}
+        | {
+            "since": (today if issue.is_open else issue.since or today).isoformat(),
+            "created": str(issue.meta.get("created") or today.isoformat()),
+        }
+    )
+    _, rest = split_frontmatter(issue.path.read_text())
+    issue.path.write_text(dump_frontmatter(meta) + rest)
+    if touched is not None:
+        touched.write(issue.path)
+    return issue.path
 
 
 def todos_json(tree, project=None, status=None, include_closed=False, parent=None, sort="rank", notes=None):

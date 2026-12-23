@@ -2,7 +2,7 @@ import datetime
 import unittest
 
 from muspel.check import check_tree
-from tests.helpers import DONE_WHEN, TreeTestCase
+from tests.helpers import TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -52,13 +52,9 @@ class CheckTest(TreeTestCase):
         self.assertEqual(self.messages(), [])
 
     def test_check_todo_and_epic_links_to_missing_notes_are_warnings(self):
-        epic = self.root / "projects" / "api" / "epics" / "e.md"
-        epic.parent.mkdir(parents=True)
-        epic.write_text(
-            "---\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# E\n\n[a](../issues/a.md)\n"
-        )
+        self.write_issue("api", "e", title="E", body="[a](a.md)\n", type="epic")
 
-        self.assertWarning("links to ../issues/a.md, which does not exist")
+        self.assertWarning("links to a.md, which does not exist")
 
     def test_check_title_with_control_character_is_error(self):
         self.write_issue("api", "x", title="Red \x1b[31mtitle")
@@ -167,11 +163,8 @@ class CheckTest(TreeTestCase):
         self.assertWarning("muspel epic from-issue projects/api/issues/epic.md")
 
     def test_check_parent_epic_passes(self):
-        epic = self.root / "projects" / "api" / "epics" / "login.md"
-        epic.parent.mkdir(parents=True)
-        front = "---\nid: 9\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n"
-        epic.write_text(f"{front}\n# Login\n{DONE_WHEN}")
-        self.write_issue("api", "x", parent="../epics/login.md")
+        self.write_issue("api", "login", title="Login", type="epic")
+        self.write_issue("api", "x", parent="login.md")
 
         self.assertEqual(self.messages(), [])
 

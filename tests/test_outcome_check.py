@@ -26,9 +26,11 @@ class OutcomeCheckTest(TreeTestCase):
         return [f.message for f in check_tree(self.tree, today=TODAY) if f.level == "warning"]
 
     def write_dated(self, folder, body):
-        path = self.root / "projects" / "api" / folder / "1-note.md"
-        path.parent.mkdir(parents=True)
-        path.write_text(DATED + body)
+        """A todo in todos/, or with folder "epics" an epic, which lives in issues/ as type epic."""
+        epic = folder == "epics"
+        path = self.root / "projects" / "api" / ("issues" if epic else folder) / "1-note.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((DATED.replace("id: 1\n", "id: 1\ntype: epic\n") if epic else DATED) + body)
 
     def test_task_without_done_when_warns(self):
         self.write_issue("api", "x", body="## Goal\n\nFaster exports.\n", outcome=False)
