@@ -81,13 +81,6 @@ class OneListTest(CliTestCase):
 
         self.assertNotIn("todos", json.loads(out))
 
-    def test_list_table_shows_type_and_priority(self):
-        header, *lines = self.ok("list", "-p", "api").splitlines()
-
-        self.assertEqual(header.split(), ["ID", "TYPE", "STATUS", "PLAN/DUE", "P", "TITLE"])
-        self.assertEqual(lines[0].split()[:5], ["api:1", "epic", "open", "+45d", "8"])
-        self.assertEqual(lines[3].split()[:4], ["api:4", "-", "draft", "backlog"])
-
 
 if __name__ == "__main__":
     unittest.main()

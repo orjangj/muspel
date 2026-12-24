@@ -690,7 +690,7 @@ def epics_json(tree, project=None, status=None, include_closed=False, children=F
     rows = [_epic_row(tree, e, children_of) for e in epics]
     if children:
         for epic, row in zip(epics, rows, strict=True):
-            row["children"] = _child_rows(tree, epic, children_of, include_closed)
+            row["children"] = _child_rows(tree, epic, notes, include_closed)
     return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
 
 
@@ -702,26 +702,14 @@ def _epic_row(tree, epic, notes):
 
 
 def _child_rows(tree, epic, notes, include_closed):
-    by_path = note_index(tree, notes)
-    shown = [n for n in epic_children(epic.path, notes) if include_closed or n.is_open]
+    """The rows of an epic's issues, by section and rank, each with `kind` first; closed ones with include_closed."""
+    shown = [n for n in epic_children(epic.path, notes.issues) if include_closed or n.is_open]
     section = {plan: n for n, plan in enumerate(PLANS)}
     issues = sorted(
         (n for n in shown if isinstance(n, Issue)),
-        key=lambda i: (section.get(i.plan, len(PLANS)), rank_key(i, by_path)),
+        key=lambda i: (section.get(i.plan, len(PLANS)), rank_key(i, notes.by_path)),
     )
-    return [
-        {
-            "kind": "issue",
-            "ref": i.ref,
-            "path": str(i.path.relative_to(tree.root)),
-            "title": i.title,
-            "status": i.status,
-            "blocked": i.is_open and bool(open_blockers(i, by_path)),
-            "plan": json_value("plan", i.plan),
-            "priority": i.priority,
-        }
-        for i in issues
-    ]
+    return [{"kind": "issue", **row} for row in issue_rows(tree, issues, notes)]
 
 
 def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
@@ -1098,7 +1086,12 @@ def blocker_refs(note, blockers, refs):
 
 
 def issues_json(tree, issues, sort="rank", notes=None):
-    notes = notes or load_notes(tree)
+    rows = issue_rows(tree, issues, notes or load_notes(tree))
+    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
+
+
+def issue_rows(tree, issues, notes):
+    """The `--json` rows of issues, with their open blockers and the priority they rank by."""
     by_path, refs = notes.by_path, notes.refs
     rows = []
     for i in issues:
@@ -1109,7 +1102,7 @@ def issues_json(tree, issues, sort="rank", notes=None):
         row["effective_priority"] = raised.priority if raised else i.priority
         row["raised_by"] = (raised.source.ref or None) if raised else None
         rows.append(row)
-    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
+    return rows
 
 
 def projects_json(tree, config_home=None):

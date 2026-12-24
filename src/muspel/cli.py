@@ -349,18 +349,7 @@ def _run_list(args, tree):
     text = notes_json(
         tree, project=args.project, status=args.status, include_closed=args.all, sort=args.sort, types=args.type
     )
-    if args.json:
-        print(text)
-        return 0
-    today = tree.today or datetime.date.today()
-    rows = []
-    for row in json.loads(text)["issues"]:
-        planned = row["type"] != EPIC and row["status"] == "open" and row["plan"]
-        when = row["plan"] if planned else _days(row["effective_due"], today)
-        priority = list_priority(row["priority"], row["effective_priority"] if row["raised_by"] else None) or "-"
-        rows.append([_ref(row), row["type"] or "-", _shown_status(row), when, priority, row["title"]])
-    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    print(text_table(["ID", "TYPE", "STATUS", "PLAN/DUE", "P", "TITLE"], rows, width=width, cut=5))
+    _print_rows(tree, text, args.json)
     return 0
 
 
@@ -385,33 +374,37 @@ def _days(date, today):
     return f"{left:+d}d" if left else "0d"
 
 
-def _print_issues(tree, text, as_json, paths=False, missing=False):
-    """The issue table; with missing, a MISSING column says what each draft lacks."""
+COLUMNS = ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE"]
+EXTRA_COLUMNS = {
+    "DONE": lambda row: f"{row['done']}/{row['total']}" if row["total"] is not None else "",
+    "MISSING": lambda row: ", ".join(row["missing"]),
+    "LINKS": lambda row: link_text(row["open_blocker_refs"], row["raised_by"]),
+}
+
+
+def _print_rows(tree, text, as_json=False, paths=False):
+    """The table of `list`, `issue list` and `issue search`, from their `--json` rows: the commands choose the rows,
+    never the columns. DONE, MISSING and LINKS come after TITLE when a row has a value for them, PATH with paths.
+    An epic's children follow it, their titles indented."""
     if as_json:
         print(text)
         return
-    items = json.loads(text)["issues"]
-    with_due = any(item.get("effective_due") for item in items)
-    links = [link_text(item.get("open_blocker_refs", []), item.get("raised_by")) for item in items]
-    with_links = any(links)
-    today = tree.today or datetime.date.today()
-    headers = ["ID", "TYPE", "STATUS", "PLAN", "P", *(["DUE"] if with_due else []), "TITLE"]
-    headers += ["MISSING"] if missing else []
-    headers += ["LINKS"] if with_links else []
     rows = []
-    for item, link_cell in zip(items, links, strict=True):
-        raised = item.get("raised_by")
-        priority = list_priority(item["priority"], item["effective_priority"] if raised else None)
-        plan = item.get("plan", "") if item.get("status") == "open" else "-"
-        due = [_days(item.get("effective_due"), today)] if with_due else []
-        row = [_ref(item), item.get("type", ""), _shown_status(item), plan, priority, *due, item["title"]]
-        row += [", ".join(item.get("missing") or [])] if missing else []
-        row += [link_cell] if with_links else []
-        rows.append([*row, item["path"]] if paths else row)
-    if paths:
-        headers.append("PATH")
+    for row in json.loads(text)["issues"]:
+        rows += [(row, ""), *((child, "  ") for child in row.get("children", []))]
+    extra = [name for name, cell in EXTRA_COLUMNS.items() if any(cell(row) for row, _ in rows)]
+    today = tree.today or datetime.date.today()
+    lines = []
+    for row, indent in rows:
+        planned = row["type"] != EPIC and row["status"] == "open" and row["plan"]
+        priority = list_priority(row["priority"], row["effective_priority"] if row["raised_by"] else None)
+        line = [_ref(row), row["type"] or "-", _shown_status(row), row["plan"] if planned else "-"]
+        line += [_days(row["effective_due"], today), priority or "-", indent + row["title"]]
+        line += [EXTRA_COLUMNS[name](row) for name in extra]
+        lines.append([*line, row["path"]] if paths else line)
+    headers = [*COLUMNS, *extra, *(["PATH"] if paths else [])]
     width = shutil.get_terminal_size().columns if sys.stdout.isatty() and not paths else None
-    print(text_table(headers, rows, width=width, cut=headers.index("TITLE")))
+    print(text_table(headers, lines, width=width, cut=COLUMNS.index("TITLE")))
 
 
 def _print_generated(tree, result, check):
@@ -622,7 +615,7 @@ def _list(args, tree, cwd):
             parent=_epic_path(tree, args.parent, cwd),
             sort=args.sort,
         )
-        return _print_issues(tree, text, args.json, paths=args.paths, missing=args.status == DRAFT)
+        return _print_rows(tree, text, args.json, paths=args.paths)
     if args.type != [EPIC] or args.plan or args.parent:
         raise MuspelError("--type epic lists the epics alone; leave out other types, --plan and --parent")
     text = epics_json(
@@ -633,20 +626,7 @@ def _list(args, tree, cwd):
         children=args.children,
         sort=args.sort,
     )
-    if args.json:
-        print(text)
-        return
-    today = tree.today or datetime.date.today()
-    rows = []
-    for e in json.loads(text)["issues"]:
-        due, done = _days(e.get("due"), today), f"{e['done']}/{e['total']}"
-        rows.append([_ref(e), _shown_status(e), list_priority(e["priority"]), due, done, e["title"]])
-        rows += [
-            [c["ref"], _shown_status(c), "", _days(c.get("due"), today), "", f"  {c['kind']}  {c['title']}"]
-            for c in e.get("children", [])
-        ]
-    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
-    print(text_table(["ID", "STATUS", "P", "DUE", "DONE", "TITLE"], rows, width=width))
+    _print_rows(tree, text, args.json, paths=args.paths)
 
 
 def _run_issue(args, tree, cwd, today, config_home):
@@ -659,7 +639,7 @@ def _run_issue(args, tree, cwd, today, config_home):
     elif args.action == "list":
         _list(args, tree, cwd)
     elif args.action == "search":
-        _print_issues(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
+        _print_rows(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
     elif args.action == "edit":
         _edit(args, tree, resolve_note(tree, args.issue, cwd), cwd, today)
     elif args.action in ("delete", "merge"):

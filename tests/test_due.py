@@ -158,10 +158,11 @@ class DueCliTest(EpicTestCase):
         self.assertIn("+5d", next(line for line in out.splitlines() if "Soon" in line))
         self.assertIn("-3d", next(line for line in out.splitlines() if "Late" in line))
 
-    def test_issue_list_without_due_dates_has_no_due_column(self):
+    def test_issue_list_without_due_date_shows_a_dash_for_due(self):
         self.issue("Ship")
 
-        self.assertNotIn("DUE", self.cli_ok("issue", "list").splitlines()[0])
+        header, line = self.cli_ok("issue", "list").splitlines()
+        self.assertEqual(line.split()[header.split().index("DUE")], "-")
 
     def test_issue_list_json_keeps_the_date_and_gives_effective_due(self):
         self.epic("Release", "--due", days(5))

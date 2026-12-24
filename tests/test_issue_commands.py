@@ -212,7 +212,7 @@ class ListTest(IssueCommandsTestCase):
     def test_issue_list_type_epic_lists_epics_with_progress(self):
         lines = self.ok("issue", "list", "--type", "epic").splitlines()
 
-        self.assertEqual(lines[0].split(), ["ID", "STATUS", "P", "DUE", "DONE", "TITLE"])
+        self.assertEqual(lines[0].split(), ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE", "DONE"])
         self.assertIn("0/1", lines[1])
 
     def test_issue_list_type_epic_children_json_nests_the_children(self):

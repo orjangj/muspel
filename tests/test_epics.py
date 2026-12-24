@@ -378,8 +378,9 @@ class EpicChildrenTest(EpicTestCase):
 
     def test_epic_list_children_text_indents_children_under_the_epic(self):
         lines = self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()
-        self.assertEqual([line.split()[-2:] for line in lines[1:]], [["Login", "rework"], ["Hash", "passwords"]])
-        self.assertIn("issue  Hash passwords", lines[2])
+        self.assertEqual([line.split()[0] for line in lines[1:]], ["api:1", "api:2"])
+        self.assertIn("  Login rework", lines[1])
+        self.assertIn("    Hash passwords", lines[2])
 
 
 class BlockedStatusTest(EpicTestCase):

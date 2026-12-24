@@ -65,8 +65,8 @@ has `["type", "score"]`.
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
-With `--children`, an epic row adds `children`, the epic's issues by rank. A child row is short: `kind` (`issue`),
-`ref`, `path`, `title`, `status`, `blocked`, `plan` and `priority`.
+With `--children`, an epic row adds `children`, the epic's issues by section and rank. A child row is an issue
+row with `kind` (`issue`) first.
 
 ## Lists
 
@@ -228,13 +228,45 @@ $ muspel issue list --type epic --children --json
       "children": [
         {
           "kind": "issue",
-          "ref": "shop:2",
           "path": "projects/shop/issues/2-cart-total-ignores-discounts.md",
+          "project": "shop",
+          "ref": "shop:2",
           "title": "Cart total ignores discounts",
-          "status": "open",
+          "done": null,
+          "total": null,
+          "priority": 8.0,
+          "time_criticality": 5,
+          "effective_due": "2027-01-10",
+          "ready_to_file": false,
+          "file_to": [],
+          "draft": false,
+          "missing": [],
           "blocked": false,
+          "open_blockers": [],
+          "outcome": null,
+          "id": 2,
+          "type": "bug",
+          "subtype": null,
+          "projects": [],
+          "status": "open",
+          "since": "2026-12-17",
+          "created": "2026-12-17",
+          "evidence": [
+            "reproduced"
+          ],
           "plan": "now",
-          "priority": 8.0
+          "due": "2027-01-10",
+          "parent": "1-checkout-rework.md",
+          "blocked_by": [],
+          "upstream": null,
+          "score": {
+            "business_value": 8,
+            "risk_reduction": 3,
+            "job_size": 2
+          },
+          "open_blocker_refs": [],
+          "effective_priority": 8.0,
+          "raised_by": null
         }
       ]
     }

@@ -1,7 +1,16 @@
 import json
+import re
 import unittest
 
 from tests.test_epics import EpicTestCase
+
+
+def cells(text):
+    """The header names and each line's cells of a table, cut at the header's column starts."""
+    header, *lines = text.splitlines()
+    starts = [m.start() for m in re.finditer(r"\S+", header)]
+    ends = [*starts[1:], None]
+    return header.split(), [[line[a:b].strip() for a, b in zip(starts, ends, strict=True)] for line in lines]
 
 
 class MuspelListTest(EpicTestCase):
@@ -18,19 +27,18 @@ class MuspelListTest(EpicTestCase):
         self.cli_ok("issue", "new", "Other project", "--type", "task", "-p", "web")
 
     def rows(self, *args):
-        lines = self.cli_ok("list", *args).splitlines()
-        return lines[0].split(), [line.split(None, 5) for line in lines[1:]]
+        return cells(self.cli_ok("list", *args))
 
     def test_list_project_shows_epics_then_issues_by_section(self):
         header, rows = self.rows("-p", "api")
-        self.assertEqual(header, ["ID", "TYPE", "STATUS", "PLAN/DUE", "P", "TITLE"])
+        self.assertEqual(header, ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE", "DONE", "LINKS"])
         self.assertEqual(
             rows,
             [
-                ["api:1", "epic", "open", "+45d", "8", "Login rework"],
-                ["api:3", "task", "open", "now", "3", "Urgent"],
-                ["api:2", "task", "open", "backlog", "3", "Gate"],
-                ["api:4", "task", "blocked", "backlog", "3", "Waiting"],
+                ["api:1", "epic", "open", "-", "+45d", "8", "Login rework", "0/0", ""],
+                ["api:3", "task", "open", "now", "-", "3", "Urgent", "", ""],
+                ["api:2", "task", "open", "backlog", "-", "3", "Gate", "", ""],
+                ["api:4", "task", "blocked", "backlog", "-", "3", "Waiting", "", "blocked by api:2"],
             ],
         )
 
@@ -40,11 +48,11 @@ class MuspelListTest(EpicTestCase):
 
     def test_list_all_adds_closed_notes(self):
         _, rows = self.rows("-p", "api", "--all")
-        self.assertIn(["api:5", "task", "done", "-", "3", "Finished"], rows)
+        self.assertIn(["api:5", "task", "done", "-", "-", "3", "Finished", "", ""], rows)
 
     def test_list_status_blocked_lists_only_blocked_notes(self):
-        _, rows = self.rows("-p", "api", "--status", "blocked")
-        self.assertEqual([row[5] for row in rows], ["Waiting"])
+        header, rows = self.rows("-p", "api", "--status", "blocked")
+        self.assertEqual([row[header.index("TITLE")] for row in rows], ["Waiting"])
 
     def test_list_json_holds_epics_then_issues(self):
         data = json.loads(self.cli_ok("list", "-p", "api", "--json"))
@@ -72,7 +80,8 @@ class SortFixture(EpicTestCase):
         return [arg for name in inputs for arg in ("--score", f"{name}={value}")] + ["--score", "job_size=1"]
 
     def titles(self, *args):
-        return [line.split(None, 5)[5] for line in self.cli_ok("list", *args).splitlines()[1:]]
+        header, rows = cells(self.cli_ok("list", *args))
+        return [row[header.index("TITLE")] for row in rows]
 
 
 class MuspelListSortTest(SortFixture):
