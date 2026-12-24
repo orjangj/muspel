@@ -7,7 +7,6 @@ from tests.test_cli import SCORED, TODAY, CliTestCase
 
 DUE = (TODAY + timedelta(days=45)).isoformat()
 EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
-MISSING = ["type,", "score"]
 FIXED = ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE"]
 
 
@@ -64,14 +63,14 @@ class ListTableTest(CliTestCase):
         self.assertEqual(lines[2].split(), ["api:2", "task", "open", "now", "+45d", "4", "Child"])
         self.assertIn("    Child", lines[2])
 
-    def test_a_draft_shows_dashes_and_adds_a_missing_column(self):
+    def test_a_draft_shows_dashes_and_no_missing_column(self):
         self.ok("issue", "new", "Idea", "-p", "api")
 
         for args, done in ((("list",), ["DONE"]), (("issue", "list"), [])):
             with self.subTest(args=args):
                 header, lines = self.table(*args)
-                self.assertEqual(header, [*FIXED, *done, "MISSING"])
-                self.assertEqual(lines["api:4"].split(), ["api:4", "-", "draft", "backlog", "-", "-", "Idea", *MISSING])
+                self.assertEqual(header, [*FIXED, *done])
+                self.assertEqual(lines["api:4"].split(), ["api:4", "-", "draft", "backlog", "-", "-", "Idea"])
 
     def test_a_blocked_issue_adds_a_links_column_in_list(self):
         self.ok("issue", "edit", "api:3", "--blocked-by", "api:2")

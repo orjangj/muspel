@@ -226,11 +226,11 @@ class ListTest(IssueCommandsTestCase):
     def test_issue_list_children_without_type_epic_is_refused(self):
         self.assertIn("--children", self.fails("issue", "list", "--children"))
 
-    def test_issue_list_status_draft_shows_what_each_lacks(self):
+    def test_issue_list_status_draft_shows_dashes_for_what_a_draft_lacks(self):
         lines = self.ok("issue", "list", "--status", "draft").splitlines()
 
-        self.assertIn("MISSING", lines[0].split())
-        self.assertIn("type, score", lines[1])
+        self.assertNotIn("MISSING", lines[0].split())
+        self.assertEqual(lines[1].split()[1], "-")
 
     def test_issue_list_type_epic_status_draft_lists_the_draft_epics(self):
         self.new("Unscored", "--type", "epic")

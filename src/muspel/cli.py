@@ -377,14 +377,13 @@ def _days(date, today):
 COLUMNS = ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE"]
 EXTRA_COLUMNS = {
     "DONE": lambda row: f"{row['done']}/{row['total']}" if row["total"] is not None else "",
-    "MISSING": lambda row: ", ".join(row["missing"]),
     "LINKS": lambda row: link_text(row["open_blocker_refs"], row["raised_by"]),
 }
 
 
 def _print_rows(tree, text, as_json=False, paths=False):
     """The table of `list`, `issue list` and `issue search`, from their `--json` rows: the commands choose the rows,
-    never the columns. DONE, MISSING and LINKS come after TITLE when a row has a value for them, PATH with paths.
+    never the columns. DONE and LINKS come after TITLE when a row has a value for them, PATH with paths.
     An epic's children follow it, their titles indented."""
     if as_json:
         print(text)

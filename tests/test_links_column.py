@@ -29,8 +29,8 @@ class LinksColumnTest(CliTestCase):
 
         out = self.ok("issue", "list")
 
-        self.assertTrue(out.splitlines()[0].endswith("MISSING  LINKS"), out)
-        self.assertTrue(self.line_of(out, "api:2").endswith("score    blocked by api:1"), out)
+        self.assertTrue(out.splitlines()[0].endswith("TITLE    LINKS"), out)
+        self.assertTrue(self.line_of(out, "api:2").endswith("Waiter   blocked by api:1"), out)
 
     def test_issue_list_orders_columns_type_before_status_and_links_last(self):
         self.new("Blocker")
@@ -38,7 +38,7 @@ class LinksColumnTest(CliTestCase):
 
         header = self.ok("issue", "list").splitlines()[0].split()
 
-        self.assertEqual(header, ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE", "MISSING", "LINKS"])
+        self.assertEqual(header, ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE", "LINKS"])
 
     def test_issue_list_without_links_has_no_column(self):
         self.new("Alone")
