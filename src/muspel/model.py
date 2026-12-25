@@ -1,6 +1,7 @@
 """Issue notes: frontmatter parsing and the fixed vocabulary. The priority comes from the scoring model."""
 
 import datetime
+import difflib
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -213,6 +214,13 @@ def parse_date(value):
         return datetime.date.fromisoformat(str(value))
     except ValueError:
         return None
+
+
+def unknown_key(key, known):
+    """The warning for a frontmatter key muspel does not know, naming the nearest of known when one is close, so a
+    typo such as `blocked-by` is easy to spot."""
+    near = difflib.get_close_matches(str(key), list(known), n=1, cutoff=0.75)
+    return f"unknown key '{key}'" + (f"; did you mean {near[0]}?" if near else "")
 
 
 def json_value(key, value):

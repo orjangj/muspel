@@ -74,13 +74,13 @@ class EpicNewTest(EpicTestCase):
 
         self.assertEqual((code, result["errors"]), (0, 0))
 
-    def test_check_epic_with_unknown_key_is_error(self):
+    def test_check_epic_with_unknown_key_is_a_warning(self):
         path = self.epic("Login rework")
         path.write_text(path.read_text().replace("status: open", "status: open\ncolour: red"))
 
         code, result = self.check()
 
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0)
         self.assertIn("unknown key 'colour'", json.dumps(result))
 
 

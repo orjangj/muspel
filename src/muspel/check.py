@@ -17,6 +17,7 @@ from muspel.model import (
     parse_date,
     parse_note,
     section,
+    unknown_key,
 )
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
@@ -50,7 +51,7 @@ def _validate(issue, tree, today, projects, repos_of):
         errors.append(m["__error__"])
     errors += _title_errors(issue) + _id_errors(issue)
     known = {*KEYS, *LEGACY_KEYS, *OLD_SCORE_KEYS, "__error__"}
-    errors += [f"unknown key '{k}'" for k in m if k not in known]
+    warnings += [unknown_key(k, KEYS) for k in m if k not in known]
     for old, new in LEGACY_KEYS.items():
         if old in m and new in m:
             errors.append(f"both `{old}` and `{new}` are set; keep `{new}`")
@@ -236,7 +237,7 @@ def _dated_errors(note, keys):
     """Errors in the keys, status and dates of an epic."""
     m = note.meta
     errors = [m["__error__"]] if "__error__" in m else []
-    errors += [f"unknown key '{k}'" for k in m if k not in keys and k != "__error__"] + _id_errors(note)
+    errors += _id_errors(note)
     if note.status not in STATUSES:
         errors.append(f"status '{m.get('status')}' not in {STATUSES}")
     for key in ("since", "created"):
@@ -432,6 +433,8 @@ def check_tree(tree, today):
     findings += _cycle_errors(tree.issues())
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic, projects)]
+        known = {*KEYS, *LEGACY_KEYS, "__error__"}
+        findings += [Finding(epic.path, "warning", unknown_key(k, KEYS)) for k in epic.meta if k not in known]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
     findings += [
         Finding(p, "error", f"epics live in issues/ as `type: {EPIC}`; move this realm with scripts/migrate_realm.py")
@@ -455,6 +458,7 @@ def check_tree(tree, today):
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE
         findings += [Finding(project_file, "error", problem) for problem in metas[name]["problems"]]
+        findings += [Finding(project_file, "warning", warning) for warning in metas[name]["warnings"]]
         findings += [
             Finding(project_file, "warning", f"repo '{repo}' does not start with a host name like github.com")
             for repo in repos_of[name]

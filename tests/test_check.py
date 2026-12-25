@@ -60,10 +60,10 @@ class CheckTest(TreeTestCase):
         self.write_issue("api", "x", title="Red \x1b[31mtitle")
         self.assertError("title must be one line without control characters")
 
-    def test_check_unknown_key_is_error(self):
+    def test_check_unknown_key_is_warning(self):
         self.write_issue("api", "x", colour="red")
 
-        self.assertError("unknown key 'colour'")
+        self.assertWarning("unknown key 'colour'")
 
     def test_check_bad_type_is_error(self):
         self.write_issue("api", "x", type="story")
@@ -253,8 +253,8 @@ class CheckTest(TreeTestCase):
         project_file.write_text(project_file.read_text().replace("repos: []", block))
         return project_file
 
-    def project_errors(self, project_file):
-        return [f.message for f in check_tree(self.tree, today=TODAY) if f.path == project_file and f.level == "error"]
+    def project_errors(self, project_file, level="error"):
+        return [f.message for f in check_tree(self.tree, today=TODAY) if f.path == project_file and f.level == level]
 
     def test_check_repos_not_a_list_is_error_on_project_file(self):
         project_file = self.set_repos("repos: github.com/acme/api")
@@ -277,20 +277,22 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(len(self.project_errors(project_file)), 1)
 
-    def test_check_repos_item_unknown_key_is_error(self):
+    def test_check_repos_item_unknown_key_is_warning_naming_the_near_key(self):
         project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    trackr: self")
 
-        self.assertIn("trackr", " ".join(self.project_errors(project_file)))
+        warnings = self.project_errors(project_file, level="warning")
+        self.assertIn("repos item: unknown key 'trackr'; did you mean tracker?", warnings)
 
     def test_check_tracker_not_self_none_or_host_path_is_error(self):
         project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    tracker: jira")
 
         self.assertIn("jira", " ".join(self.project_errors(project_file)))
 
-    def test_check_unknown_project_key_is_error(self):
+    def test_check_unknown_project_key_is_warning_naming_the_near_key(self):
         project_file = self.set_repos("repos: []\nrepo: github.com/acme/api")
 
-        self.assertIn("repo", " ".join(self.project_errors(project_file)))
+        warnings = self.project_errors(project_file, level="warning")
+        self.assertIn("unknown key 'repo'; did you mean repos?", warnings)
 
     def test_check_project_frontmatter_bad_line_is_error(self):
         project_file = self.set_repos("repos:\n    tracker: self")

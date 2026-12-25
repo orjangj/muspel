@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, dump_frontmatter, note_id, parse_note
+from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, dump_frontmatter, note_id, parse_note, unknown_key
 from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -203,20 +203,20 @@ def find_root(cli_root=None, env=None, cwd=None, config_home=None):
 
 
 def parse_repos(value):
-    """(urls, {url: tracker} for the items that set one, problems) of a project's `repos`: a list of `host/path`
-    names, or a block list of items with `url` and an optional `tracker`."""
+    """(urls, {url: tracker} for the items that set one, problems, warnings) of a project's `repos`: a list of
+    `host/path` names, or a block list of items with `url` and an optional `tracker`. An item key muspel does not
+    know is a warning."""
     if value in (None, ""):
-        return [], {}, []
+        return [], {}, [], []
     if not isinstance(value, list):
-        return [], {}, [f"repos '{value}' must be a list, like [github.com/acme/api], or items with url and tracker"]
-    urls, trackers, problems = [], {}, []
+        problem = f"repos '{value}' must be a list, like [github.com/acme/api], or items with url and tracker"
+        return [], {}, [problem], []
+    urls, trackers, problems, warnings = [], {}, [], []
     for item in value:
         if not isinstance(item, dict):
             urls.append(canonical_id(item))
             continue
-        unknown = [k for k in item if k not in REPO_KEYS]
-        if unknown:
-            problems.append(f"repos item has unknown key {', '.join(unknown)}; allowed: {', '.join(REPO_KEYS)}")
+        warnings += [f"repos item: {unknown_key(k, REPO_KEYS)}" for k in item if k not in REPO_KEYS]
         url = canonical_id(item.get("url") or "")
         if not url:
             problems.append(f"repos item {item} has no url")
@@ -230,7 +230,7 @@ def parse_repos(value):
                     "github.com/acme/issues or acme.atlassian.net/browse/API"
                 )
             trackers[url] = tracker
-    return urls, trackers, problems
+    return urls, trackers, problems, warnings
 
 
 def tracker_id(tracker):
@@ -361,15 +361,16 @@ class Tree:
         meta, _, _ = self._parse(self.project_dir(name) / PROJECT_FILE)
         meta = dict(meta or {})
         problems = [meta.pop("__error__")] if "__error__" in meta else []
-        problems += [f"unknown key '{k}'; allowed: {', '.join(PROJECT_KEYS)}" for k in meta if k not in PROJECT_KEYS]
+        warnings = [unknown_key(k, PROJECT_KEYS) for k in meta if k not in PROJECT_KEYS]
         meta.setdefault("description", "")
-        meta["repos"], meta["trackers"], repo_problems = parse_repos(meta.get("repos"))
+        meta["repos"], meta["trackers"], repo_problems, repo_warnings = parse_repos(meta.get("repos"))
         meta["uses"], use_problems = parse_uses(meta.get("uses"))
         next_id = meta.get("next_id")
         if next_id is not None and note_id({"id": next_id}) is None:
             problems.append(f"next_id '{next_id}' must be a whole number, at least 1")
             meta["next_id"] = None
         meta["problems"] = problems + repo_problems + use_problems
+        meta["warnings"] = warnings + repo_warnings
         return meta
 
     def _parse(self, path):

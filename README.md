@@ -270,6 +270,14 @@ projects/shop/issues/2-upgrade-the-database-driver.md: warning: no `## Done when
 
 `--strict` treats warnings as errors, for CI.
 
+A frontmatter key muspel does not know, in a note or a `PROJECT.md`, is a warning, so keys that other tools add,
+such as Obsidian's `aliases`, do not stop `forge`. muspel ignores the key and leaves it in the file. When the key is
+close to one of muspel's, the warning names it, so a typo is easy to spot:
+
+```text
+projects/shop/issues/4-retry-failed-webhooks.md: warning: unknown key 'blocked-by'; did you mean blocked_by?
+```
+
 The checks also warn about a link in an issue or epic to a `.md` file in the realm that does not exist, such
 as a note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder
 in `projects/` without a `PROJECT.md` is not a project: muspel skips its notes and warns about it.

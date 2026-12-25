@@ -41,6 +41,7 @@ from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.scoring import DERIVED
 from muspel.tree import (
     PROJECT_FILE,
+    PROJECT_KEYS,
     MuspelError,
     file_target,
     find_path_link,
@@ -59,12 +60,25 @@ SUBTYPE_TO_TYPE = {sub: kind for kind in RANKED_TYPES for sub in TYPES[kind].sub
 
 
 def _write_project_meta(tree, project, meta):
+    """Rewrite a project's frontmatter from meta, keeping the keys muspel does not know as they were written."""
     path = tree.project_dir(project) / PROJECT_FILE
-    _, rest = split_frontmatter(path.read_text())
+    old, rest = split_frontmatter(path.read_text())
     front = project_frontmatter(
         meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()), meta.get("next_id")
     )
-    path.write_text(front + rest)
+    foreign = _foreign_lines(old or "", PROJECT_KEYS)
+    path.write_text(front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
+
+
+def _foreign_lines(front, known):
+    """The lines of frontmatter keys not in known, each with the indented block below it."""
+    lines, keep = [], False
+    for line in front.splitlines(keepends=True):
+        if not line[:1].isspace():
+            keep = ":" in line and line.partition(":")[0].strip() not in known
+        if keep:
+            lines.append(line)
+    return lines
 
 
 def edit_project(tree, project, description):
