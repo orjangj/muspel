@@ -774,6 +774,12 @@ def _field_lines(key, value):
 def close_issue(issue, today, wontfix=False):
     if not issue.is_open:
         raise MuspelError(f"{issue.path.name} is already {issue.status}")
+    if not issue.meta.get("type") and not wontfix:
+        note = issue.ref or issue.path
+        raise MuspelError(
+            f"{issue.path.name} has no type; set one with `muspel issue edit {note} --type <type>` first, "
+            "or close it with --wontfix"
+        )
     set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
     if not wontfix and not re.search(r"^## Outcome\s*$", issue.path.read_text(), re.M):
         issue.path.write_text(issue.path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")

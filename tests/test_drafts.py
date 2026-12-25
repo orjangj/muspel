@@ -256,7 +256,7 @@ class DraftCheckTest(DraftTestCase):
 
     def test_closed_untyped_issue_is_an_error(self):
         path = self.draft()
-        self.ok("issue", "close", str(path))
+        path.write_text(path.read_text().replace("status: open", "status: done"))
 
         messages = [f["message"] for f in self.findings()]
 

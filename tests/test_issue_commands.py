@@ -178,6 +178,37 @@ class AnyNoteTest(IssueCommandsTestCase):
         self.assertIn('api: "Child" is still open', out)
         self.assertNotIn("## Outcome", (self.root / "projects/api/issues/1-rework.md").read_text())
 
+    def test_issue_close_on_a_draft_without_a_type_is_refused(self):
+        path = self.new("Idea")
+
+        err = self.fails("issue", "close", "api:1")
+
+        self.assertIn("muspel issue edit api:1 --type", err)
+        self.assertIn("--wontfix", err)
+        self.assertEqual(self.meta(path)["status"], "open")
+
+    def test_issue_close_on_a_draft_without_an_id_names_its_path(self):
+        path = self.new("Idea")
+        path.write_text(path.read_text().replace("id: 1\n", "id:\n"))
+
+        err = self.fails("issue", "close", str(path))
+
+        self.assertIn(f"muspel issue edit {path} --type", err)
+
+    def test_issue_close_wontfix_closes_a_draft_without_a_type(self):
+        path = self.new("Idea")
+
+        self.ok("issue", "close", "api:1", "--wontfix")
+
+        self.assertEqual(self.meta(path)["status"], "wontfix")
+
+    def test_issue_close_closes_a_typed_draft_as_done(self):
+        path = self.new("Idea", "--type", "task")
+
+        self.ok("issue", "close", "api:1")
+
+        self.assertEqual(self.meta(path)["status"], "done")
+
     def test_issue_reopen_takes_an_epic(self):
         path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
         self.ok("issue", "close", "api:1")
