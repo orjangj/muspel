@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from muspel.upstream import CLOSED, OPEN, fetch_states, kind_of
+from muspel.upstream import CLOSED, OPEN, fetch_states, kind_of, short_ref
 
 GH_ISSUE = "https://github.com/acme/api/issues/12"
 GH_PR = "https://github.com/acme/api/pull/7"
@@ -43,6 +43,26 @@ class KindOfTest(unittest.TestCase):
 
     def test_kind_of_other_url_is_none(self):
         self.assertIsNone(kind_of("https://gitlab.example.com/acme/api/-/issues/3"))
+
+
+class ShortRefTest(unittest.TestCase):
+    def test_short_ref_no_links_is_empty(self):
+        self.assertEqual(short_ref([]), "")
+
+    def test_short_ref_github_issue_and_pr_are_owner_repo_number(self):
+        self.assertEqual([short_ref([GH_ISSUE]), short_ref([GH_PR])], ["acme/api#12", "acme/api#7"])
+
+    def test_short_ref_jira_is_the_key(self):
+        self.assertEqual(short_ref([JIRA]), "API-18")
+
+    def test_short_ref_bitbucket_pr_is_owner_repo_number(self):
+        self.assertEqual(short_ref([BB_PR]), "acme/fat#1")
+
+    def test_short_ref_other_url_is_its_last_path_part(self):
+        self.assertEqual(short_ref(["https://example.com/tickets/77/"]), "77")
+
+    def test_short_ref_several_links_counts_the_rest(self):
+        self.assertEqual(short_ref([GH_ISSUE, JIRA, BB_PR]), "acme/api#12 +2")
 
 
 class FetchStatesTest(unittest.TestCase):

@@ -67,6 +67,24 @@ def shape_problem(url):
     return None
 
 
+def _label(url):
+    """`owner/repo#N` for a GitHub or Bitbucket link, the key for a Jira link, else the URL's last path part."""
+    if match := JIRA.match(url):
+        return match.group(2)
+    if match := GITHUB.match(url) or BITBUCKET.match(url):
+        owner, repo, number = match.groups()
+        return f"{owner}/{repo}#{number}"
+    return url.rstrip("/").rsplit("/", 1)[-1]
+
+
+def short_ref(urls):
+    """A short label for a note's upstream links: the first one's label, then `+N` for the N others; "" for none."""
+    if not urls:
+        return ""
+    more = f" +{len(urls) - 1}" if len(urls) > 1 else ""
+    return _label(urls[0]) + more
+
+
 def _json(reply):
     try:
         return json.loads(reply)

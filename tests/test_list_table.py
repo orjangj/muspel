@@ -83,3 +83,31 @@ class ListTableTest(CliTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpstreamColumnTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.ok("issue", "new", "Fix cart", "--type", "task", "-p", "api", *SCORED)
+        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *SCORED)
+
+    ok = ListTableTest.ok
+    table = ListTableTest.table
+
+    def test_no_upstream_shows_no_upstream_column(self):
+        self.assertEqual(self.table("issue", "list")[0], FIXED)
+
+    def test_an_upstream_link_adds_the_upstream_column_with_its_short_ref(self):
+        self.ok("issue", "edit", "api:1", "--upstream", "https://github.com/acme/shop/issues/12")
+
+        header, lines = self.table("issue", "list")
+
+        self.assertEqual(header, [*FIXED, "UPSTREAM"])
+        self.assertEqual(lines["api:1"].split()[-1], "acme/shop#12")
+
+    def test_several_upstream_links_show_the_first_and_a_count(self):
+        self.ok("issue", "edit", "api:1", "--upstream", "https://github.com/acme/shop/issues/12")
+        self.ok("issue", "edit", "api:1", "--append", "--upstream", "https://acme.atlassian.net/browse/SHOP-3")
+
+        self.assertEqual(self.table("issue", "list")[1]["api:1"].split()[-2:], ["acme/shop#12", "+1"])
