@@ -71,23 +71,23 @@ class JsonNullTest(CliTestCase):
             with self.subTest(command=command):
                 self.assertEqual(empty_strings(self.data(*command)), [])
 
-    def test_every_output_has_version_7(self):
-        self.assertEqual(JSON_VERSION, 7)
+    def test_every_output_has_version_8(self):
+        self.assertEqual(JSON_VERSION, 8)
         for command in COMMANDS:
             with self.subTest(command=command):
-                self.assertEqual(self.data(*command)["version"], 7)
+                self.assertEqual(self.data(*command)["version"], 8)
 
     def test_unset_issue_fields_are_null(self):
         row = self.rows("issues", "issue", "list")["api:2"]
 
-        for key in ("subtype", "due", "effective_due", "parent", "upstream", "score", "outcome"):
+        for key in ("subtype", "due", "effective_due", "parent", "score", "outcome"):
             with self.subTest(key=key):
                 self.assertIsNone(row[key])
 
     def test_empty_issue_lists_are_empty_lists(self):
         row = self.rows("issues", "issue", "list")["api:2"]
 
-        for key in ("projects", "evidence", "blocked_by", "open_blockers", "open_blocker_refs", "file_to"):
+        for key in ("projects", "evidence", "blocked_by", "open_blockers", "open_blocker_refs", "upstream"):
             with self.subTest(key=key):
                 self.assertEqual(row[key], [])
 

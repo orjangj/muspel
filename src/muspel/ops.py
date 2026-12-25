@@ -18,6 +18,7 @@ from muspel.model import (
     TYPES,
     Epic,
     Issue,
+    as_list,
     dump_frontmatter,
     is_one_line,
     json_value,
@@ -43,7 +44,6 @@ from muspel.tree import (
     PROJECT_FILE,
     PROJECT_KEYS,
     MuspelError,
-    file_target,
     find_path_link,
     project_frontmatter,
     read_user_config,
@@ -63,9 +63,7 @@ def _write_project_meta(tree, project, meta):
     """Rewrite a project's frontmatter from meta, keeping the keys muspel does not know as they were written."""
     path = tree.project_dir(project) / PROJECT_FILE
     old, rest = split_frontmatter(path.read_text())
-    front = project_frontmatter(
-        meta["description"], meta["repos"], meta["trackers"], meta.get("uses", ()), meta.get("next_id")
-    )
+    front = project_frontmatter(meta["description"], meta["repos"], meta.get("uses", ()), meta.get("next_id"))
     foreign = _foreign_lines(old or "", PROJECT_KEYS)
     path.write_text(front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
 
@@ -82,7 +80,7 @@ def _foreign_lines(front, known):
 
 
 def edit_project(tree, project, description):
-    """Replace a project's description; its repos, trackers and the roadmap text stay."""
+    """Replace a project's description; its repos and the roadmap text stay."""
     tree.require_project(project)
     if not description.strip():
         raise MuspelError("the description must not be empty")
@@ -640,6 +638,21 @@ def number_notes(tree, dry_run=False, touched=None):
     return numbered
 
 
+def list_upstream(tree, dry_run=False, touched=None):
+    """Rewrite each note's `upstream` written as one URL or empty, as before it was a list, as a list. Returns the
+    paths it rewrote, or would."""
+    paths = []
+    for note in [*tree.issues(), *tree.epics()]:
+        value = note.meta.get("upstream")
+        if "upstream" in note.meta and not isinstance(value, list) and isinstance(value, (str, type(None))):
+            paths.append(note.path)
+            if not dry_run:
+                set_fields(note.path, {"upstream": as_list("upstream", value)})
+                if touched is not None:
+                    touched.write(note.path)
+    return paths
+
+
 def close_epic(epic, today, wontfix=False):
     if not epic.is_open:
         raise MuspelError(f"{epic.path.name} is already {epic.status}")
@@ -812,29 +825,29 @@ def _relative(target, base_dir):
     return Path(os.path.relpath(target, base_dir)).as_posix()
 
 
-def edit_issue(
-    tree,
-    issue,
-    today,
-    updates=None,
-    add_evidence=(),
-    parent=None,
-    blocked_by=None,
-    add_blocked_by=(),
-    cwd=None,
-    scores=None,
-):
+LIST_MODES = ("replace", "append", "remove")
+
+
+def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="replace", cwd=None, scores=None):
     """Change frontmatter fields. Validates the result first; writes nothing when the edit adds an error.
-    blocked_by replaces the list (empty clears it); add_blocked_by appends. scores: inputs of the tree's scoring
-    model, by name; an empty value clears one."""
+    lists: values for list keys (upstream, blocked_by, evidence, projects), by key; mode says whether they replace
+    each list (an empty list clears it), are appended to it or are removed from it. scores: inputs of the tree's
+    scoring model, by name; an empty value clears one."""
     from muspel.check import validate_issue
 
     updates = dict(updates or {})
+    lists = dict(lists or {})
+    if mode != "replace" and not lists:
+        raise MuspelError(f"--{mode} needs a list option: --upstream, --blocked-by, --evidence or --projects")
+    if "blocked_by" in lists:
+        lists["blocked_by"] = [_blocker(tree, b, issue.path.parent, cwd or tree.root) for b in lists["blocked_by"]]
+    for key, values in lists.items():
+        updates[key] = _edit_list(key, as_list(key, issue.meta.get(key)), values, mode)
     if "type" in updates:
         new_type, subtype = _type_and_subtype(updates["type"])
         updates["type"] = new_type
         updates.setdefault("subtype", subtype)
-        if "evidence" not in updates and not add_evidence:
+        if "evidence" not in updates:
             if TYPES[new_type].evidence and not issue.evidence:
                 updates["evidence"] = ["assumed"]
             elif not TYPES[new_type].evidence and issue.evidence:
@@ -844,16 +857,6 @@ def edit_issue(
     model = tree.config.model
     if scores:
         updates["score"] = _score_block(model, issue.score, scores)
-    if blocked_by is not None or add_blocked_by:
-        current = [] if blocked_by is not None else list(issue.blocked_by)
-        for arg in [*(blocked_by or []), *add_blocked_by]:
-            blocker = _blocker(tree, arg, issue.path.parent, cwd or tree.root)
-            if blocker not in current:
-                current.append(blocker)
-        updates["blocked_by"] = current
-    if add_evidence:
-        current = list(updates.get("evidence", issue.evidence))
-        updates["evidence"] = current + [e for e in add_evidence if e not in current]
     if parent is not None:
         target = _parent_path(tree, parent, cwd or tree.root)
         if target == issue.path.resolve():
@@ -863,8 +866,6 @@ def edit_issue(
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
     meta = {**issue.meta, **updates}
-    if "upstream" in updates:
-        meta.pop("github", None)  # the old name goes when the new one is set
     changed = replace(issue, meta=meta, errors=[], warnings=[])
     if changed.is_draft and not issue.is_draft and changed.plan != "backlog":
         cleared = ", ".join(changed.missing)
@@ -876,8 +877,20 @@ def edit_issue(
     if added:
         raise MuspelError("; ".join(added))
     set_fields(issue.path, updates)
-    if "upstream" in updates and "github" in issue.meta:
-        remove_fields(issue.path, ["github"])
+
+
+def _edit_list(key, current, values, mode):
+    """The list key holds after an edit: values in place of current, appended once each, or removed. Removing a
+    value the list does not hold is an error naming the values it does."""
+    if mode == "replace":
+        return list(dict.fromkeys(values))
+    if mode == "append":
+        return current + [v for v in dict.fromkeys(values) if v not in current]
+    missing = [v for v in values if v not in current]
+    if missing:
+        held = ", ".join(map(str, current)) or "nothing"
+        raise MuspelError(f"{key} does not hold {', '.join(map(str, missing))}; it holds {held}")
+    return [v for v in current if v not in values]
 
 
 def _rewrite_links(text, source_dir, mapping):
@@ -991,10 +1004,8 @@ def merge_note(tree, note, other, today, touched=None):
     _repoint(tree, old, new, touched)
     _, rest = split_frontmatter(old.read_text())
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
-    upstream = str(note.meta.get("upstream") or "")
-    section = f"## Merged from {note.title} ({today.isoformat()})\n\n" + (
-        f"Upstream: {upstream}\n\n" if upstream else ""
-    )
+    links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
+    section = f"## Merged from {note.title} ({today.isoformat()})\n\n" + (f"Upstream: {links}\n\n" if links else "")
     text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     new.write_text(text)
     blockers = getattr(note, "blocked_by", [])
@@ -1081,16 +1092,6 @@ def search_issues(tree, text):
     return [i for i in tree.issues() if needle in i.title.lower() or needle in i.body.lower()]
 
 
-def github_repos(tree, issue):
-    """The github.com trackers of the issue's project, or of the projects a shared issue lists: a repo with
-    `tracker: self`, or a tracker on github.com. A repo without `tracker` files nowhere. `gh` files only on
-    github.com."""
-    projects = [p for p in issue.projects if p in tree.projects()] if issue.project == SHARED else [issue.project]
-    metas = [tree.project_meta(p) for p in projects]
-    targets = [file_target(meta, repo) for meta in metas for repo in meta["repos"]]
-    return list(dict.fromkeys(t for t in targets if t and t.startswith("github.com/")))
-
-
 def blocker_refs(note, blockers, refs):
     """How a list names each of note's blockers: a note by its `<project>:<id>` (its file name while it has no id),
     a URL by its last part, `#12` for a number."""
@@ -1116,7 +1117,7 @@ def issue_rows(tree, issues, notes):
     rows = []
     for i in issues:
         blockers = open_blockers(i, by_path) if i.is_open else []
-        row = i.to_json(tree.root, file_to=github_repos(tree, i), open_blockers=blockers)
+        row = i.to_json(tree.root, open_blockers=blockers)
         row["open_blocker_refs"] = blocker_refs(i, blockers, refs)
         raised = by_path.raised.get(i.path.resolve())
         row["effective_priority"] = raised.priority if raised else i.priority
@@ -1139,7 +1140,6 @@ def projects_json(tree, config_home=None):
                 "name": name,
                 "description": json_value("description", meta["description"]),
                 "repos": meta["repos"],
-                "trackers": meta["trackers"],
                 "paths": paths.get(name, []),
                 "open": len(own),
                 "drafts": sum(1 for e in drafts if e.project == name),
@@ -1155,11 +1155,13 @@ class Fetched:
     changed: list = field(default_factory=list)  # (url, new state)
     unknown: dict = field(default_factory=dict)  # url -> reason
     unblocked: list = field(default_factory=list)  # notes
-    closed_upstream: list = field(default_factory=list)  # open issues whose upstream link is closed
+    closed_upstream: list = field(default_factory=list)  # open issues whose upstream links are all closed
+    states: dict = field(default_factory=dict)  # url -> state, for every link read
 
     def to_json(self):
         return {
             "read": self.read,
+            "states": self.states,
             "changed": [{"url": url, "state": state} for url, state in self.changed],
             "unknown": self.unknown,
             "unblocked": [n.ref for n in self.unblocked],
@@ -1172,11 +1174,11 @@ def fetch_upstream(tree, today):
     what changed. Upstream is only read, and no note changes: a closed blocker stays in blocked_by as history."""
     notes = [n for n in tree.issues() if n.is_open]
     urls = [b for n in notes for b in n.blocked_by if "://" in b]
-    urls += [i.upstream for i in notes if getattr(i, "upstream", "")]
+    urls += [url for n in notes for url in n.upstream]
     cache = upstream.read_cache(tree.root)
     before = note_index(tree, notes)
     fetched = upstream.fetch_states(urls)
-    result = Fetched(read=len(fetched.states), unknown=fetched.unknown)
+    result = Fetched(read=len(fetched.states), unknown=fetched.unknown, states=dict(fetched.states))
     for url, state in fetched.states.items():
         if cache.get(url, {}).get("state", upstream.OPEN) != state:
             result.changed.append((url, state))
@@ -1187,5 +1189,5 @@ def fetch_upstream(tree, today):
         upstream.write_cache(tree.root, cache)
     after = note_index(tree, notes)
     result.unblocked = [n for n in notes if open_blockers(n, before) and not open_blockers(n, after)]
-    result.closed_upstream = [n for n in notes if getattr(n, "upstream", "") in after.closed_urls]
+    result.closed_upstream = [n for n in notes if n.upstream and set(n.upstream) <= after.closed_urls]
     return result

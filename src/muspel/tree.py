@@ -18,8 +18,7 @@ END = "<!-- END GENERATED -->"
 ON_EXPIRY = ["drop", "delete"]
 CAPTURE = ["always", "ask", "off"]
 PROJECT_KEYS = ["description", "repos", "uses", "next_id"]
-REPO_KEYS = ["url", "tracker"]
-TRACKER_SELF, TRACKER_NONE = "self", "none"
+REPO_KEYS = ["url"]
 
 DEFAULT_TOML = """\
 # muspel configuration. Everything else is fixed by muspel.
@@ -203,15 +202,13 @@ def find_root(cli_root=None, env=None, cwd=None, config_home=None):
 
 
 def parse_repos(value):
-    """(urls, {url: tracker} for the items that set one, problems, warnings) of a project's `repos`: a list of
-    `host/path` names, or a block list of items with `url` and an optional `tracker`. An item key muspel does not
-    know is a warning."""
+    """(urls, problems, warnings) of a project's `repos`: a list of `host/path` names, or a block list of items
+    with `url`. An item key muspel does not know is a warning."""
     if value in (None, ""):
-        return [], {}, [], []
+        return [], [], []
     if not isinstance(value, list):
-        problem = f"repos '{value}' must be a list, like [github.com/acme/api], or items with url and tracker"
-        return [], {}, [problem], []
-    urls, trackers, problems, warnings = [], {}, [], []
+        return [], [f"repos '{value}' must be a list, like [github.com/acme/api]"], []
+    urls, problems, warnings = [], [], []
     for item in value:
         if not isinstance(item, dict):
             urls.append(canonical_id(item))
@@ -222,29 +219,7 @@ def parse_repos(value):
             problems.append(f"repos item {item} has no url")
             continue
         urls.append(url)
-        if "tracker" in item:
-            tracker = str(item["tracker"])
-            if tracker not in (TRACKER_SELF, TRACKER_NONE) and not is_repo_id(tracker_id(tracker)):
-                problems.append(
-                    f"tracker '{tracker}' of {url} must be {TRACKER_SELF}, {TRACKER_NONE} or a tracker like "
-                    "github.com/acme/issues or acme.atlassian.net/browse/API"
-                )
-            trackers[url] = tracker
-    return urls, trackers, problems, warnings
-
-
-def tracker_id(tracker):
-    """A tracker as `host/path`, the form repos use: without `https://` and a trailing `/`."""
-    return tracker.removeprefix("https://").removeprefix("http://").rstrip("/")
-
-
-def file_target(meta, repo):
-    """Where issues about one of a project's repos are filed: the repo for `self`, a tracker's `host/path`, or None
-    for `none` and for a repo without `tracker`. meta is a project_meta()."""
-    tracker = meta["trackers"].get(repo, TRACKER_NONE)
-    if tracker == TRACKER_NONE:
-        return None
-    return repo if tracker == TRACKER_SELF else tracker_id(tracker)
+    return urls, problems, warnings
 
 
 def parse_uses(value):
@@ -258,12 +233,9 @@ def parse_uses(value):
     return ids, [f"uses entry '{item}' must be host/path, like github.com/acme/lib" for item in bad]
 
 
-def project_frontmatter(description, repos, trackers=None, uses=(), next_id=None):
-    """A project's frontmatter: `repos` as a flat list while no repo sets a tracker, else as a block of items;
-    `uses` only when it lists a repo, `next_id` only once a note took a number from it."""
-    trackers = trackers or {}
-    if any(url in trackers for url in repos):
-        repos = [{"url": url, **({"tracker": trackers[url]} if url in trackers else {})} for url in repos]
+def project_frontmatter(description, repos, uses=(), next_id=None):
+    """A project's frontmatter: `repos` as a flat list; `uses` only when it lists a repo, `next_id` only once a
+    note took a number from it."""
     meta = {"description": description, "repos": list(repos)}
     if uses:
         meta["uses"] = list(uses)
@@ -363,7 +335,7 @@ class Tree:
         problems = [meta.pop("__error__")] if "__error__" in meta else []
         warnings = [unknown_key(k, PROJECT_KEYS) for k in meta if k not in PROJECT_KEYS]
         meta.setdefault("description", "")
-        meta["repos"], meta["trackers"], repo_problems, repo_warnings = parse_repos(meta.get("repos"))
+        meta["repos"], repo_problems, repo_warnings = parse_repos(meta.get("repos"))
         meta["uses"], use_problems = parse_uses(meta.get("uses"))
         next_id = meta.get("next_id")
         if next_id is not None and note_id({"id": next_id}) is None:

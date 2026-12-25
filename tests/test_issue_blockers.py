@@ -123,10 +123,10 @@ class IssueBlockersCliTest(CliTestCase):
     def test_issue_new_without_blocked_by_writes_an_empty_list(self):
         self.assertEqual(self.meta(self.gate)["blocked_by"], [])
 
-    def test_issue_edit_add_blocked_by_appends(self):
+    def test_issue_edit_append_blocked_by_appends(self):
         path = self.new("Top")
 
-        code, _, err = self.run_cli("issue", "edit", str(path), "--add-blocked-by", str(self.gate))
+        code, _, err = self.run_cli("issue", "edit", str(path), "--append", "--blocked-by", str(self.gate))
 
         self.assertEqual((code, self.meta(path)["blocked_by"]), (0, ["1-gate.md"]), err)
 
@@ -141,7 +141,7 @@ class IssueBlockersCliTest(CliTestCase):
         path = self.new("Top")
         before = path.read_text()
 
-        code, _, _ = self.run_cli("issue", "edit", str(path), "--add-blocked-by", str(path))
+        code, _, _ = self.run_cli("issue", "edit", str(path), "--append", "--blocked-by", str(path))
 
         self.assertEqual((code, path.read_text()), (2, before))
 

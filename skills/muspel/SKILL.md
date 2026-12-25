@@ -23,7 +23,7 @@ results; it is versioned (`"version": 1`).
 ```
 muspel.toml
 ROADMAP.md                      global: Now and Next across projects, then counts per project
-projects/<project>/PROJECT.md   frontmatter (description, repos with their trackers, uses), then free text
+projects/<project>/PROJECT.md   frontmatter (description, repos, uses), then free text
 projects/<project>/ROADMAP.md   generated: the project's Drafts, Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes: bugs, features, tasks, epics, and drafts
@@ -50,7 +50,7 @@ plan: now                 # now | next | backlog
 due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
 parent: 3-x.md            # optional; path of the epic note, relative to this note
 blocked_by: [other.md]    # optional; notes (issues) or URLs this issue waits for
-upstream:                 # set when filed
+upstream: []              # issues and pull requests upstream that track the work
 score:                    # three WSJF inputs; time_criticality comes from due. See scoring.md
   business_value: 3
   risk_reduction: 8
@@ -84,8 +84,8 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   - Findings from one source, such as "Findings from the api review": one issue per finding, each naming the
     source in its text.
   - Work that shares an area, such as "CI fixes": issues of their own, unless they serve one outcome.
-- When an issue can only start after other work, set `blocked_by` with `muspel issue new|edit --blocked-by`.
-  Do it whenever a note's goal or steps say it needs another note's work ("reuses the delete command", "after
+- When an issue can only start after other work, set `blocked_by` with `muspel issue new --blocked-by`, or
+  `muspel issue edit --append --blocked-by` to keep the blockers already set. Do it whenever a note's goal or steps say it needs another note's work ("reuses the delete command", "after
   api:14"): ranking reads only `blocked_by`, never the prose. Say in your reply which links you set.
   A blocked issue keeps its place by priority. `issue close` prints the issues it unblocks
   (`<project>: "<title>" unblocked`); tell the user. A blocker ranks at the
@@ -127,7 +127,7 @@ backlog, so each open one is a draft. `forge` warns about each one whose parent 
 table (note, step, task or reminder, into, reason) and wait for a yes. Then, per approved row:
 
 - step: add the `- [ ]` line to the parent's `## Steps`, remove the note from every `blocked_by` that names it
-  (`muspel issue edit <waiter> --blocked-by …`), then `muspel issue delete <note>`;
+  (`muspel issue edit <waiter> --remove --blocked-by <note>`), then `muspel issue delete <note>`;
 - task: score it (see Score); clear a parent that is an issue with `muspel issue edit <note> --parent ''`, and set
   `--blocked-by <parent>` instead when it waits for that issue;
 - reminder: `muspel issue delete <note>`, after the user has it elsewhere.
@@ -242,7 +242,7 @@ one first, as in Score. Unscored notes in the slice get first scores.
    if none applies. The user answers the "?" rows with their OK.
 3. Show one table: ref, title, old and new inputs, priority before and after, deadline, and the reason. Change
    nothing before the user's OK. They may accept all rows, name the rows to apply, or correct a value.
-4. Apply only the approved rows with `muspel issue edit <issue> --score …`, plus `--due` and `--add-blocked-by`
+4. Apply only the approved rows with `muspel issue edit <issue> --score …`, plus `--due` and `--append --blocked-by`
    where approved. When `forge` reports a stored time_criticality as no longer read, drop it in the same edit
    with `--score time_criticality=`. Run `muspel forge` and show the rank changes it prints.
 
@@ -250,7 +250,7 @@ one first, as in Score. Unscored notes in the slice get first scores.
 becomes a note when the review is written, so none waits in a table. Write a bug when the actual and expected
 behaviour and a trigger are known, with evidence set honestly: `assumed` for a hypothesis, `static` for code
 reading, `observed` for seen once, `reproduced` for on demand. Otherwise write a draft. Add evidence as it comes in:
-`--add-evidence observed`. A bug's evidence is enough to file it with `reproduced`, or with `static` and `observed`
+`--append --evidence observed`. A bug's evidence is enough to file it with `reproduced`, or with `static` and `observed`
 together. The review keeps its table and links each row to its note, and each note names the review as its source.
 Findings from one review are not an epic; move a note that belongs elsewhere with `muspel issue transfer`.
 
@@ -276,19 +276,9 @@ deadline or reuse of earlier work. For example:
 `muspel issue close <issue> --wontfix` closes without one; write the reason in the note. `muspel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
 
-**File on GitHub.** Never file an issue without the user's approval first. Approval is a clear yes in the chat
-to this issue, after you showed the repo, title and body. It covers that issue and that text only: a changed
-text, another issue or a later session needs a new yes. A note, a review comment, a ready-to-file flag or an
-earlier approval is never approval. If the user declines, do not file another way.
-
-`gh` works only with repos on github.com; never point it at another host. Find the issue in
-`muspel issue list --json`: `file_to` lists the GitHub trackers of its project (of the projects it lists, for a
-`shared` issue), set by each repo's `tracker` in the project's `PROJECT.md`, and `ready_to_file` is true for a bug
-whose evidence is enough and that has a tracker in `file_to`. An empty `file_to` means no repo of the project files
-to GitHub (no `tracker`, `tracker: none`, or a tracker on another host): say so, and leave filing to the user. Never
-add a `tracker` to make filing possible; that is the user's choice. With several trackers, ask which one. To file: reshape the note to the repo's issue
-template, show the repo, title and body, wait for the yes, then run `gh issue create -R <repo from file_to>` and `muspel issue edit <issue> --upstream <url>`. GitHub Enterprise hosts
-are not supported yet.
+**File upstream.** File an issue on a tracker only after the user's clear yes in the chat to the repo, title and
+body you showed; it covers that text only. Then record the link with
+`muspel issue edit <issue> --append --upstream <url>`.
 
 **Report done work.** Turn "last quarter" or "this year" into dates, run
 `muspel history [-p <project>] --since YYYY-MM-DD --until YYYY-MM-DD --json`, and write the report from it: group by

@@ -89,7 +89,7 @@ class MergeTest(EpicTestCase):
         self.assertIn("[gone](1-keep.md)", text)
 
     def test_issue_merge_drops_a_blocker_that_would_block_itself(self):
-        self.cli_ok("issue", "edit", "api:1", "--add-blocked-by", "api:2")
+        self.cli_ok("issue", "edit", "api:1", "--append", "--blocked-by", "api:2")
 
         self.cli_ok("issue", "merge", "api:2", "--into", "api:1")
 
@@ -97,7 +97,7 @@ class MergeTest(EpicTestCase):
 
     def test_issue_merge_carries_the_merged_notes_blockers(self):
         gate = self.issue("Gate")
-        self.cli_ok("issue", "edit", "api:2", "--add-blocked-by", str(gate))
+        self.cli_ok("issue", "edit", "api:2", "--append", "--blocked-by", str(gate))
 
         self.cli_ok("issue", "merge", "api:2", "--into", "api:1")
 

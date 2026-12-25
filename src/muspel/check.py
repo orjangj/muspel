@@ -8,11 +8,11 @@ from muspel.model import (
     EPIC,
     EVIDENCE,
     KEYS,
-    LEGACY_KEYS,
     PLANS,
     SHARED,
     STATUSES,
     TYPES,
+    as_list,
     is_one_line,
     parse_date,
     parse_note,
@@ -50,13 +50,8 @@ def _validate(issue, tree, today, projects, repos_of):
     if "__error__" in m:
         errors.append(m["__error__"])
     errors += _title_errors(issue) + _id_errors(issue)
-    known = {*KEYS, *LEGACY_KEYS, *OLD_SCORE_KEYS, "__error__"}
+    known = {*KEYS, *OLD_SCORE_KEYS, "__error__"}
     warnings += [unknown_key(k, KEYS) for k in m if k not in known]
-    for old, new in LEGACY_KEYS.items():
-        if old in m and new in m:
-            errors.append(f"both `{old}` and `{new}` are set; keep `{new}`")
-        elif old in m:
-            warnings.append(f"`{old}` is now `{new}`; rename the key")
 
     kind = m.get("type")
     errors += _type_errors(m)
@@ -85,19 +80,15 @@ def _validate(issue, tree, today, projects, repos_of):
     errors += project_errors
     errors += _parent_errors(issue)
 
-    if issue.upstream:
-        match = GITHUB_ISSUE.match(issue.upstream)
-        if not is_url(issue.upstream):
-            errors.append(f"upstream '{issue.upstream}' is not a URL")
-        elif issue.upstream.startswith("https://github.com/") and not match:
-            errors.append(f"upstream '{issue.upstream}' is not a GitHub issue or pull request URL")
-        elif match:
-            known = set()
-            for name in listed if issue.project == SHARED else [issue.project]:
-                known |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
-            repo = f"github.com/{match.group(1)}"
-            if known and repo not in known:
-                warnings.append(f"upstream link to {repo}, not a repo this project has or uses ({sorted(known)})")
+    errors += _upstream_errors(m)
+    known = set()
+    for name in listed if issue.project == SHARED else [issue.project]:
+        known |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
+    for url in issue.upstream:
+        match = GITHUB_ISSUE.match(url)
+        repo = f"github.com/{match.group(1)}" if match else None
+        if repo and known and repo not in known:
+            warnings.append(f"upstream link to {repo}, not a repo this project has or uses ({sorted(known)})")
 
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)
@@ -308,12 +299,26 @@ def _blocked_by_draft(note, drafts):
 def validate_epic(epic, projects=()):
     """Errors in an epic: an issue of type epic, with the fields its rules leave empty. projects: the realm's, for a
     shared epic's projects."""
-    errors = _title_errors(epic) + _dated_errors(epic, [*KEYS, *LEGACY_KEYS]) + _type_errors(epic.meta)
+    errors = _title_errors(epic) + _dated_errors(epic, KEYS) + _type_errors(epic.meta)
     errors += _projects_errors(epic, projects or [epic.project])[0]
     errors += _score_findings(epic)[0]
-    upstream = epic.meta.get("upstream")
-    if upstream not in (None, "") and not is_url(upstream):
-        errors.append(f"upstream '{upstream}' is not a URL")
+    return errors + _upstream_errors(epic.meta)
+
+
+def _upstream_errors(meta):
+    """Errors in an issue's or epic's `upstream`: a list of URLs, or one URL as before it was a list. A github.com
+    link names an issue or pull request."""
+    value = meta.get("upstream")
+    if value in (None, ""):
+        return []
+    if not isinstance(value, (list, str)):
+        return [f"upstream '{value}' must be a list of URLs"]
+    errors = []
+    for url in map(str, as_list("upstream", value)):
+        if not is_url(url):
+            errors.append(f"upstream '{url}' is not a URL")
+        elif url.startswith("https://github.com/") and not GITHUB_ISSUE.match(url):
+            errors.append(f"upstream '{url}' is not a GitHub issue or pull request URL")
     return errors
 
 
@@ -433,7 +438,7 @@ def check_tree(tree, today):
     findings += _cycle_errors(tree.issues())
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic, projects)]
-        known = {*KEYS, *LEGACY_KEYS, "__error__"}
+        known = {*KEYS, "__error__"}
         findings += [Finding(epic.path, "warning", unknown_key(k, KEYS)) for k in epic.meta if k not in known]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
     findings += [

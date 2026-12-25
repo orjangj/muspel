@@ -31,7 +31,7 @@ FIELDS = {
     "due": "",
     "parent": "",
     "blocked_by": [],
-    "upstream": "",
+    "upstream": [],
     "score": "",
 }
 KEYS = list(FIELDS)
@@ -62,7 +62,6 @@ TYPES = {
 }
 EPIC = "epic"
 RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
-LEGACY_KEYS = {"github": "upstream"}  # old name: new name; read as the new key, `forge` warns
 
 
 def new_meta(**values):
@@ -223,11 +222,19 @@ def unknown_key(key, known):
     return f"unknown key '{key}'" + (f"; did you mean {near[0]}?" if near else "")
 
 
+def as_list(key, value):
+    """The value of a list key as a list: [] when it holds no list. An `upstream` written as one URL, as before
+    muspel kept a list there, reads as a list of that URL."""
+    if key == "upstream" and isinstance(value, str) and value:
+        return [value]
+    return value if isinstance(value, list) else []
+
+
 def json_value(key, value):
     """A frontmatter value as `--json` shows it: null when unset, never an empty string; [] for a list key that holds
     no list; a score's empty inputs null."""
     if key in LIST_KEYS:
-        return value if isinstance(value, list) else []
+        return as_list(key, value)
     if key == "score":
         return {k: json_value(k, v) for k, v in value.items()} if isinstance(value, dict) and value else None
     return None if value == "" else value
@@ -332,8 +339,8 @@ class Issue(Scored):
 
     @property
     def upstream(self):
-        """The issue or pull request this note is filed as, on any tracker; the old key `github` still reads."""
-        return str(self.meta.get("upstream") or self.meta.get("github") or "")
+        """The issues and pull requests upstream that track this note's work, on any tracker."""
+        return [str(url) for url in as_list("upstream", self.meta.get("upstream"))]
 
     @property
     def parent(self):
@@ -370,23 +377,12 @@ class Issue(Scored):
     def outcome(self):
         return section(self.body, "Outcome")
 
-    @property
-    def evidence_ready(self):
-        """A bug not filed yet whose evidence is enough to file it: reproduced, or static and observed."""
-        evidence = set(self.evidence)
-        enough = "reproduced" in evidence or {"static", "observed"} <= evidence
-        return self.type == "bug" and not self.upstream and enough
-
-    def to_json(self, root, file_to=(), open_blockers=()):
-        """file_to: the GitHub repos the issue can be filed to; ready_to_file needs one. open_blockers: the
-        blocked_by entries that are still open."""
-        data = note_row(self, root, file_to=file_to, open_blockers=open_blockers)
-        data["ready_to_file"] = self.evidence_ready and bool(file_to)
-        data["upstream"] = self.upstream or None
-        return data
+    def to_json(self, root, open_blockers=()):
+        """open_blockers: the blocked_by entries that are still open."""
+        return note_row(self, root, open_blockers=open_blockers)
 
 
-def note_row(note, root, done=None, total=None, file_to=(), open_blockers=()):
+def note_row(note, root, done=None, total=None, open_blockers=()):
     """The `--json` row of an issue or epic: the same keys for both, null, false or [] where one does not apply.
     done and total: an epic's closed and all children; null for an issue."""
     return {
@@ -399,8 +395,6 @@ def note_row(note, root, done=None, total=None, file_to=(), open_blockers=()):
         "priority": note.priority,
         "time_criticality": note.time_criticality,
         "effective_due": note.effective_due.isoformat() if note.effective_due else None,
-        "ready_to_file": False,
-        "file_to": list(file_to),
         "draft": note.is_draft,
         "missing": note.missing if note.is_open else [],
         "blocked": bool(open_blockers),

@@ -250,14 +250,21 @@ def build_parser():
     p.add_argument("--plan", choices=PLANS, help="the roadmap section; a draft stays in the backlog")
     p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP + "; '' to clear")
     p.add_argument("--subtype", help="feature: new, enhancement; task: maintenance, investigation; '' to clear")
-    p.add_argument("--evidence", type=_evidence, metavar="E[,E]", help=f"replace the list; one or more of {EVIDENCE}")
-    p.add_argument("--add-evidence", type=_evidence, default=[], metavar="E[,E]", help="add to the list")
     p.add_argument("--parent", metavar="EPIC", help=PARENT_HELP + "; '' to clear")
-    p.add_argument("--upstream", metavar="URL", help="the issue or pull request it is filed as; '' to clear")
-    p.add_argument("--github", dest="upstream", metavar="URL", help=argparse.SUPPRESS)  # old name of --upstream
-    p.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="replace the list; '' to clear")
-    p.add_argument("--add-blocked-by", action="append", default=[], metavar="NOTE|URL", help="add to the list")
-    p.add_argument("--projects", type=_names, metavar="P[,P]", help="for an issue in shared: the projects it affects")
+    lists = p.add_argument_group(
+        "list options", "each is repeatable and replaces its list, or with --append or --remove edits it; '' clears it"
+    )
+    lists.add_argument(
+        "--evidence", action="append", type=_evidence, metavar="E[,E]", help=f"one or more of {EVIDENCE}"
+    )
+    lists.add_argument("--upstream", action="append", metavar="URL", help="an issue or pull request tracking the work")
+    lists.add_argument("--blocked-by", action="append", metavar="NOTE|URL", help="a note or URL it waits for")
+    lists.add_argument(
+        "--projects", action="append", type=_names, metavar="P[,P]", help="for an issue in shared: a project it affects"
+    )
+    mode = lists.add_mutually_exclusive_group()
+    mode.add_argument("--append", dest="list_mode", action="store_const", const="append", help="add to the lists")
+    mode.add_argument("--remove", dest="list_mode", action="store_const", const="remove", help="drop from the lists")
     _title_options(p)
     p = command(
         sub, "close", "close an issue: set status and since, add an Outcome section; for an epic, list open children"
@@ -449,7 +456,7 @@ def _print_fetched(result):
     for note in result.unblocked:
         print(f'{note.project}: "{note.title}" unblocked')
     for note in result.closed_upstream:
-        print(f'{note.project}: "{note.title}" closed upstream ({note.upstream}), note still open')
+        print(f'{note.project}: "{note.title}" closed upstream ({", ".join(note.upstream)}), note still open')
 
 
 def _generated_touched(result, check=False):
@@ -511,7 +518,8 @@ def _run_project(args, tree, cwd, config_home):
     return 0
 
 
-ISSUE_ONLY = ("subtype", "evidence", "add_evidence", "parent", "upstream", "blocked_by", "add_blocked_by", "projects")
+LIST_OPTIONS = ("evidence", "upstream", "blocked_by", "projects")
+ISSUE_ONLY = ("subtype", "parent", *LIST_OPTIONS, "list_mode")
 
 
 def _project_of(args, tree, cwd, config_home):
@@ -550,6 +558,17 @@ def _given(args, names):
     return [n for n in names if getattr(args, n) not in (None, [])]
 
 
+def _list_values(args):
+    """The values of each list option given, by key: repeated options and comma lists in one list, '' left out."""
+    values = {}
+    for key in LIST_OPTIONS:
+        given = getattr(args, key)
+        if given is not None:
+            flat = [v for item in given for v in (item if isinstance(item, list) else [item])]
+            values[key] = [v for v in flat if v]
+    return values
+
+
 def _edit(args, tree, note, cwd, today):
     """`issue edit`: an epic takes its due date and score; `--type epic` makes an issue an epic in place; any other
     edit changes the issue's fields. --title goes last, so it renames the file the edits wrote."""
@@ -569,9 +588,7 @@ def _edit(args, tree, note, cwd, today):
         epic_from_issue(tree, note, today, touched=touched, scores=dict(args.score), due=args.due)
     else:
         updates = {
-            key: getattr(args, key)
-            for key in ["type", "subtype", "evidence", "upstream", "projects", "due", "plan"]
-            if getattr(args, key) is not None
+            key: getattr(args, key) for key in ["type", "subtype", "due", "plan"] if getattr(args, key) is not None
         }
         parent = args.parent
         if parent == "":
@@ -583,10 +600,9 @@ def _edit(args, tree, note, cwd, today):
                 note,
                 today,
                 updates=updates,
-                add_evidence=args.add_evidence,
                 parent=parent,
-                blocked_by=None if args.blocked_by is None else [b for b in args.blocked_by if b],
-                add_blocked_by=args.add_blocked_by,
+                lists=_list_values(args),
+                mode=args.list_mode or "replace",
                 cwd=cwd,
                 scores=dict(args.score),
             ),

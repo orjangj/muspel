@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 7
+JSON_VERSION = 8
 
 
 def json_header(root):
@@ -80,12 +80,15 @@ def rebase_links(text, source_dir, base):
     return MD_LINK.sub(swap, text)
 
 
-def upstream_label(url):
-    """A short link to an upstream issue: `#12` for a number (GitHub, Bitbucket), else the last part (`API-18`)."""
-    if not url:
+def upstream_label(urls):
+    """A short link to a note's first upstream issue, and how many more it has: `#12 +2`. A number shows as `#12`
+    (GitHub, Bitbucket), anything else as the URL's last part (`API-18`)."""
+    if not urls:
         return ""
+    url = urls[0]
     tail = url.rstrip("/").rsplit("/", 1)[-1]
-    return f"[#{tail}]({url})" if tail.isdigit() else f"[{tail}]({url})"
+    label = f"[#{tail}]({url})" if tail.isdigit() else f"[{tail}]({url})"
+    return label + (f" +{len(urls) - 1}" if len(urls) > 1 else "")
 
 
 # Any generated block, whatever its BEGIN text says: a marker written by an older version still counts.
@@ -315,7 +318,7 @@ def _blocker_cell(note, blockers, by_path, base):
     for blocker in blockers:
         if "://" in blocker:
             tail = blocker.rstrip("/").rsplit("/", 1)[-1]
-            cells.append(upstream_label(blocker) if tail.isdigit() else f"[{blocker}]({blocker})")
+            cells.append(upstream_label([blocker]) if tail.isdigit() else f"[{blocker}]({blocker})")
             continue
         target = (note.path.parent / blocker).resolve()
         found = by_path.get(target)
@@ -639,14 +642,16 @@ def _moves(project, old, new, notes):
 
 
 def generate(tree, today, check=False, prune=False):
-    """Number the notes that need it, then rewrite every roadmap and HISTORY.md. With prune, or with
+    """Number the notes that need it and write each `upstream` as a list, then rewrite every roadmap and
+    HISTORY.md. With prune, or with
     on_expiry = "delete", also delete closed notes past retention_days. With check, write and delete nothing;
     report what would change."""
-    from muspel.ops import Touched, number_notes
+    from muspel.ops import Touched, list_upstream, number_notes
     from muspel.ops import prune as expired_notes
 
     renamed = Touched()
     numbered = number_notes(tree, dry_run=check, touched=renamed)
+    list_upstream(tree, dry_run=check, touched=renamed)
     issues = tree.issues()
     deleted, linked_from = [], {}
     if prune or tree.config.on_expiry == "delete":

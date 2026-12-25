@@ -567,7 +567,7 @@ class CommandSurfaceTest(CliTestCase):
         code, out, _ = self.run_cli("forge", "--check", "--json")
 
         data = json.loads(out)
-        self.assertEqual((code, data["version"], data["errors"]), (0, 7, 0))
+        self.assertEqual((code, data["version"], data["errors"]), (0, 8, 0))
         self.assertEqual(data["findings"][0]["level"], "warning")
 
     def test_show_accepts_note_path(self):
@@ -681,7 +681,8 @@ class IssueEditTransferSearchTest(CliTestCase):
             "risk_reduction=5",
             "--score",
             "job_size=2",
-            "--add-evidence",
+            "--append",
+            "--evidence",
             "observed",
         )
 
@@ -807,7 +808,7 @@ class ProjectEditTest(CliTestCase):
         self.setup_tree()
         self.project_file = self.root / "projects" / "api" / "PROJECT.md"
         self.project_file.write_text(
-            "---\ndescription: Backend API\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n\n"
+            "---\ndescription: Backend API\nrepos:\n  - url: github.com/acme/api\n---\n\n"
             "# api\n\nHand-written header.\n"
         )
 
@@ -821,7 +822,7 @@ class ProjectEditTest(CliTestCase):
         self.run_cli("project", "edit", "api", "--description", "Public REST API")
 
         text = self.project_file.read_text()
-        self.assertIn("  - url: github.com/acme/api\n    tracker: self\n", text)
+        self.assertIn("repos: [github.com/acme/api]\n", text)
         self.assertIn("Hand-written header.", text)
 
     def test_project_edit_unknown_project_fails(self):

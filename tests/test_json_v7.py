@@ -4,7 +4,6 @@ import json
 import unittest
 from datetime import timedelta
 
-from muspel.render import JSON_VERSION
 from tests.test_cli import SCORED, TODAY, CliTestCase
 
 DUE = (TODAY + timedelta(days=45)).isoformat()
@@ -30,9 +29,6 @@ class OneListTest(CliTestCase):
 
     def data(self, *args):
         return json.loads(self.ok(*args, "--json"))
-
-    def test_json_version_is_7(self):
-        self.assertEqual((JSON_VERSION, self.data("list")["version"]), (7, 7))
 
     def test_list_json_has_one_issues_list(self):
         self.assertEqual(sorted(self.data("list")), ["issues", "realm", "version"])

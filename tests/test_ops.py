@@ -122,19 +122,13 @@ class LinkAndWhichTest(RepoTestCase):
 
         self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/api"])
 
-    def test_link_repo_keeps_trackers_of_linked_repos(self):
+    def test_link_repo_keeps_repos_written_as_items(self):
         project_file = self.root / "projects" / "api" / "PROJECT.md"
-        project_file.write_text(
-            project_file.read_text().replace("repos: []", "repos:\n  - url: github.com/acme/web\n    tracker: self")
-        )
+        project_file.write_text(project_file.read_text().replace("repos: []", "repos:\n  - url: github.com/acme/web"))
 
         link_repo(self.tree, "api", self.checkout)
 
-        meta = self.tree.project_meta("api")
-        self.assertEqual(
-            (meta["repos"], meta["trackers"]),
-            (["github.com/acme/web", "github.com/acme/api"], {"github.com/acme/web": "self"}),
-        )
+        self.assertEqual(self.tree.project_meta("api")["repos"], ["github.com/acme/web", "github.com/acme/api"])
 
     def test_link_repo_owned_by_other_project_raises(self):
         self.add("web")
@@ -379,7 +373,7 @@ class ListJsonTest(TreeTestCase):
 
         data = json.loads(list_json(self.tree, plan="now"))
 
-        self.assertEqual(data["version"], 7)
+        self.assertEqual(data["version"], 8)
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 3.0)
 
@@ -403,66 +397,6 @@ class ListJsonTest(TreeTestCase):
     def test_list_json_status_done_lists_only_done_issues(self):
         self.write_open_done_wontfix()
         self.assertEqual(self.listed(status="done"), ["done.md"])
-
-    def bug_json(self, repos, project="api", **meta):
-        """repos: `host/path` names, or (name, tracker) pairs."""
-        self.add("api")
-        project_file = self.root / "projects" / "api" / "PROJECT.md"
-        items = [{"url": r[0], "tracker": r[1]} if isinstance(r, tuple) else {"url": r} for r in repos]
-        block = "repos:\n" + "".join(
-            f"  - url: {i['url']}\n" + (f"    tracker: {i['tracker']}\n" if "tracker" in i else "") for i in items
-        )
-        project_file.write_text(project_file.read_text().replace("repos: []\n", block if items else "repos: []\n"))
-        self.write_issue(project, "b", type="bug", evidence=["reproduced"], **meta)
-        return json.loads(list_json(self.tree))["issues"][0]
-
-    def test_list_json_bug_in_repo_with_tracker_self_files_to_that_repo(self):
-        issue = self.bug_json([("github.com/acme/api", "self"), ("gitlab.com/acme/tools", "self")])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
-
-    def test_list_json_bug_in_repo_without_tracker_is_not_ready_to_file(self):
-        issue = self.bug_json(["github.com/acme/api"])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
-
-    def test_list_json_bug_in_repo_with_tracker_none_is_not_ready_to_file(self):
-        issue = self.bug_json([("github.com/acme/api", "none")])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
-
-    def test_list_json_bug_in_repo_with_github_tracker_files_to_tracker(self):
-        issue = self.bug_json([("github.com/acme/api", "https://github.com/acme/issues/")])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/issues"]))
-
-    def test_list_json_bug_in_repo_with_jira_tracker_is_not_ready_to_file(self):
-        issue = self.bug_json([("github.com/acme/api", "acme.atlassian.net/browse/API")])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
-
-    def test_list_json_repos_sharing_one_tracker_list_it_once(self):
-        issue = self.bug_json(
-            [("github.com/acme/api", "github.com/acme/issues"), ("github.com/acme/web", "github.com/acme/issues")]
-        )
-
-        self.assertEqual(issue["file_to"], ["github.com/acme/issues"])
-
-    def test_list_json_bug_in_project_not_on_github_is_not_ready_to_file(self):
-        issue = self.bug_json([("gitlab.com/acme/api", "self")])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
-
-    def test_list_json_bug_in_project_without_repos_is_not_ready_to_file(self):
-        issue = self.bug_json([])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (False, []))
-
-    def test_list_json_shared_bug_files_to_repos_of_its_projects(self):
-        self.add("web")
-        issue = self.bug_json([("github.com/acme/api", "self")], project="shared", projects=["api", "web"])
-
-        self.assertEqual((issue["ready_to_file"], issue["file_to"]), (True, ["github.com/acme/api"]))
 
 
 if __name__ == "__main__":
@@ -553,11 +487,11 @@ class EditIssueTest(TreeTestCase):
         with self.assertRaises(MuspelError):
             self.edit(updates={"evidence": ["static"]})
 
-    def test_edit_issue_add_evidence_appends_once(self):
+    def test_edit_issue_append_evidence_appends_once(self):
         bug = self.write_issue("api", "bug", type="bug", subtype=None, evidence=["static"])
         from muspel.ops import edit_issue
 
-        edit_issue(self.tree, self.issue(bug), today=TODAY, add_evidence=["observed", "static"])
+        edit_issue(self.tree, self.issue(bug), today=TODAY, lists={"evidence": ["observed", "static"]}, mode="append")
 
         self.assertEqual(parse_note(bug.read_text())[0]["evidence"], ["static", "observed"])
 
@@ -719,11 +653,3 @@ class ProjectUsesTest(TreeTestCase):
         edit_project(self.tree, "api", "New description")
 
         self.assertEqual(self.tree.project_meta("api")["uses"], ["github.com/acme/lib"])
-
-    def test_used_repo_is_not_a_filing_target(self):
-        project_file = self.root / "projects" / "api" / "PROJECT.md"
-        tracked = "repos:\n  - url: github.com/acme/api\n    tracker: self\n"
-        project_file.write_text(project_file.read_text().replace("repos: [github.com/acme/api]\n", tracked))
-        self.write_issue("api", "b", type="bug", evidence=["reproduced"])
-
-        self.assertEqual(json.loads(list_json(self.tree))["issues"][0]["file_to"], ["github.com/acme/api"])

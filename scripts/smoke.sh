@@ -21,5 +21,8 @@ set -x
 # A new bug states no actual and expected behaviour yet, so check warns about it.
 "${muspel[@]}" --realm "$realm" forge --check | grep -F 'warning: `## Symptom` does not give the actual and the expected behaviour'
 "${muspel[@]}" --realm "$realm" issue edit demo:2 --type feature
+"${muspel[@]}" --realm "$realm" issue edit demo:1 --upstream https://github.com/acme/demo/issues/1
+"${muspel[@]}" --realm "$realm" issue edit demo:1 --append --upstream https://github.com/acme/demo/pull/2
+"${muspel[@]}" --realm "$realm" issue list --json | grep -F '"https://github.com/acme/demo/pull/2"'
 "${muspel[@]}" --realm "$realm" forge --prune
 "${muspel[@]}" --realm "$realm" list --json > /dev/null

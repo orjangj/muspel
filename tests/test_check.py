@@ -261,32 +261,21 @@ class CheckTest(TreeTestCase):
 
         self.assertEqual(len(self.project_errors(project_file)), 1)
 
-    def test_check_repos_with_tracker_self_none_and_url_passes(self):
-        self.set_repos(
-            "repos:\n"
-            "  - url: github.com/acme/api\n    tracker: self\n"
-            "  - url: github.com/acme/web\n    tracker: none\n"
-            "  - url: github.com/acme/app\n    tracker: acme.atlassian.net/browse/APP\n"
-            "  - url: gitlab.com/acme/tools"
-        )
+    def test_check_repos_items_with_url_pass(self):
+        self.set_repos("repos:\n  - url: github.com/acme/api\n  - url: gitlab.com/acme/tools")
 
         self.assertEqual(self.messages(), [])
 
     def test_check_repos_item_without_url_is_error(self):
-        project_file = self.set_repos("repos:\n  - tracker: self")
+        project_file = self.set_repos("repos:\n  - name: api")
 
         self.assertEqual(len(self.project_errors(project_file)), 1)
 
     def test_check_repos_item_unknown_key_is_warning_naming_the_near_key(self):
-        project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    trackr: self")
+        project_file = self.set_repos("repos:\n  - urll: github.com/acme/api\n    url: github.com/acme/api")
 
         warnings = self.project_errors(project_file, level="warning")
-        self.assertIn("repos item: unknown key 'trackr'; did you mean tracker?", warnings)
-
-    def test_check_tracker_not_self_none_or_host_path_is_error(self):
-        project_file = self.set_repos("repos:\n  - url: github.com/acme/api\n    tracker: jira")
-
-        self.assertIn("jira", " ".join(self.project_errors(project_file)))
+        self.assertIn("repos item: unknown key 'urll'; did you mean url?", warnings)
 
     def test_check_unknown_project_key_is_warning_naming_the_near_key(self):
         project_file = self.set_repos("repos: []\nrepo: github.com/acme/api")

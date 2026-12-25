@@ -157,14 +157,11 @@ class IssueFieldsTest(unittest.TestCase):
     def test_outcome_missing_section_returns_empty(self):
         self.assertEqual(issue_with().outcome, "")
 
-    def test_evidence_ready_static_and_observed_bug_is_ready(self):
-        self.assertTrue(issue_with(type="bug", evidence=["static", "observed"]).evidence_ready)
+    def test_upstream_single_url_reads_as_one_item_list(self):
+        self.assertEqual(issue_with(upstream="https://x.org/1").upstream, ["https://x.org/1"])
 
-    def test_evidence_ready_static_only_bug_is_not_ready(self):
-        self.assertFalse(issue_with(type="bug", evidence=["static"]).evidence_ready)
-
-    def test_evidence_ready_filed_bug_is_not_ready(self):
-        self.assertFalse(issue_with(type="bug", evidence=["reproduced"], upstream="https://x").evidence_ready)
+    def test_upstream_unset_is_empty_list(self):
+        self.assertEqual(issue_with(upstream="").upstream, [])
 
 
 if __name__ == "__main__":

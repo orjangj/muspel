@@ -269,6 +269,6 @@ if __name__ == "__main__":
 
 class ParseReposTest(unittest.TestCase):
     def test_parse_repos_stored_ssh_host_reads_as_web_host(self):
-        result = parse_repos([{"url": "ssh.bitbucket.org/acme/fat", "tracker": "none"}])
+        result = parse_repos([{"url": "ssh.bitbucket.org/acme/fat"}])
 
-        self.assertEqual(result, (["bitbucket.org/acme/fat"], {"bitbucket.org/acme/fat": "none"}, [], []))
+        self.assertEqual(result, (["bitbucket.org/acme/fat"], [], []))

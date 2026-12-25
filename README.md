@@ -69,25 +69,6 @@ the same on every machine, so it can live in the realm and work for everyone who
 exists on one machine only, so its link stays on that machine. Once such a checkout gets a remote, run
 `muspel project link` again: the link moves into the realm.
 
-A linked repo files no issues upstream until you say where its issues go. Give the repo a `tracker` in the
-project's `PROJECT.md`:
-
-```yaml
-repos:
-  - url: github.com/acme/shop
-    tracker: self                              # the repo's own GitHub issues
-  - url: github.com/acme/shop-admin
-    tracker: acme.atlassian.net/browse/SHOP    # a Jira project, or an issues repo like github.com/acme/issues
-  - url: gitlab.com/acme/shop-tools            # no tracker: nothing is filed upstream
-```
-
-A repo without `tracker`, or with `tracker: none`, files nothing. Several repos may name the same tracker.
-`muspel issue list --json` lists, in `file_to`, the GitHub trackers an issue can be filed to. A list such as
-`repos: [github.com/acme/shop]` still works, with no tracker for any of its repos.
-
-The default is `none` because filing publishes the issue: a forgotten line should file nothing rather than file to
-the wrong place.
-
 Some work for a project lands in a repo the project does not own, such as a shared library. List those repos under
 `uses`:
 
@@ -96,7 +77,7 @@ uses: [github.com/acme/common-lib]
 ```
 
 An issue's `upstream` link may then point at an issue or pull request in `common-lib` without a warning from
-`muspel forge`. A used repo is not linked to a checkout and is never a filing target.
+`muspel forge`. A used repo is not linked to a checkout.
 
 The realm then looks like this:
 
@@ -138,7 +119,7 @@ created: 2026-12-17
 evidence: [assumed]
 plan: backlog
 parent:
-upstream:
+upstream: []
 score:
 ---
 
@@ -158,7 +139,7 @@ score:
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in; a draft stays in `backlog` |
 | `parent` | a path, like `3-login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
-| `upstream` | an issue or pull request URL | Set once the issue is filed upstream: GitHub, Jira or any tracker. Notes written before the rename say `github`; it still reads, and `forge` warns until the key is renamed |
+| `upstream` | a list of issue and pull request URLs | The issues and pull requests upstream that track the work: GitHub, Jira or any tracker. A note written with one URL, as before this was a list, still reads, and `forge` rewrites it as a list |
 | `score` | the WSJF inputs | Empty until the issue is scored, and a draft until all are set; see [Priority](#priority) |
 
 An issue in `projects/shop/` belongs to `shop` and needs no `projects` field. An issue in `projects/shared/` lists
@@ -172,8 +153,9 @@ Change the frontmatter with commands rather than by hand. Each takes a reference
 
 ```sh
 muspel issue edit shop:now:2 --score business_value=3 --score risk_reduction=8 --score job_size=2 --due 2027-01-10
-muspel issue edit shop:now:2 --add-evidence observed --parent shop:epics:1
-muspel issue edit shop:now:2 --github https://github.com/acme/shop/issues/12
+muspel issue edit shop:now:2 --append --evidence observed --parent shop:epics:1
+muspel issue edit shop:now:2 --upstream https://github.com/acme/shop/issues/12
+muspel issue edit shop:now:2 --append --upstream https://github.com/acme/shop/pull/15
 muspel issue transfer shop:now:2 app       # move the note to another project
 ```
 
@@ -321,7 +303,7 @@ URLs, and the issue is blocked while any of them is open:
 
 ```sh
 muspel issue new "Retire the old importer" --type task -p shop --blocked-by shop:now:2
-muspel issue edit shop:next:1 --add-blocked-by https://github.com/acme/shop/pull/12
+muspel issue edit shop:next:1 --append --blocked-by https://github.com/acme/shop/pull/12
 ```
 
 A blocked issue keeps its place in its section by priority, and the Blocked by column names what it waits for. `muspel issue list` and `issue list --type epic --children` show `blocked` as its status, and
@@ -449,7 +431,7 @@ plan:
 due: 2027-01-31          # optional
 parent:
 blocked_by: []
-upstream:
+upstream: []
 score:
   business_value: 8
   risk_reduction: 3
@@ -509,7 +491,8 @@ that cache and never go online, so the hooks stay fast and work offline. The fol
 missing or fails, the last state read stays in the cache.
 
 Fetching changes no note. A closed blocker stays in `blocked_by` as a record of what the note waited for; it no
-longer blocks. An issue whose `upstream` link is closed is reported, and you close it with `muspel issue close`.
+longer blocks. An open issue whose `upstream` links are all closed is reported, and you close it with
+`muspel issue close`. One link still open keeps it quiet: a fix merged while its backport is open is not done.
 
 ## Commands
 
@@ -534,7 +517,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues in the `muspel list` table, epics left out; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue list --type epic [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics by priority, then due date, in the `muspel list` table. `--children` lists each epic's issues below it, titles indented |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
-| `muspel issue edit <issue> [options] [--json]` | Changes frontmatter fields, including `--plan`, `--type`, `--blocked-by` and `--add-blocked-by`. `--type` takes a type or subtype; `--type epic` turns the issue into an epic in place. An epic takes only `--due`, `--score` and `--title`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
+| `muspel issue edit <issue> [options] [--json]` | Changes frontmatter fields, including `--plan` and `--type`. The list options `--upstream`, `--blocked-by`, `--evidence` and `--projects` are repeatable and replace their list; with `--append` they add to it, with `--remove` they drop from it, and removing a value the list does not hold is an error. `--type` takes a type or subtype; `--type epic` turns the issue into an epic in place. An epic takes only `--due`, `--score` and `--title`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|transfer <issue> …` | Changes state or project; closing an epic lists the children still open |
 | `muspel issue delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
 | `muspel issue merge <note> --into <other> [--json]` | Appends the note's text to another of the same type under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note. A draft merges into a note of any type |

@@ -17,7 +17,8 @@ document went to 4 together. When `effective_priority` was added to issue rows, 
 came when unset values became `null`, as the next section describes. Version 6 came when drafts became issues: the
 `drafts` lists are gone, and a draft is an issue or epic row with `"draft": true`. Version 7 came when epics
 became issues of type `epic`: issue and epic rows share one shape, epics are rows of `issues`, and the `epics` and
-`todos` keys are gone.
+`todos` keys are gone. Version 8 came when `upstream` became a list of URLs, `[]` when unset, and the filing aids
+went: issue rows lost `ready_to_file` and `file_to`, and project rows lost `trackers`.
 
 ## Unset and empty values
 
@@ -59,9 +60,8 @@ has `["type", "score"]`.
 | `raised_by` | The ref of the issue it inherits from; `null` when it ranks by its own priority, and always for an epic |
 | `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open; `false` and `[]` for an epic |
 | `open_blocker_refs` | The same open blockers as a list names them: `<project>:<id>` for a note, the last part of a URL (`#12` for a number) |
-| `ready_to_file`, `file_to` | A bug whose evidence is enough to file it, and the GitHub trackers it can go to |
 | `outcome` | The text of its `## Outcome` section; `null` when the section is missing or empty |
-| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; `score` is an object of the inputs given |
+| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; `score` is an object of the inputs given, and `upstream` a list of URLs, also when the note holds one URL as before version 8 |
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
@@ -76,7 +76,7 @@ rest) choose the rows; they do not change the row shape.
 ```console
 $ muspel issue list -p shop --plan now --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "issues": [
     {
@@ -89,8 +89,6 @@ $ muspel issue list -p shop --plan now --json
       "priority": 8.0,
       "time_criticality": 5,
       "effective_due": "2027-01-10",
-      "ready_to_file": false,
-      "file_to": [],
       "draft": false,
       "missing": [],
       "blocked": false,
@@ -110,7 +108,7 @@ $ muspel issue list -p shop --plan now --json
       "due": "2027-01-10",
       "parent": "1-checkout-rework.md",
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": {
         "business_value": 8,
         "risk_reduction": 3,
@@ -129,7 +127,7 @@ $ muspel issue list -p shop --plan now --json
 ```console
 $ muspel issue search invoice --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "issues": [
     {
@@ -142,8 +140,6 @@ $ muspel issue search invoice --json
       "priority": 1.4,
       "time_criticality": 1,
       "effective_due": null,
-      "ready_to_file": false,
-      "file_to": [],
       "draft": false,
       "missing": [],
       "blocked": true,
@@ -165,7 +161,7 @@ $ muspel issue search invoice --json
       "blocked_by": [
         "2-cart-total-ignores-discounts.md"
       ],
-      "upstream": null,
+      "upstream": [],
       "score": {
         "business_value": 5,
         "risk_reduction": 1,
@@ -186,7 +182,7 @@ $ muspel issue search invoice --json
 ```console
 $ muspel issue list --type epic --children --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "issues": [
     {
@@ -199,8 +195,6 @@ $ muspel issue list --type epic --children --json
       "priority": null,
       "time_criticality": 3,
       "effective_due": "2027-02-01",
-      "ready_to_file": false,
-      "file_to": [],
       "draft": true,
       "missing": [
         "score"
@@ -220,7 +214,7 @@ $ muspel issue list --type epic --children --json
       "due": "2027-02-01",
       "parent": null,
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": null,
       "open_blocker_refs": [],
       "effective_priority": null,
@@ -237,8 +231,6 @@ $ muspel issue list --type epic --children --json
           "priority": 8.0,
           "time_criticality": 5,
           "effective_due": "2027-01-10",
-          "ready_to_file": false,
-          "file_to": [],
           "draft": false,
           "missing": [],
           "blocked": false,
@@ -258,7 +250,7 @@ $ muspel issue list --type epic --children --json
           "due": "2027-01-10",
           "parent": "1-checkout-rework.md",
           "blocked_by": [],
-          "upstream": null,
+          "upstream": [],
           "score": {
             "business_value": 8,
             "risk_reduction": 3,
@@ -280,7 +272,7 @@ $ muspel issue list --type epic --children --json
 ```console
 $ muspel issue list --status draft --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "issues": [
     {
@@ -293,8 +285,6 @@ $ muspel issue list --status draft --json
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
-      "ready_to_file": false,
-      "file_to": [],
       "draft": true,
       "missing": [
         "type",
@@ -315,7 +305,7 @@ $ muspel issue list --status draft --json
       "due": null,
       "parent": null,
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": null,
       "open_blocker_refs": [],
       "effective_priority": null,
@@ -331,8 +321,6 @@ $ muspel issue list --status draft --json
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
-      "ready_to_file": false,
-      "file_to": [],
       "draft": true,
       "missing": [
         "score"
@@ -352,7 +340,7 @@ $ muspel issue list --status draft --json
       "due": null,
       "parent": null,
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": null,
       "open_blocker_refs": [],
       "effective_priority": null,
@@ -368,7 +356,7 @@ orders them, then its issues as `issue list` does. Drafts are among them. `--sor
 ```console
 $ muspel list -p web --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "issues": [
     {
@@ -381,8 +369,6 @@ $ muspel list -p web --json
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
-      "ready_to_file": false,
-      "file_to": [],
       "draft": true,
       "missing": [
         "score"
@@ -402,7 +388,7 @@ $ muspel list -p web --json
       "due": null,
       "parent": null,
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": null,
       "open_blocker_refs": [],
       "effective_priority": null,
@@ -412,20 +398,19 @@ $ muspel list -p web --json
 }
 ```
 
-`muspel project list` gives each project's description, repos, trackers, the folders linked to it on this machine
+`muspel project list` gives each project's description, repos, the folders linked to it on this machine
 (`paths`), and its open issues: `open` in all, then per section.
 
 ```console
 $ muspel project list --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "projects": [
     {
       "name": "shared",
       "description": "Issues that belong to no project, or to several.",
       "repos": [],
-      "trackers": {},
       "paths": [],
       "open": 0,
       "drafts": 0,
@@ -437,7 +422,6 @@ $ muspel project list --json
       "name": "shop",
       "description": "Web shop",
       "repos": [],
-      "trackers": {},
       "paths": [],
       "open": 4,
       "drafts": 2,
@@ -449,7 +433,6 @@ $ muspel project list --json
       "name": "web",
       "description": "Public website",
       "repos": [],
-      "trackers": {},
       "paths": [],
       "open": 1,
       "drafts": 1,
@@ -469,7 +452,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 ```console
 $ muspel history -p shop --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "since": null,
   "until": null,
@@ -484,8 +467,6 @@ $ muspel history -p shop --json
       "priority": null,
       "time_criticality": 1,
       "effective_due": null,
-      "ready_to_file": false,
-      "file_to": [],
       "draft": false,
       "missing": [],
       "blocked": false,
@@ -503,7 +484,7 @@ $ muspel history -p shop --json
       "due": null,
       "parent": null,
       "blocked_by": [],
-      "upstream": null,
+      "upstream": [],
       "score": null,
       "epic": null
     }
@@ -524,7 +505,7 @@ it: it then writes nothing, `check` is `true` and it exits with 1.
 ```console
 $ muspel forge --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "check": false,
   "issues": 7,
@@ -617,7 +598,7 @@ $ muspel forge --json
 ```console
 $ muspel forge --prune --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "check": false,
   "issues": 6,
@@ -714,7 +695,7 @@ the note is edited in place, also when `--type epic` makes it an epic.
 ```console
 $ muspel issue transfer web:1 shop --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
@@ -729,7 +710,7 @@ $ muspel issue transfer web:1 shop --json
 ```console
 $ muspel issue edit shop:7 --type feature --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
@@ -742,7 +723,7 @@ $ muspel issue edit shop:7 --type feature --json
 ```console
 $ muspel issue edit shop:3 --type epic --json
 {
-  "version": 7,
+  "version": 8,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/3-pay-by-invoice.md",
   "written": [
