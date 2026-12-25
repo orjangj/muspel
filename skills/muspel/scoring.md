@@ -76,6 +76,32 @@ score:
   job_size: 2
 ```
 
+## Epics
+
+An epic is scored on cost of delay alone. You score business_value and risk_reduction with the same anchors as an
+issue; time_criticality comes from the epic's `due` in the same way. An epic has no job_size: its size is its
+children's, and they are scored on their own.
+
+```
+priority = business_value + time_criticality + risk_reduction
+```
+
+The priority ranks epics among themselves only, higher first, then the earlier due date, then the title. It is
+never compared with an issue's priority, and an issue under the epic does not inherit it: score each child on its
+own impact. An epic's due date does reach its children, since their effective due date is the earlier of their own
+and the epic's.
+
+For example, "Release api 1.0", due in six weeks, worth a core feature to users and removing some support load:
+
+| Epic | Value | Time (from due) | Risk | Priority |
+|---|---|---|---|---|
+| Release api 1.0, due in six weeks | 5 | 3 | 3 | 11 |
+| Clean up the web styles, no deadline | 2 | 1 | 1 | 4 |
+
+```sh
+muspel issue new "Release api 1.0" --type epic -p api --due 2027-02-05 --score business_value=5 --score risk_reduction=3
+```
+
 ## Evidence
 
 Evidence says how sure a bug is. It does not change the priority: a high-risk bug with only `assumed` evidence
