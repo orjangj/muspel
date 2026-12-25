@@ -389,6 +389,28 @@ EXTRA_COLUMNS = {
 }
 
 
+PROJECT_COLUMNS = ["PROJECT", "NOW", "NEXT", "BACKLOG", "DRAFTS", "REPOS", "DESCRIPTION"]
+
+
+def _print_projects(rows):
+    """The table of `project list`, from its `--json` rows: open issues per section, then drafts and the number of
+    repos; the description is cut to fit a terminal, as TITLE is."""
+    lines = [
+        [
+            row["name"],
+            row["now"],
+            row["next"],
+            row["backlog"],
+            row["drafts"],
+            len(row["repos"]) or "-",
+            row["description"] or "-",
+        ]
+        for row in rows
+    ]
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else None
+    print(text_table(PROJECT_COLUMNS, lines, width=width))
+
+
 def _print_rows(tree, text, as_json=False, paths=False):
     """The table of `list`, `issue list` and `issue search`, from their `--json` rows: the commands choose the rows,
     never the columns. DONE, LINKS and UPSTREAM come after TITLE when a row has a value for them, PATH with paths.
@@ -513,9 +535,7 @@ def _run_project(args, tree, cwd, config_home):
         if args.json:
             print(text)
         else:
-            for row in json.loads(text)["projects"]:
-                counts = f"drafts {row['drafts']}, now {row['now']}, next {row['next']}, backlog {row['backlog']}"
-                print(f"{row['name']:<12} {counts:<32} {row['description']}")
+            _print_projects(json.loads(text)["projects"])
     return 0
 
 

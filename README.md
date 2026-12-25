@@ -512,7 +512,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
 | `muspel project which` | Prints the project of the current folder; exits with 1 when it is not linked |
-| `muspel project list [--json]` | Lists projects with their open-issue counts |
+| `muspel project list [--json]` | Lists projects in a table: open issues in NOW, NEXT and BACKLOG, then DRAFTS, the number of REPOS, and the description |
 | `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, per project its epics first, then its issues by section and priority. The columns are ID, TYPE, STATUS, PLAN, DUE (days left), P and TITLE, with `-` for an empty cell; DONE (an epic's closed and all children), LINKS and UPSTREAM (the first upstream link as `owner/repo#N` or a Jira key, then `+N` for the others) follow when a row has one. Every list command prints this table. `--sort priority\|due\|created\|title` sorts across projects and types instead; `issue list` takes the same `--sort`. `--type` keeps only notes of that type or subtype; `--type epic` keeps the epics |
 | `muspel issue new <title> [--type T] [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. `--type` takes a type or subtype; `--type epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
 | `muspel issue show [--path] <issue>…` | Prints notes of any type |
