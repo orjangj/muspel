@@ -20,8 +20,10 @@ from muspel.model import (
     Issue,
     as_list,
     dump_frontmatter,
+    is_note_ref,
     is_one_line,
     json_value,
+    link_target,
     new_meta,
     parse_date,
     parse_note,
@@ -254,7 +256,7 @@ def new_issue(
         evidence=["assumed"] if kind and TYPES[kind].evidence else [],
         plan=plan,
         due=due or "",
-        parent=_relative(_parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
+        parent=_field_value(tree, _parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
         blocked_by=[_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by],
     )
     # a draft without a type has no template: its text is left to the writer
@@ -490,7 +492,26 @@ def _require_one_line(name, text):
 
 def _blocker(tree, arg, base_dir, cwd):
     _require_one_line("blocked_by", arg)
-    return arg if "://" in arg else _relative(_note_path(tree, arg, cwd), base_dir)
+    return arg if "://" in arg else _field_value(tree, _note_path(tree, arg, cwd), base_dir)
+
+
+def _field_value(tree, target, base_dir):
+    """How a `parent` or `blocked_by` field names the note at target: its ref, or while it has no id its path
+    relative to base_dir, until `forge` numbers it."""
+    return _ref_of(tree, target) or _relative(target, base_dir)
+
+
+def _rebased_value(tree, note, value, base_dir):
+    """A `parent` or `blocked_by` value of note, for its file moved to base_dir: a URL or ref as it is, a path as the
+    ref of the note it names (or its path from base_dir while that note has no id)."""
+    target = note.link_target(value)
+    return value if target is None or is_note_ref(value) else _field_value(tree, target, base_dir)
+
+
+def _ref_of(tree, path):
+    """The ref of the note at path, or empty while it has none."""
+    path = Path(path).resolve()
+    return next((ref for ref, p in tree.refs().items() if p == path), "")
 
 
 DRAFT_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?drafts:\d+$")
@@ -651,6 +672,84 @@ def list_upstream(tree, dry_run=False, touched=None):
                 if touched is not None:
                     touched.write(note.path)
     return paths
+
+
+def ref_fields(tree, dry_run=False, touched=None):
+    """Rewrite each `parent` and `blocked_by` value written as a path to a note, as before refs, as that note's ref.
+    A path to a note with no id stays until `forge` numbers it. Returns the paths it rewrote, or would."""
+    refs = {path: ref for ref, path in tree.refs().items()}
+    paths = []
+    for note in tree.issues():
+
+        def as_ref(value, note=note):
+            return value if not value or is_note_ref(value) else refs.get(note.link_target(value)) or value
+
+        updates = {}
+        if as_ref(note.parent) != note.parent:
+            updates["parent"] = as_ref(note.parent)
+        blocked_by = [as_ref(b) for b in note.blocked_by]
+        if blocked_by != note.blocked_by:
+            updates["blocked_by"] = blocked_by
+        if updates:
+            paths.append(note.path)
+            if not dry_run:
+                set_fields(note.path, updates)
+                if touched is not None:
+                    touched.write(note.path)
+    return paths
+
+
+@dataclass
+class Repaired:
+    path: Path  # the note whose link was repaired
+    old: str  # the link target as written
+    new: str  # the target it now has
+
+
+NUMBERED_NAME = re.compile(r"^(\d+)-")
+
+
+def _repaired_target(folder, target, root):
+    """The target a link written in folder should have: when target is a note file inside root that is gone and
+    exactly one file in its folder starts with the same `<id>-`, that file from folder; else None."""
+    if "://" in target or target.startswith(("/", "mailto:")) or not target.endswith(".md"):
+        return None
+    resolved = (folder / target).resolve()
+    number = NUMBERED_NAME.match(resolved.name)
+    if not number or not resolved.is_relative_to(root) or resolved.exists() or not resolved.parent.is_dir():
+        return None
+    matches = list(resolved.parent.glob(f"{number.group(1)}-*.md"))
+    return _relative(matches[0], folder) if len(matches) == 1 else None
+
+
+def repair_links(tree, dry_run=False, touched=None):
+    """Repair each link in a note's text to a note file that is gone, as after a rename, when exactly one file in
+    the target's folder has the same `<id>-` name prefix. Links in code, URLs and links that leave the realm stay.
+    Returns each repair, made or, with dry_run, due."""
+    from muspel.check import CODE
+
+    root, repaired = tree.root.resolve(), []
+    for path in [n.path for n in [*tree.issues(), *tree.epics()]]:
+        text, fixed = path.read_text(), {}
+
+        def swap(match, path=path, fixed=fixed):
+            new = _repaired_target(path.parent, match.group(1), root)
+            if new is None or (path.parent / new.partition("#")[0]).resolve() == path.resolve():
+                return match.group(0)  # a note never links to itself; that link stays reported
+            fixed.setdefault(match.group(1), new)
+            return f"]({new}"
+
+        parts, last = [], 0
+        for code in CODE.finditer(text):
+            parts += [LINK.sub(swap, text[last : code.start()]), code.group(0)]
+            last = code.end()
+        parts.append(LINK.sub(swap, text[last:]))
+        repaired += [Repaired(path, old, new) for old, new in fixed.items()]
+        if fixed and not dry_run:
+            path.write_text("".join(parts))
+            if touched is not None:
+                touched.write(path)
+    return repaired
 
 
 def close_epic(epic, today, wontfix=False):
@@ -861,7 +960,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
         target = _parent_path(tree, parent, cwd or tree.root)
         if target == issue.path.resolve():
             raise MuspelError("an issue cannot be its own parent")
-        updates["parent"] = _relative(target, issue.path.parent)
+        updates["parent"] = _field_value(tree, target, issue.path.parent)
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = set(validate_issue(issue, tree, today)[0])
@@ -908,12 +1007,12 @@ def _rewrite_links(text, source_dir, mapping):
     return LINK.sub(swap, text)
 
 
-def _move_note(tree, old, new, touched=None):
+def _move_note(tree, old, new, touched=None, ref=None):
     """Move the note at old to new: rewrite links to it across the tree, repoint parent and blocked_by fields that
-    name it, and rewrite its own relative links for its new folder. Frontmatter paths of the moved note itself are
-    left to the caller. With touched, record every file written and the one removed."""
+    name it (see _repoint), and rewrite its own relative links for its new folder. Frontmatter paths of the moved
+    note itself are left to the caller. With touched, record every file written and the one removed."""
     touched = touched if touched is not None else Touched()
-    _repoint(tree, old, new, touched)
+    _repoint(tree, old, new, touched, ref)
 
     # The moved note's own relative links now start from a different folder.
     text = old.read_text()
@@ -930,9 +1029,11 @@ def _move_note(tree, old, new, touched=None):
     touched.remove(old)
 
 
-def _repoint(tree, old, new, touched):
-    """Rewrite links to the note at old across the realm, and the parent and blocked_by fields that name it, to
-    name new instead."""
+def _repoint(tree, old, new, touched, ref=None):
+    """Rewrite links to the note at old across the realm to name new instead, and the parent and blocked_by fields
+    that name it to hold ref: given, or the ref of the note at new, or at old while new is not written yet. A ref
+    that does not change is left as it is; a note with no id is named by its path."""
+    ref = ref or _ref_of(tree, new) or _ref_of(tree, old)
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old:
             continue
@@ -944,13 +1045,11 @@ def _repoint(tree, old, new, touched):
     for note in tree.issues():
         if note.path.resolve() == old:
             continue
+        name = ref or _relative(new, note.path.parent)
         updates = {}
-        if note.parent and (note.path.parent / note.parent).resolve() == old:
-            updates["parent"] = _relative(new, note.path.parent)
-        moved = [
-            _relative(new, note.path.parent) if "://" not in b and (note.path.parent / b).resolve() == old else b
-            for b in note.blocked_by
-        ]
+        if note.parent and note.parent != name and note.link_target(note.parent) == old:
+            updates["parent"] = name
+        moved = [name if note.link_target(b) == old else b for b in note.blocked_by]
         if moved != note.blocked_by:
             updates["blocked_by"] = moved
         if updates:
@@ -973,8 +1072,8 @@ def referrers(tree, path):
         if any((md.parent / t).resolve() == target for t in links):
             found.append(md)
     for note in tree.issues():
-        named = [n for n in (note.parent, *note.blocked_by) if n and "://" not in n]
-        if note.path not in found and any((note.path.parent / n).resolve() == target for n in named):
+        named = [n for n in (note.parent, *note.blocked_by) if n]
+        if note.path not in found and any(note.link_target(n) == target for n in named):
             found.append(note.path)
     return found
 
@@ -1001,20 +1100,23 @@ def merge_note(tree, note, other, today, touched=None):
         raise MuspelError("a note cannot be merged into itself")
     if type(note) is not type(other) and not getattr(note, "is_draft", False):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
+    heading = f"Merged from {note.title} ({today.isoformat()})"
+    _link_to_section(new, old, heading_anchor(heading))
     _repoint(tree, old, new, touched)
     _, rest = split_frontmatter(old.read_text())
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
-    section = f"## Merged from {note.title} ({today.isoformat()})\n\n" + (f"Upstream: {links}\n\n" if links else "")
+    section = f"## {heading}\n\n" + (f"Upstream: {links}\n\n" if links else "")
     text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     new.write_text(text)
     blockers = getattr(note, "blocked_by", [])
     if isinstance(other, Issue):
         current = parse_note(new.read_text())[0].get("blocked_by") or []
-        carried = [b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in blockers]
+        carried = [_rebased_value(tree, note, b, new.parent) for b in blockers]
+        refs = tree.refs()
         kept = []
         for b in [*current, *carried]:
-            if b not in kept and ("://" in b or (new.parent / b).resolve() not in (new, old)):
+            if b not in kept and link_target(new, b, refs) not in (new, old):
                 kept.append(b)
         if kept != current:
             set_fields(new, {"blocked_by": kept})
@@ -1022,6 +1124,25 @@ def merge_note(tree, note, other, today, touched=None):
     old.unlink()
     touched.remove(old)
     return new
+
+
+def heading_anchor(heading):
+    """The anchor of a markdown heading, as GitHub and most editors make it: lower case, punctuation dropped, spaces
+    as hyphens."""
+    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+
+
+def _link_to_section(path, target, anchor):
+    """Point the links in the note at path to the note file target at `#anchor` in the same note instead, so a link
+    to a note merged into it leads to the section that holds the merged text."""
+
+    def swap(match):
+        value = match.group(1)
+        if "://" in value or value.startswith("#") or (path.parent / value.partition("#")[0]).resolve() != target:
+            return match.group(0)
+        return f"](#{anchor})"
+
+    path.write_text(re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text()))
 
 
 def retitle(tree, note, title, keep_name=False, touched=None):
@@ -1062,18 +1183,16 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     name = issue.path.name.removeprefix(f"{issue.id}-") if issue.id else issue.path.name
     new = _free_path((tree.project_dir(project) / "issues" / f"{number}-{name}").resolve())
 
-    _move_note(tree, old, new, touched)
+    _move_note(tree, old, new, touched, ref=f"{project}:{number}")
     _set_id(new, number)
     _take_ids(tree, project, number + 1)
 
     updates = {}
     parent, blocked_by = getattr(issue, "parent", ""), getattr(issue, "blocked_by", [])  # an epic has neither
     if parent:
-        updates["parent"] = _relative((old.parent / parent).resolve(), new.parent)
+        updates["parent"] = _rebased_value(tree, issue, parent, new.parent)
     if blocked_by:
-        updates["blocked_by"] = [
-            b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in blocked_by
-        ]
+        updates["blocked_by"] = [_rebased_value(tree, issue, b, new.parent) for b in blocked_by]
     if project == SHARED:
         updates["projects"] = list(projects or [])
     if updates:
@@ -1103,8 +1222,8 @@ def blocker_refs(note, blockers, refs):
             tail = blocker.rstrip("/").rsplit("/", 1)[-1]
             names.append(f"#{tail}" if tail.isdigit() else tail)
         else:
-            target = (note.path.parent / blocker).resolve()
-            names.append(refs.get(target) or target.name)
+            target = note.link_target(blocker)
+            names.append((refs.get(target) or target.name) if target else blocker)
     return names
 
 

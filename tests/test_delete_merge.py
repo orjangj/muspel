@@ -78,6 +78,13 @@ class MergeTest(EpicTestCase):
         self.assertIn("Detail only in gone.", text)
         self.assertFalse(self.gone.exists())
 
+    def test_issue_merge_points_the_kept_notes_link_to_the_merged_section(self):
+        self.keep.write_text(self.keep.read_text() + "\nRelated: [gone](2-gone.md#detail).\n")
+
+        self.cli_ok("issue", "merge", "api:2", "--into", "api:1")
+
+        self.assertIn("[gone](#merged-from-gone-2026-12-17)", self.keep.read_text())
+
     def test_issue_merge_repoints_links_and_blockers(self):
         waiter = self.issue("Waiter", "--blocked-by", str(self.gone))
         waiter.write_text(waiter.read_text() + "\nSee [gone](2-gone.md).\n")
@@ -85,7 +92,7 @@ class MergeTest(EpicTestCase):
         self.cli_ok("issue", "merge", "api:2", "--into", "api:1")
 
         text = waiter.read_text()
-        self.assertIn("blocked_by: [1-keep.md]", text)
+        self.assertIn("blocked_by: [api:1]", text)
         self.assertIn("[gone](1-keep.md)", text)
 
     def test_issue_merge_drops_a_blocker_that_would_block_itself(self):
@@ -101,7 +108,7 @@ class MergeTest(EpicTestCase):
 
         self.cli_ok("issue", "merge", "api:2", "--into", "api:1")
 
-        self.assertEqual(self.meta(self.keep)["blocked_by"], ["3-gate.md"])
+        self.assertEqual(self.meta(self.keep)["blocked_by"], ["api:3"])
 
     def test_issue_merge_lists_the_upstream_link_in_the_text(self):
         self.cli_ok("issue", "edit", "api:2", "--upstream", "https://github.com/acme/api/issues/7")
@@ -136,4 +143,4 @@ class MergeTest(EpicTestCase):
 
         self.cli_ok("issue", "merge", "api:4", "--into", "api:3")
 
-        self.assertIn("parent: 3-epic-a.md", child.read_text())
+        self.assertIn("parent: api:3", child.read_text())

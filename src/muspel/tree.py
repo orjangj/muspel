@@ -8,7 +8,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from muspel.errors import MuspelError
-from muspel.model import EPIC, PROJECT_NAME, SHARED, Epic, Issue, dump_frontmatter, note_id, parse_note, unknown_key
+from muspel.model import (
+    EPIC,
+    PROJECT_NAME,
+    SHARED,
+    Epic,
+    Issue,
+    dump_frontmatter,
+    link_target,
+    note_id,
+    parse_note,
+    unknown_key,
+)
 from muspel.repo import canonical_id, is_repo_id
 from muspel.scoring import DEFAULT_MODEL, Model
 
@@ -399,14 +410,26 @@ class Tree:
         epics = self.epics() if epics is None else epics
         return {e.path.resolve(): e.due for e in epics if e.due is not None}
 
-    def _inherited_due(self, path, meta, dues):
+    def _inherited_due(self, path, meta, dues, refs):
         parent = meta.get("parent")
-        return dues.get((path.parent / str(parent)).resolve()) if parent else None
+        return dues.get(link_target(path, parent, refs)) if parent else None
+
+    def refs(self):
+        """{`<project>:<id>`: resolved path} of every issue and epic that has an id; where two notes of a project
+        share an id, the first by path."""
+        result = {}
+        for name in self.projects():
+            for path in self._notes(name):
+                number = note_id(self._parse(path)[0] or {})
+                if number:
+                    result.setdefault(f"{name}:{number}", path.resolve())
+        return result
 
     def issues(self, epics=None):
         """The issues. epics: the realm's epics when the caller has them, for the due dates issues inherit."""
         result = []
         dues = self._epic_dues(epics)
+        refs = self.refs()
         for name in self.projects():
             for path in self._notes(name):
                 meta, title, body = self._parse(path)
@@ -420,7 +443,8 @@ class Tree:
                             body=body,
                             model=self.config.model,
                             today=self.today,
-                            inherited_due=self._inherited_due(path, meta, dues),
+                            inherited_due=self._inherited_due(path, meta, dues, refs),
+                            refs=refs,
                         )
                     )
         return result

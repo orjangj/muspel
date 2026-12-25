@@ -168,8 +168,8 @@ class CheckTest(TreeTestCase):
         self.assertWarning("muspel issue edit projects/api/issues/epic.md --type epic")
 
     def test_check_parent_epic_passes(self):
-        self.write_issue("api", "login", title="Login", type="epic")
-        self.write_issue("api", "x", parent="login.md")
+        self.write_issue("api", "login", title="Login", type="epic", id=1)
+        self.write_issue("api", "x", parent="api:1", id=2)
 
         self.assertEqual(self.messages(), [])
 

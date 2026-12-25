@@ -440,6 +440,8 @@ def _print_generated(tree, result, check):
     prefix = "would " if check else ""
     for n in result.numbered:
         print(f"{'would number' if check else 'numbered'} {n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
+    for r in result.repaired:
+        print(f"{prefix}repair link in {r.path.relative_to(tree.root)}: {r.old} -> {r.new}")
     for path in result.deleted:
         print(f"{prefix}delete expired {path.relative_to(tree.root)}")
         for linker in result.linked_from.get(path, ()):
@@ -448,7 +450,7 @@ def _print_generated(tree, result, check):
         print(f"{prefix}update {path.relative_to(tree.root)}")
     for move in result.moves:
         print(move.format())
-    if not check and not result.changed and not result.numbered:
+    if not check and not result.changed and not result.numbered and not result.repaired:
         print("up to date")
 
 
@@ -774,6 +776,10 @@ def _run(args, env, cwd, today):
                             }
                             for n in result.numbered
                         ],
+                        "repaired": [
+                            {"path": str(r.path.relative_to(tree.root)), "from": r.old, "to": r.new}
+                            for r in result.repaired
+                        ],
                         **_generated_touched(result, check).to_json(),
                     },
                     indent=2,
@@ -790,7 +796,7 @@ def _run(args, env, cwd, today):
         if errors:
             return 1
         if args.check:
-            return 1 if result.changed or result.deleted or result.numbered else 0
+            return 1 if result.changed or result.deleted or result.numbered or result.repaired else 0
     elif args.command == "history":
         if args.project:
             tree.require_project(args.project)

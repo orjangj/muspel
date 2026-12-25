@@ -140,7 +140,7 @@ class NumberNotesTest(NoteIdTestCase):
         number_notes(self.tree)
 
         text = waiting.read_text()
-        self.assertIn("blocked_by: [2-x.md]", text)
+        self.assertIn("blocked_by: [api:2]", text)
         self.assertIn("See [x](2-x.md).", text)
         self.assertFalse(target.exists())
 

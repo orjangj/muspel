@@ -26,7 +26,7 @@ class RetitleTest(EpicTestCase):
         self.cli_ok("issue", "edit", "api:1", "--title", "New gate")
 
         text = self.waiter.read_text()
-        self.assertIn("blocked_by: [1-new-gate.md]", text)
+        self.assertIn("blocked_by: [api:1]", text)
         self.assertIn("[the gate](1-new-gate.md)", text)
 
     def test_issue_edit_title_keep_name_keeps_file(self):
@@ -67,4 +67,4 @@ class RetitleTest(EpicTestCase):
         self.cli_ok("issue", "edit", "api:3", "--title", "New epic")
 
         self.assertIn("3-new-epic.md", self.notes("issues"))
-        self.assertIn("parent: 3-new-epic.md", child.read_text())
+        self.assertIn("parent: api:3", child.read_text())

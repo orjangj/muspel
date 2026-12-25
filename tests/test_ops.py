@@ -373,7 +373,7 @@ class ListJsonTest(TreeTestCase):
 
         data = json.loads(list_json(self.tree, plan="now"))
 
-        self.assertEqual(data["version"], 8)
+        self.assertEqual(data["version"], 9)
         self.assertEqual([i["path"] for i in data["issues"]], ["projects/api/issues/a.md"])
         self.assertEqual(data["issues"][0]["priority"], 3.0)
 
@@ -495,7 +495,7 @@ class EditIssueTest(TreeTestCase):
 
         self.assertEqual(parse_note(bug.read_text())[0]["evidence"], ["static", "observed"])
 
-    def test_edit_issue_parent_writes_relative_path(self):
+    def test_edit_issue_parent_writes_the_ref(self):
         self.add("web")
         epic = self.write_issue("web", "epic")
         shared = self.write_issue("shared", "both", projects=["api", "web"])
@@ -503,7 +503,7 @@ class EditIssueTest(TreeTestCase):
 
         edit_issue(self.tree, self.issue(shared), today=TODAY, parent=str(epic))
 
-        self.assertEqual(parse_note(shared.read_text())[0]["parent"], "../../web/issues/epic.md")
+        self.assertEqual(parse_note(shared.read_text())[0]["parent"], "web:1")
 
     def test_edit_issue_bad_github_url_raises(self):
         with self.assertRaises(MuspelError):
@@ -542,7 +542,7 @@ class TransferIssueTest(TreeTestCase):
         self.transfer("web")
 
         self.assertIn("[x](../../web/issues/1-x.md)", self.other.read_text())
-        self.assertEqual(parse_note(self.child.read_text())[0]["parent"], "../../web/issues/1-x.md")
+        self.assertEqual(parse_note(self.child.read_text())[0]["parent"], "web:1")
 
     def test_transfer_rewrites_links_inside_moved_note(self):
         new = self.transfer("web")

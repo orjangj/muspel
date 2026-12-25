@@ -92,14 +92,14 @@ class EpicParentTest(EpicTestCase):
 
         self.cli_ok("issue", "edit", str(issue), "--parent", "api:epics:1")
 
-        self.assertEqual(self.meta(issue)["parent"], epic.name)
+        self.assertEqual((self.meta(issue)["parent"], epic.name), ("api:1", "1-login-rework.md"))
 
     def test_issue_new_parent_sets_epic(self):
         epic = self.epic("Login rework")
 
         issue = self.issue("Hash passwords", "--parent", str(epic))
 
-        self.assertEqual(self.meta(issue)["parent"], epic.name)
+        self.assertEqual((self.meta(issue)["parent"], epic.name), ("api:1", "1-login-rework.md"))
 
     def test_issue_parent_issue_is_warning_naming_from_issue(self):
         parent = self.issue("Old epic")
@@ -324,7 +324,7 @@ class EpicTransferTest(EpicTestCase):
 
         new = Path(self.cli_ok("issue", "transfer", str(issue), "web").strip())
 
-        self.assertEqual((new.parent / self.meta(new)["parent"]).resolve(), epic.resolve())
+        self.assertEqual(self.meta(new)["parent"], "api:1")
 
     def transfer_epic(self, *extra):
         self.assertEqual(self.run_cli("project", "add", "web", "Frontend")[0], 0)
@@ -343,7 +343,8 @@ class EpicTransferTest(EpicTestCase):
     def test_transfer_epic_repoints_its_children(self):
         result = self.transfer_epic("web")
 
-        self.assertEqual((self.child.parent / self.meta(self.child)["parent"]).resolve(), (self.root / result["path"]))
+        new = str(self.root / "projects" / "web" / "issues" / "1-login-rework.md")
+        self.assertEqual((self.meta(self.child)["parent"], result["path"]), ("web:1", new))
 
     def test_transfer_epic_lists_the_old_path_as_removed(self):
         result = self.transfer_epic("web")

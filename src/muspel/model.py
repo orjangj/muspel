@@ -74,6 +74,23 @@ def new_meta(**values):
 
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+NOTE_REF = re.compile(r"^[a-z0-9][a-z0-9_-]*:\d+$")  # `<project>:<id>`, a note's stable reference
+
+
+def is_note_ref(value):
+    return bool(NOTE_REF.fullmatch(str(value)))
+
+
+def link_target(path, value, refs):
+    """The resolved path of the note a `parent` or `blocked_by` value of the note at path names, or None for a URL
+    or a ref no note has. value: a ref like `api:3`, looked up in refs {ref: resolved path}, or a path relative to
+    the note, as written before refs; the path is returned whether or not a file is there."""
+    value = str(value)
+    if "://" in value:
+        return None
+    if is_note_ref(value):
+        return refs.get(value)
+    return (Path(path).parent / value).resolve()
 
 
 def _parse_value(raw):
@@ -293,6 +310,11 @@ class Issue(Scored):
     model: Model = DEFAULT_MODEL
     today: datetime.date | None = None  # for the days left to the due date; the real date when None
     inherited_due: datetime.date | None = None  # the due date of the epic it belongs to
+    refs: dict = field(default_factory=dict)  # {`<project>:<id>`: resolved path} of the realm's notes
+
+    def link_target(self, value):
+        """The resolved path of the note a `parent` or `blocked_by` value names: see link_target."""
+        return link_target(self.path, value, self.refs)
 
     @property
     def status(self):

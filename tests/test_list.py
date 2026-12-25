@@ -57,7 +57,7 @@ class MuspelListTest(EpicTestCase):
     def test_list_json_holds_epics_then_issues(self):
         data = json.loads(self.cli_ok("list", "-p", "api", "--json"))
         self.assertEqual([r["title"] for r in data["issues"]], ["Login rework", "Urgent", "Gate", "Waiting"])
-        self.assertEqual(data["version"], 8)
+        self.assertEqual(data["version"], 9)
 
 
 class SortFixture(EpicTestCase):

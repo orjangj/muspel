@@ -3,7 +3,6 @@
 import json
 import unittest
 
-from muspel.render import JSON_VERSION
 from tests.test_cli import SCORED, CliTestCase
 
 ISSUE = "https://github.com/acme/api/issues/41"
@@ -38,9 +37,6 @@ class V8TestCase(CliTestCase):
 
 
 class FilingAidsTest(V8TestCase):
-    def test_json_version_is_8(self):
-        self.assertEqual((JSON_VERSION, json.loads(self.ok("list", "--json"))["version"]), (8, 8))
-
     def test_issue_row_has_no_filing_keys(self):
         row = self.row()
 
@@ -118,7 +114,7 @@ class UpstreamListTest(V8TestCase):
 
         self.ok("issue", "edit", "api:1", "--remove", "--blocked-by", "api:2")
 
-        self.assertEqual(self.row()["blocked_by"], ["3-pin-the-client.md"])
+        self.assertEqual(self.row()["blocked_by"], ["api:3"])
 
     def test_append_evidence(self):
         bug = self.new("Webhooks time out", "--type", "bug")

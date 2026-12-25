@@ -158,7 +158,8 @@ score:
 | `created` | `YYYY-MM-DD` | The day the note was written; never changes |
 | `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in; a draft stays in `backlog` |
-| `parent` | a path, like `3-login-rework.md` | The epic this issue belongs to; see [Epics](#epics) |
+| `parent` | a ref, like `shop:3` | The epic this issue belongs to; see [Epics](#epics) |
+| `blocked_by` | a list of refs and URLs, like `[shop:2, https://github.com/acme/shop/pull/12]` | The work this issue waits for; see [Daily use](#daily-use) |
 | `upstream` | a list of issue and pull request URLs | The issues and pull requests upstream that track the work: GitHub, Jira or any tracker. A note written with one URL, as before this was a list, still reads, and `forge` rewrites it as a list |
 | `score` | the WSJF inputs | Empty until the issue is scored, and a draft until all are set; see [Priority](#priority) |
 
@@ -179,7 +180,10 @@ muspel issue edit shop:now:2 --append --upstream https://github.com/acme/shop/pu
 muspel issue transfer shop:now:2 app       # move the note to another project
 ```
 
-`--parent` takes an issue and writes the path relative to the note, which is easy to get wrong by hand.
+`parent` and `blocked_by` name a note by its ref, such as `shop:3`, written in full also within the project, so
+renaming a note's file changes neither. `--parent` and `--blocked-by` take any reference or path to the note and
+write its ref. A note written before refs may hold a path relative to the note there: it still reads,
+`muspel forge --check` warns about it, and `muspel forge` rewrites it as the ref.
 `transfer` moves the note and rewrites every link to it and from it. It moves an epic too, and the epic's issues
 keep it as their parent. Moving a note into `shared` takes `--projects shop,app`.
 
@@ -318,8 +322,8 @@ too:
 
 An issue without a type or a full score is not ranked here: it is a draft, listed under Drafts (see below).
 
-An issue can wait for other work. `blocked_by` lists notes (issues, as paths relative to the note) or
-URLs, and the issue is blocked while any of them is open:
+An issue can wait for other work. `blocked_by` lists notes, by ref like `shop:2`, or URLs, and the issue is
+blocked while any of them is open:
 
 ```sh
 muspel issue new "Retire the old importer" --type task -p shop --blocked-by shop:now:2
@@ -583,6 +587,16 @@ update projects/shop/ROADMAP.md
 
 Links to the note from files outside the realm are not followed, so number a note before you link to it from
 elsewhere.
+
+`muspel forge` also repairs a markdown link in a note's text whose target file is gone, as after a rename that did
+not go through muspel, when exactly one file in the target's folder starts with the same number. It prints each one:
+
+```sh
+$ muspel forge
+repair link in projects/shop/issues/7-retry-failed-payments.md: 2-old-name.md -> 2-upgrade-the-database-driver.md
+```
+
+With several such files, it leaves the link, and `muspel forge --check` warns that it is broken.
 
 Roadmap rows also have a rank reference. `shop:now:1` is row 1 of Now in the shop roadmap; `now:2` is row 2 of Now
 in the global roadmap. `shop:epics:1` and `epics:1` point at rows of the Epics tables the same way, and

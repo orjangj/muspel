@@ -48,8 +48,8 @@ created: 2026-12-17       # never changes
 evidence: [static]        # bugs only: assumed | static | observed | reproduced
 plan: now                 # now | next | backlog
 due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
-parent: 3-x.md            # optional; path of the epic note, relative to this note
-blocked_by: [other.md]    # optional; notes (issues) or URLs this issue waits for
+parent: api:3             # optional; ref of the epic
+blocked_by: [api:2]       # optional; refs of notes (issues), or URLs, this issue waits for
 upstream: []              # issues and pull requests upstream that track the work
 score:                    # three WSJF inputs; time_criticality comes from due. See scoring.md
   business_value: 3
@@ -98,7 +98,8 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   blocker stays in `blocked_by` as history. Run `issue close` on an issue closed upstream only after the user
   agrees.
 - Change frontmatter with `muspel issue edit|close|reopen|move|transfer`, never by hand: each validates before
-  it writes, and `--parent` and `transfer` compute the paths.
+  it writes; `--parent` and `--blocked-by` write the ref of the note they name. `parent` and `blocked_by` hold
+  refs like `api:3`; links in a note's text stay markdown links to files.
 - Delete a note with `muspel issue|epic delete`, only when it holds nothing worth keeping (noise). A note
   whose text matters elsewhere is merged instead: `muspel issue|epic merge <note> --into <other>`, then edit
   the appended `## Merged from` section into place. Never `rm` a note. Run `muspel forge` after either.

@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 8
+JSON_VERSION = 9
 
 
 def json_header(root):
@@ -125,7 +125,9 @@ def _priority_cell(issue, by_path):
 def _parent_cell(issue, by_path, base):
     if not issue.parent:
         return ""
-    target = (issue.path.parent / issue.parent).resolve()
+    target = issue.link_target(issue.parent)
+    if target is None:
+        return issue.parent
     parent = by_path.get(target)
     return f"[{parent.title if parent else target.stem}]({link(target, base)})"
 
@@ -217,7 +219,7 @@ def raised_priorities(by_path):
         if not (isinstance(waiter, Issue) and waiter.is_open):
             continue
         for blocker in waiter.blocked_by:
-            target = None if "://" in blocker else (waiter.path.parent / blocker).resolve()
+            target = waiter.link_target(blocker)
             note = by_path.get(target)
             if not (isinstance(note, Issue) and note.is_open and target != waiter.path.resolve()):
                 continue
@@ -293,8 +295,8 @@ def open_blockers(note, by_path):
             if blocker not in by_path.closed_urls:
                 result.append(blocker)
             continue
-        note = by_path.get((note.path.parent / blocker).resolve())
-        if note is None or note.is_open:
+        found = by_path.get(note.link_target(blocker))
+        if found is None or found.is_open:
             result.append(blocker)
     return result
 
@@ -305,11 +307,7 @@ def unblocked_by(tree, path):
     notes = tree.issues()
     by_path = note_index(tree, notes)
     target = Path(path).resolve()
-    waiting = [
-        n
-        for n in notes
-        if n.is_open and any("://" not in b and (n.path.parent / b).resolve() == target for b in n.blocked_by)
-    ]
+    waiting = [n for n in notes if n.is_open and any(n.link_target(b) == target for b in n.blocked_by)]
     return sorted((n for n in waiting if not open_blockers(n, by_path)), key=lambda n: (n.project, n.title))
 
 
@@ -320,7 +318,10 @@ def _blocker_cell(note, blockers, by_path, base):
             tail = blocker.rstrip("/").rsplit("/", 1)[-1]
             cells.append(upstream_label([blocker]) if tail.isdigit() else f"[{blocker}]({blocker})")
             continue
-        target = (note.path.parent / blocker).resolve()
+        target = note.link_target(blocker)
+        if target is None:
+            cells.append(blocker)
+            continue
         found = by_path.get(target)
         cells.append(f"[{found.title if found else target.stem}]({link(target, base)})")
     return ", ".join(cells)
@@ -329,7 +330,7 @@ def _blocker_cell(note, blockers, by_path, base):
 def epic_children(epic_path, notes):
     """The notes among notes whose parent is the epic at epic_path."""
     target = Path(epic_path).resolve()
-    return [n for n in notes if n.parent and (n.path.parent / n.parent).resolve() == target]
+    return [n for n in notes if n.parent and n.link_target(n.parent) == target]
 
 
 def epic_progress(epic, notes):
@@ -474,14 +475,14 @@ def history(tree, project=None, since=None, until=None, include_wontfix=False, i
     children = {}
     for issue in issues:
         if issue.parent:
-            children.setdefault((issue.path.parent / issue.parent).resolve(), []).append(issue)
+            children.setdefault(issue.link_target(issue.parent), []).append(issue)
 
     groups = []
     names = sorted({i.project for i in chosen}, key=lambda n: (n == SHARED, n))
     for name in names:
         epics = {}
         for issue in (i for i in chosen if i.project == name):
-            key = (issue.path.parent / issue.parent).resolve() if issue.parent else None
+            key = issue.link_target(issue.parent) if issue.parent else None
             if key not in epics:
                 kids = children.get(key, [])
                 epic = None if key is None else by_path.get(key, key)
@@ -565,6 +566,7 @@ class Generated:
     numbered: list = field(default_factory=list)  # Numbered, for each note that got an id or a new file name
     renamed: object = None  # Touched: the notes numbering wrote and removed
     linked_from: dict = field(default_factory=dict)  # deleted note: the files that link to it
+    repaired: list = field(default_factory=list)  # Repaired, for each link to a gone note that was repaired
 
 
 def _rows(text, folder):
@@ -642,16 +644,18 @@ def _moves(project, old, new, notes):
 
 
 def generate(tree, today, check=False, prune=False):
-    """Number the notes that need it and write each `upstream` as a list, then rewrite every roadmap and
-    HISTORY.md. With prune, or with
+    """Number the notes that need it, write each `upstream` as a list, `parent` and `blocked_by` as refs, and repair
+    links to renamed notes; then rewrite every roadmap and HISTORY.md. With prune, or with
     on_expiry = "delete", also delete closed notes past retention_days. With check, write and delete nothing;
     report what would change."""
-    from muspel.ops import Touched, list_upstream, number_notes
+    from muspel.ops import Touched, list_upstream, number_notes, ref_fields, repair_links
     from muspel.ops import prune as expired_notes
 
     renamed = Touched()
     numbered = number_notes(tree, dry_run=check, touched=renamed)
     list_upstream(tree, dry_run=check, touched=renamed)
+    ref_fields(tree, dry_run=check, touched=renamed)
+    repaired = repair_links(tree, dry_run=check, touched=renamed)
     issues = tree.issues()
     deleted, linked_from = [], {}
     if prune or tree.config.on_expiry == "delete":
@@ -696,7 +700,7 @@ def generate(tree, today, check=False, prune=False):
             path.unlink()
         for path in changed:
             path.write_text(outputs[path])
-    return Generated(changed, deleted, moves, numbered, renamed, linked_from)
+    return Generated(changed, deleted, moves, numbered, renamed, linked_from, repaired)
 
 
 def project_roadmap(tree, name, content):

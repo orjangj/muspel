@@ -13,6 +13,7 @@ from muspel.model import (
     STATUSES,
     TYPES,
     as_list,
+    is_note_ref,
     is_one_line,
     parse_date,
     parse_note,
@@ -92,6 +93,7 @@ def _validate(issue, tree, today, projects, repos_of):
 
     errors += _blocker_errors(issue, "issue")
     warnings += _blocked_by_later_plan(issue)
+    warnings += _path_warnings(issue)
 
     if kind:  # a draft without a type says what it is first; its Done when comes with the type
         warnings += _outcome_warnings(issue, "bug" if kind == "bug" else "issue")
@@ -183,9 +185,9 @@ def _parent_errors(note):
     """An issue's parent is a note in an issues folder: an epic, or an issue that `forge` warns should be one."""
     if not note.parent:
         return []
-    target = (note.path.parent / note.parent).resolve()
-    if not target.is_file():
-        return [f"parent '{note.parent}' is not a file next to this note"]
+    target = note.link_target(note.parent)
+    if target is None or not target.is_file():
+        return [f"parent '{note.parent}' names no note; give a ref like api:3"]
     if target.parent.name != "issues":
         return [f"parent '{note.parent}' is not an epic note"]
     return []
@@ -292,7 +294,7 @@ def _blocked_by_draft(note, drafts):
     return [
         Finding(note.path, "warning", f"blocked by '{b}', which is a draft; {DRAFT_HINT}, or drop the blocker")
         for b in note.blocked_by
-        if not is_url(b) and (note.path.parent / b).resolve() in drafts
+        if note.link_target(b) in drafts
     ]
 
 
@@ -323,22 +325,38 @@ def _upstream_errors(meta):
 
 
 def _blocker_errors(note, kind):
-    """Errors in the blocked_by of an issue: a list of note paths, relative to the note, or URLs."""
+    """Errors in the blocked_by of an issue: a list of refs like `api:3`, or paths relative to the note as written
+    before refs, and URLs."""
     errors = []
     blockers = note.meta.get("blocked_by")
     if blockers not in (None, "") and not isinstance(blockers, list):
-        errors.append("blocked_by must be a list of notes or URLs, like [other.md, https://…]")
+        errors.append("blocked_by must be a list of refs or URLs, like [api:3, https://…]")
     for blocker in note.blocked_by:
         if is_url(blocker):
             if shape_problem(blocker):
                 errors.append(f"blocked_by '{blocker}' {shape_problem(blocker)}")
             continue
-        target = (note.path.parent / blocker).resolve()
+        target = note.link_target(blocker)
         if target == note.path.resolve():
             errors.append(f"this {kind} cannot be blocked by itself")
-        elif not target.is_file():
-            errors.append(f"blocked_by '{blocker}' is not a note relative to this {kind}, or a URL")
+        elif target is None or not target.is_file():
+            errors.append(f"blocked_by '{blocker}' names no note; give a ref like api:3, or a URL")
     return errors
+
+
+def _path_warnings(note):
+    """Warnings for a `parent` or `blocked_by` value written as a path to a note, as before refs: `forge` rewrites
+    it as the note's ref."""
+    paths = {path: ref for ref, path in note.refs.items()}
+    warnings = []
+    for key, value in [("parent", note.parent), *(("blocked_by", b) for b in note.blocked_by)]:
+        target = note.link_target(value) if value and not is_note_ref(value) else None
+        if target is None or not target.is_file():
+            continue
+        ref = paths.get(target)
+        fix = f"write its ref {ref}" if ref else "it has no id yet"
+        warnings.append(f"{key} '{value}' is a path; {fix}, or run `muspel forge`, which writes refs")
+    return warnings
 
 
 def _blocked_by_later_plan(issue):
@@ -348,8 +366,8 @@ def _blocked_by_later_plan(issue):
     later = PLANS[PLANS.index(issue.plan) + 1 :]
     warnings = []
     for blocker in issue.blocked_by:
-        target = (issue.path.parent / blocker).resolve()
-        if is_url(blocker) or not target.is_file() or target.parent.name != "issues":
+        target = issue.link_target(blocker)
+        if target is None or not target.is_file() or target.parent.name != "issues":
             continue
         meta = parse_note(target.read_text())[0] or {}
         if meta.get("status") == "open" and meta.get("plan") in later:
@@ -362,9 +380,7 @@ def _cycle_errors(notes):
     each other forever, and no priority can pass along the cycle."""
     by_path = {n.path.resolve(): n for n in notes if n.is_open}
     edges = {
-        path: [
-            t for b in n.blocked_by if "://" not in b and (t := (n.path.parent / b).resolve()) in by_path and t != path
-        ]
+        path: [t for b in n.blocked_by if (t := n.link_target(b)) in by_path and t != path]
         for path, n in by_path.items()
     }
     found, done = [], set()
@@ -392,8 +408,8 @@ def _issue_parent_warnings(tree):
     children, epics = {}, {e.path.resolve() for e in tree.epics()}
     for issue in tree.issues():
         if issue.parent:
-            target = (issue.path.parent / issue.parent).resolve()
-            if target.is_file() and target.parent.name == "issues" and target not in epics:
+            target = issue.link_target(issue.parent)
+            if target is not None and target.is_file() and target.parent.name == "issues" and target not in epics:
                 children[target] = children.get(target, 0) + 1
     return [
         Finding(

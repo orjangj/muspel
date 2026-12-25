@@ -22,7 +22,7 @@ class CheckIssueBlockersTest(TreeTestCase):
 
     def test_check_issue_blocked_by_note_and_url_reports_nothing(self):
         self.write_issue("api", "gate")
-        self.write_issue("api", "x", blocked_by=["gate.md", "https://github.com/acme/api/pull/1"])
+        self.write_issue("api", "x", blocked_by=["api:1", "https://github.com/acme/api/pull/1"])
 
         self.assertEqual(self.messages("error") + self.messages("warning"), [])
 
@@ -43,19 +43,19 @@ class CheckIssueBlockersTest(TreeTestCase):
 
     def test_check_now_issue_blocked_by_backlog_issue_is_warning(self):
         self.write_issue("api", "gate", plan="backlog")
-        self.write_issue("api", "x", plan="now", blocked_by=["gate.md"])
+        self.write_issue("api", "x", plan="now", blocked_by=["api:1"])
 
-        self.assertTrue(any("gate.md" in m and "backlog" in m for m in self.messages("warning")))
+        self.assertTrue(any("api:1" in m and "backlog" in m for m in self.messages("warning")))
 
     def test_check_now_issue_blocked_by_now_issue_reports_nothing(self):
         self.write_issue("api", "gate", plan="now")
-        self.write_issue("api", "x", plan="now", blocked_by=["gate.md"])
+        self.write_issue("api", "x", plan="now", blocked_by=["api:1"])
 
         self.assertEqual(self.messages("warning"), [])
 
     def test_check_now_issue_blocked_by_closed_backlog_issue_reports_nothing(self):
         self.write_issue("api", "gate", plan="backlog", status="done", since="2026-12-10", body="## Outcome\n\nDone.\n")
-        self.write_issue("api", "x", plan="now", blocked_by=["gate.md"])
+        self.write_issue("api", "x", plan="now", blocked_by=["api:1"])
 
         self.assertEqual(self.messages("warning"), [])
 
@@ -118,7 +118,7 @@ class IssueBlockersCliTest(CliTestCase):
     def test_issue_new_blocked_by_stores_relative_paths_and_urls(self):
         path = self.new("Top", "--blocked-by", str(self.gate), "--blocked-by", "https://github.com/acme/api/pull/1")
 
-        self.assertEqual(self.meta(path)["blocked_by"], ["1-gate.md", "https://github.com/acme/api/pull/1"])
+        self.assertEqual(self.meta(path)["blocked_by"], ["api:1", "https://github.com/acme/api/pull/1"])
 
     def test_issue_new_without_blocked_by_writes_an_empty_list(self):
         self.assertEqual(self.meta(self.gate)["blocked_by"], [])
@@ -128,7 +128,7 @@ class IssueBlockersCliTest(CliTestCase):
 
         code, _, err = self.run_cli("issue", "edit", str(path), "--append", "--blocked-by", str(self.gate))
 
-        self.assertEqual((code, self.meta(path)["blocked_by"]), (0, ["1-gate.md"]), err)
+        self.assertEqual((code, self.meta(path)["blocked_by"]), (0, ["api:1"]), err)
 
     def test_issue_edit_blocked_by_empty_clears(self):
         path = self.new("Top", "--blocked-by", str(self.gate))
@@ -157,7 +157,7 @@ class IssueBlockersCliTest(CliTestCase):
         new = self.root / "projects" / "web" / "issues" / "2-moved.md"
         self.assertEqual(
             (self.meta(waiting)["blocked_by"], self.meta(new)["blocked_by"]),
-            (["../../web/issues/1-gate.md"], ["../../api/issues/3-other.md"]),
+            (["web:1"], ["api:3"]),
         )
 
     def test_issue_list_json_reports_open_blockers(self):
@@ -166,7 +166,7 @@ class IssueBlockersCliTest(CliTestCase):
         _, out, _ = self.run_cli("issue", "list", "--json")
 
         rows = {i["title"]: (i["blocked"], i["open_blockers"]) for i in json.loads(out)["issues"]}
-        self.assertEqual(rows, {"Gate": (False, []), "Top": (True, ["1-gate.md"])})
+        self.assertEqual(rows, {"Gate": (False, []), "Top": (True, ["api:1"])})
 
 
 if __name__ == "__main__":
