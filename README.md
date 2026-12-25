@@ -14,6 +14,26 @@ writes reports of the work you finished.
 muspel is opinionated. Field names, types, sections, scores and the folder layout are fixed, so the command and
 the plugin always agree on what a realm looks like.
 
+## What muspel is for
+
+muspel is a local issue tracker for work that spans several projects and repos. It is built for three things:
+
+- **Track and triage across projects.** Bugs, features and tasks from every project live in one place, scored
+  and ranked into a roadmap for each project and a global roadmap across them all.
+- **Capture findings without losing focus.** A finding or idea that comes up during other work becomes a draft
+  in one command, and you go back to what you were doing. Drafts wait for triage.
+- **Work an issue out before it goes upstream.** Collect the evidence, write the symptom, steps and scope, and
+  decide later whether the issue belongs on the project's tracker. Ideas that don't pan out and bugs that stay
+  unconfirmed stay local. A filed issue links to its upstream issue or pull request; see
+  [Linked issues and pull requests](#linked-issues-and-pull-requests) for the trackers muspel reads.
+
+When the work is done, the closed notes become the history you can report from. muspel runs locally, for one
+developer: the realm is a folder of markdown files on your own machine.
+
+The Claude Code plugin lets you work on the notes with Claude. Claude writes and scores notes, captures and
+triages findings, and helps with planning and writing reports, always through the `muspel` command, so the notes
+stay consistent. [muspel.nvim](https://github.com/orjangj/muspel.nvim) shows the same lists in Neovim.
+
 ## Install
 
 muspel needs Python 3.11 or later and `git` 2.7 or later, and installs no Python packages. It runs `git` to read a
