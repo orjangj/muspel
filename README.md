@@ -483,7 +483,9 @@ written upstream.
 | Jira Cloud | `https://<site>.atlassian.net/browse/<KEY-n>` | `twg` | the status is in the Done category |
 | Bitbucket Cloud | `https://bitbucket.org/<workspace>/<repo>/pull-requests/<n>` | `twg` (after `twg setup bitbucket`) | the pull request is merged, declined or superseded |
 
-A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
+`muspel forge` reports an error for a link on one of these hosts, in `upstream` or `blocked_by`, that does not
+have the shape in the table, so a mistyped link shows up before a fetch. A URL on any other host only has to be a
+URL. A URL muspel cannot read is listed as unknown, with the reason, and keeps counting as open. A Jira link works
 only for the site `twg` is signed in to.
 
 The states are kept in `.cache/upstream.json` in the realm. `forge` without `--fetch` and the roadmaps read

@@ -14,6 +14,25 @@ GITHUB = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/(?:issues|pull)/(\d+)
 JIRA = re.compile(r"^https://([a-z0-9-]+\.atlassian\.net)/browse/([A-Z][A-Z0-9_]*-\d+)/?(?:[?#].*)?$")
 BITBUCKET = re.compile(r"^https://bitbucket\.org/([^/]+)/([^/]+)/pull-requests/(\d+)(?:/.*)?$")
 PATTERNS = {"github": GITHUB, "jira": JIRA, "bitbucket": BITBUCKET}
+# The host of each tracker, and what a link on it looks like, so a malformed link fails `forge --check` rather than
+# going unread at `forge --fetch`.
+HOSTS = {
+    "github": (
+        re.compile(r"^https?://github\.com/"),
+        "a GitHub issue or pull request URL",
+        "https://github.com/acme/api/issues/12",
+    ),
+    "jira": (
+        re.compile(r"^https?://[^/]+\.atlassian\.net/"),
+        "a Jira issue URL",
+        "https://<site>.atlassian.net/browse/API-18",
+    ),
+    "bitbucket": (
+        re.compile(r"^https?://bitbucket\.org/"),
+        "a Bitbucket pull request URL",
+        "https://bitbucket.org/acme/api/pull-requests/12",
+    ),
+}
 CACHE_DIR = ".cache"
 CACHE_FILE = "upstream.json"
 CACHE_VERSION = 1
@@ -37,6 +56,15 @@ class Fetched:
 def kind_of(url):
     """The tracker a URL belongs to (`github`, `jira`, `bitbucket`), or None."""
     return next((kind for kind, pattern in PATTERNS.items() if pattern.match(url)), None)
+
+
+def shape_problem(url):
+    """Why a link on a tracker's host is not a link muspel reads, like `is not a Jira issue URL, like …`; None for
+    a link it reads and for a host that is no tracker."""
+    for kind, (host, what, example) in HOSTS.items():
+        if host.match(url) and not PATTERNS[kind].match(url):
+            return f"is not {what}, like {example}"
+    return None
 
 
 def _json(reply):

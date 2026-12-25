@@ -23,8 +23,8 @@ from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
 from muspel.scoring import DERIVED, OLD_SCORE_KEYS, OLD_SCORE_VALUES
 from muspel.tree import CONFIG_FILE, PROJECT_FILE
+from muspel.upstream import GITHUB, shape_problem
 
-GITHUB_ISSUE = re.compile(r"^https://github\.com/([^/]+/[^/]+)/(issues|pull)/\d+$")
 # A line of a bug's Symptom that names the actual or the expected behaviour: "- Observed: …", "**Expected:** …".
 ACTUAL = re.compile(r"^[\s*_-]*(observed|actual)\b", re.I | re.M)
 EXPECTED = re.compile(r"^[\s*_-]*expected\b", re.I | re.M)
@@ -85,8 +85,8 @@ def _validate(issue, tree, today, projects, repos_of):
     for name in listed if issue.project == SHARED else [issue.project]:
         known |= {repo for repo in repos_of.get(name, []) if repo.startswith("github.com/")}
     for url in issue.upstream:
-        match = GITHUB_ISSUE.match(url)
-        repo = f"github.com/{match.group(1)}" if match else None
+        match = GITHUB.match(url)
+        repo = f"github.com/{match.group(1)}/{match.group(2)}" if match else None
         if repo and known and repo not in known:
             warnings.append(f"upstream link to {repo}, not a repo this project has or uses ({sorted(known)})")
 
@@ -306,8 +306,8 @@ def validate_epic(epic, projects=()):
 
 
 def _upstream_errors(meta):
-    """Errors in an issue's or epic's `upstream`: a list of URLs, or one URL as before it was a list. A github.com
-    link names an issue or pull request."""
+    """Errors in an issue's or epic's `upstream`: a list of URLs, or one URL as before it was a list. A link on a
+    tracker muspel reads has the shape that tracker's reader takes."""
     value = meta.get("upstream")
     if value in (None, ""):
         return []
@@ -317,8 +317,8 @@ def _upstream_errors(meta):
     for url in map(str, as_list("upstream", value)):
         if not is_url(url):
             errors.append(f"upstream '{url}' is not a URL")
-        elif url.startswith("https://github.com/") and not GITHUB_ISSUE.match(url):
-            errors.append(f"upstream '{url}' is not a GitHub issue or pull request URL")
+        elif shape_problem(url):
+            errors.append(f"upstream '{url}' {shape_problem(url)}")
     return errors
 
 
@@ -330,6 +330,8 @@ def _blocker_errors(note, kind):
         errors.append("blocked_by must be a list of notes or URLs, like [other.md, https://…]")
     for blocker in note.blocked_by:
         if is_url(blocker):
+            if shape_problem(blocker):
+                errors.append(f"blocked_by '{blocker}' {shape_problem(blocker)}")
             continue
         target = (note.path.parent / blocker).resolve()
         if target == note.path.resolve():
