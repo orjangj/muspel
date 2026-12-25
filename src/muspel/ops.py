@@ -1052,7 +1052,8 @@ def retitle(tree, note, title, keep_name=False, touched=None):
 
 
 def transfer_issue(tree, issue, project, projects=None, touched=None):
-    """Move a note to another project, keeping every link to it and from it working."""
+    """Move an issue or epic to another project, keeping every link to it and from it working: an epic's children
+    follow it."""
     tree.require_project(project)
     if project == issue.project:
         raise MuspelError(f"{issue.path.name} is already in {project}")
@@ -1066,11 +1067,12 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     _take_ids(tree, project, number + 1)
 
     updates = {}
-    if issue.parent:
-        updates["parent"] = _relative((old.parent / issue.parent).resolve(), new.parent)
-    if issue.blocked_by:
+    parent, blocked_by = getattr(issue, "parent", ""), getattr(issue, "blocked_by", [])  # an epic has neither
+    if parent:
+        updates["parent"] = _relative((old.parent / parent).resolve(), new.parent)
+    if blocked_by:
         updates["blocked_by"] = [
-            b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in issue.blocked_by
+            b if "://" in b else _relative((old.parent / b).resolve(), new.parent) for b in blocked_by
         ]
     if project == SHARED:
         updates["projects"] = list(projects or [])

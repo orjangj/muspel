@@ -160,8 +160,8 @@ muspel issue transfer shop:now:2 app       # move the note to another project
 ```
 
 `--parent` takes an issue and writes the path relative to the note, which is easy to get wrong by hand.
-`transfer` moves the note and rewrites every link to it and from it. Moving an issue into `shared` takes
-`--projects shop,app`.
+`transfer` moves the note and rewrites every link to it and from it. It moves an epic too, and the epic's issues
+keep it as their parent. Moving a note into `shared` takes `--projects shop,app`.
 
 `--plan` moves an open issue to another section. Three more commands change an issue's state:
 

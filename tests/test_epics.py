@@ -326,6 +326,35 @@ class EpicTransferTest(EpicTestCase):
 
         self.assertEqual((new.parent / self.meta(new)["parent"]).resolve(), epic.resolve())
 
+    def transfer_epic(self, *extra):
+        self.assertEqual(self.run_cli("project", "add", "web", "Frontend")[0], 0)
+        self.epic_path = self.epic("Login rework")
+        self.child = self.issue("Hash passwords", "--parent", str(self.epic_path))
+        out = self.cli_ok("issue", "transfer", str(self.epic_path), *extra, "--json")
+        return json.loads(out)
+
+    def test_transfer_epic_moves_it_with_its_text(self):
+        result = self.transfer_epic("web")
+        new = self.root / result["path"]
+
+        self.assertEqual((new.parent.parent.name, self.meta(new)["type"]), ("web", "epic"))
+        self.assertIn("# Login rework", new.read_text())
+
+    def test_transfer_epic_repoints_its_children(self):
+        result = self.transfer_epic("web")
+
+        self.assertEqual((self.child.parent / self.meta(self.child)["parent"]).resolve(), (self.root / result["path"]))
+
+    def test_transfer_epic_lists_the_old_path_as_removed(self):
+        result = self.transfer_epic("web")
+
+        self.assertEqual(result["removed"], [str(self.epic_path)])
+
+    def test_transfer_epic_into_shared_sets_projects(self):
+        result = self.transfer_epic("shared", "--projects", "api,web")
+
+        self.assertEqual(self.meta(self.root / result["path"])["projects"], ["api", "web"])
+
 
 if __name__ == "__main__":
     unittest.main()

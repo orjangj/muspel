@@ -48,7 +48,6 @@ from muspel.ops import (
     reopen_epic,
     reopen_issue,
     resolve_epic,
-    resolve_issue,
     resolve_note,
     retitle,
     search_issues,
@@ -283,7 +282,7 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed issue")
     p.add_argument("issue", help=ISSUE_HELP)
-    p = command(sub, "transfer", "move an issue to another project, keeping links to and from it")
+    p = command(sub, "transfer", "move an issue or epic to another project, keeping links to and from it")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("project")
     p.add_argument("--json", action="store_true", help="print the new path and every file written and removed")
@@ -665,7 +664,7 @@ def _run_issue(args, tree, cwd, today, config_home):
         return _delete_or_merge(tree, note, other, args, today)
     elif args.action == "transfer":
         touched = Touched()
-        issue = resolve_issue(tree, args.issue, cwd)
+        issue = resolve_note(tree, args.issue, cwd)
         new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
         _print_moved(tree, new, touched, args.json)
     else:
