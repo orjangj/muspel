@@ -46,8 +46,9 @@ class Graph:
     boundaries: list
     participants: dict  # id -> Participant
     projects: list
-    repos: dict  # repo URL -> the project or participant id it is listed in
+    repos: dict  # repo URL -> the project or participant id it is listed in; None for a repo only `uses` names
     misplaced: list  # boundary files outside projects/shared
+    uses: dict = field(default_factory=dict)  # project -> the repo URLs under its `uses`
 
 
 def _files(folder):
@@ -97,10 +98,12 @@ def _participant(tree, path, project):
 def load(tree):
     """The realm's graph declarations, read from the project folders."""
     projects = [p for p in tree.projects() if p != SHARED]
-    repos = {}
+    repos, uses = {}, {}
     for project in projects:
-        for url in tree.project_meta(project)["repos"]:
+        meta = tree.project_meta(project)
+        for url in meta["repos"]:
             repos.setdefault(url, project)
+        uses[project] = meta["uses"]
     participants = {}
     for project in tree.projects():
         own = None if project == SHARED else project
@@ -109,10 +112,13 @@ def load(tree):
             participants[participant.id] = participant
             for url in participant.repos:
                 repos.setdefault(url, participant.id)
+    for urls in uses.values():
+        for url in urls:
+            repos.setdefault(url, None)
     shared = tree.project_dir(SHARED) / "boundaries"
     boundaries = [_boundary(tree, path) for path in _files(shared)]
     misplaced = [p for name in projects for p in _files(tree.project_dir(name) / "boundaries")]
-    return Graph(boundaries, participants, projects, repos, misplaced)
+    return Graph(boundaries, participants, projects, repos, misplaced, uses)
 
 
 def resolve(name, graph):

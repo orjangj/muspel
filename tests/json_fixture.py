@@ -26,7 +26,8 @@ def fill(path, old, new):
 
 def build(env, root):
     """A realm with projects shop and web: an epic due 2027-02-01, three open issues (one blocked), one closed this
-    month and one closed over a year ago, and a task with a due date. Its roadmaps are not forged yet."""
+    month and one closed over a year ago, and a task with a due date; shop provides the `checkout` boundary to web
+    and the shared participant end-users. Its roadmaps are not forged yet."""
 
     def ok(*args, today=TODAY):
         code, out, err = run(env, root, *args, today=today)
@@ -90,3 +91,10 @@ def build(env, root):
     done_when = "## Done when\n"
     fill(shop / "issues" / "3-pay-by-invoice.md", done_when, done_when + "\nAn order can be paid by invoice.\n")
     fill(shop / "issues" / "4-renew-the-tls-certificate.md", done_when, done_when + "\nThe new certificate is live.\n")
+    shared = root / "projects" / "shared"
+    (shared / "boundaries").mkdir()
+    (shared / "participants").mkdir()
+    (shared / "boundaries" / "checkout.md").write_text(
+        "---\nclass: service\nproviders: [shop]\nconsumers: [web, end-users]\n---\n\n# Checkout API\n"
+    )
+    (shared / "participants" / "end-users.md").write_text("# End users\n\nPeople who buy in the shop.\n")

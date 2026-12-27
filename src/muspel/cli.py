@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from muspel import __version__
+from muspel import graph as graph_walk
 from muspel.check import check_tree
 from muspel.model import (
     BLOCKED,
@@ -181,6 +182,17 @@ def build_parser():
         "--type", action="append", choices=TYPE_FILTERS, metavar="TYPE", help=TYPE_FILTER_HELP + "; only issues"
     )
     p.add_argument("--json", action="store_true")
+    group = command(top, "graph", "walk the boundaries: what a change reaches, what a participant relies on")
+    sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
+    for name, text in (
+        ("consumers", "list what a change in a participant or on a boundary reaches, all the way down"),
+        ("providers", "list what a participant relies on, all the way up"),
+    ):
+        p = command(sub, name, text)
+        p.add_argument("participant", nargs="?", help="a project, repo (URL or short name) or participant")
+        p.add_argument("--boundary", metavar="NAME", help="start at a boundary instead of a participant")
+        p.add_argument("--depth", type=int, metavar="N", help="stop N hops from the start; no limit by default")
+        p.add_argument("--json", action="store_true")
     group = command(top, "project", "add, edit, link and list projects")
     sub = group.add_subparsers(dest="action", required=True, metavar="<action>")
     p = command(sub, "add", "add a project")
@@ -390,6 +402,25 @@ EXTRA_COLUMNS = {
 
 
 PROJECT_COLUMNS = ["PROJECT", "NOW", "NEXT", "BACKLOG", "DRAFTS", "REPOS", "DESCRIPTION"]
+
+
+GRAPH_COLUMNS = ["DEPTH", "PARTICIPANT", "CLASS", "PATH"]
+
+
+def _run_graph(args, tree):
+    if (args.participant is None) == (args.boundary is None):
+        raise MuspelError("give a participant or --boundary, not both")
+    doc = graph_walk.run(tree, args.participant, args.boundary, args.action, args.depth)
+    for warning in doc["warnings"]:
+        print(f"{warning['path']}: warning: {warning['message']}", file=sys.stderr)
+    count = len(doc["reached"])
+    verb = "reaches" if args.action == graph_walk.CONSUMERS else "relies on"
+    print(f"{args.participant or args.boundary} {verb} {count} participant{'' if count == 1 else 's'}", file=sys.stderr)
+    if args.json:
+        print(json.dumps({**json_header(tree.root), **doc}, indent=2))
+    elif count:
+        print(text_table(GRAPH_COLUMNS, graph_walk.table_rows(doc)))
+    return 0
 
 
 def _print_projects(rows):
@@ -742,6 +773,8 @@ def _run(args, env, cwd, today):
         return _run_issue(args, tree, cwd, today, config_home)
     if args.command == "list":
         return _run_list(args, tree)
+    if args.command == "graph":
+        return _run_graph(args, tree)
     if args.command == "forge":
         if args.fetch and args.check:
             raise MuspelError("--fetch writes the cache; it can not run with --check")

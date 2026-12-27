@@ -310,6 +310,9 @@ about a change. The README's Boundaries section has the details.
   boundary nobody had written down. Write boundary and participant files by hand; there is no command for them yet.
 - `protocol` is how messages travel; `data` is what they carry or what is stored. A change to units or a schema
   is a `data` change even when the wire format stays.
+- `muspel graph consumers <participant> --json` lists what a change reaches, with the path to each;
+  `muspel graph providers <participant> --json` lists what a participant relies on. `--depth 1` gives the direct
+  ones, `--boundary NAME` starts at a boundary. Pass the `warnings` of the output on to the user.
 - `forge --check` warns where a consumer is likely missing: a boundary with no providers or consumers, a
   participant on no boundary, a project provider without the project consumer its sibling has. Tell the user; they
   add the consumer or keep the warning. Never silence it by removing a declaration.

@@ -494,6 +494,90 @@ $ muspel history -p shop --json
 }
 ```
 
+## Graph
+
+`muspel graph consumers` and `muspel graph providers` give a walk of the boundaries. `start` is the participant or
+`{"boundary": name}` asked for, `direction` is `consumers` or `providers`, and `depth_limit` is the `--depth` given,
+or `null`. `participants` describes every participant the document names, by id: a repo by its URL, a project by
+its name, a declared participant by its file name or as `<project>:<name>`. Its `kind` is `repo`, `project` or
+`declared`.
+
+`reached` has one row per participant the walk reaches, sorted by `depth`, the number of hops to it, then by id.
+`paths` holds the shortest path through each boundary the participant is reached by, each hop in full: an edge
+(`hop: "edge"`, with its `boundary`, `class`, `provider`, `consumer`, and `source`: `boundary` for a boundary
+file, `uses` for a project's `uses`) or a part hop (`hop: "part"`, a repo and the project or participant whose
+`repos` list it). Among paths of one length, the one from the first participant by id is shown. `also_via` lists
+each other participant a hop into this one comes from, with that hop's `boundary` (`null` for a part hop): the
+ways in the paths leave out.
+`warnings` are the `forge --check` warnings about the boundaries on the walk.
+
+```console
+$ muspel graph consumers shop --json
+{
+  "version": 9,
+  "realm": "~/notes",
+  "start": {
+    "participant": "shop"
+  },
+  "direction": "consumers",
+  "depth_limit": null,
+  "participants": {
+    "shop": {
+      "kind": "project",
+      "repos": []
+    },
+    "end-users": {
+      "kind": "declared",
+      "project": null,
+      "file": "projects/shared/participants/end-users.md",
+      "extends": null,
+      "repos": []
+    },
+    "web": {
+      "kind": "project",
+      "repos": []
+    }
+  },
+  "reached": [
+    {
+      "participant": "end-users",
+      "depth": 1,
+      "also_via": [],
+      "paths": [
+        [
+          {
+            "hop": "edge",
+            "boundary": "checkout",
+            "class": "service",
+            "provider": "shop",
+            "consumer": "end-users",
+            "source": "boundary"
+          }
+        ]
+      ]
+    },
+    {
+      "participant": "web",
+      "depth": 1,
+      "also_via": [],
+      "paths": [
+        [
+          {
+            "hop": "edge",
+            "boundary": "checkout",
+            "class": "service",
+            "provider": "shop",
+            "consumer": "web",
+            "source": "boundary"
+          }
+        ]
+      ]
+    }
+  ],
+  "warnings": []
+}
+```
+
 ## Changes
 
 `muspel forge` gives the generated files that changed (`changed`, relative) and the notes it deleted at the end of

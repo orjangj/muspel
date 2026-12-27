@@ -558,6 +558,30 @@ projects/shared/participants/mobile-app.md: warning: on no boundary
 It also warns about a boundary with no providers or no consumers. Add the missing consumer, or leave the warning if
 the gap is real: the warning stays as a reminder.
 
+`muspel graph consumers` lists what a change reaches, all the way down: the consumers of everything the start
+provides, then the consumers of what they provide, and so on. A project's `uses` count as `code` boundaries, named
+after the used repo, and a repo reaches the project whose `repos` list it:
+
+```sh
+$ muspel graph consumers api
+api reaches 3 participants
+DEPTH  PARTICIPANT  CLASS  PATH
+1      shop         code   github.com/acme/api ─api→ shop
+1      web          code   github.com/acme/api ─api→ web
+2      end-users    ui     github.com/acme/api ─api→ web ─ui→ end-users
+```
+
+The walk from the project `api` starts at the project and its repo; the repo shows by its URL because the project
+has the same name. Each row shows the shortest path through one boundary, so a participant reached through two
+boundaries gets two rows. `(+1)` at the end of a path says one more participant leads here through the same
+boundary; `--json` names it. `--depth 1` stops at the direct consumers, and
+`--boundary checkout` starts at a boundary's providers instead of at a participant.
+
+`muspel graph providers` walks the other way: what a participant relies on, and what that relies on. A project
+reaches its repos, and from them what they build on.
+
+A path never visits a participant twice, so a boundary both sides of which are the same projects ends the walk.
+
 ## Linked issues and pull requests
 
 `muspel forge --fetch` first reads the state of every URL that an open note links to, in `blocked_by` or
@@ -598,7 +622,7 @@ longer blocks. An open issue whose `upstream` links are all closed is reported, 
 ## Commands
 
 Commands for the whole realm stay at the top level. The rest are grouped by what they act on: `muspel realm …`,
-`muspel project …` and `muspel issue …`. Epics and drafts are issues, so `issue` commands act on them too.
+`muspel graph …`, `muspel project …` and `muspel issue …`. Epics and drafts are issues, so `issue` commands act on them too.
 
 | Command | Does |
 |---|---|
@@ -607,6 +631,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
+| `muspel graph consumers\|providers <participant> [--depth N] [--json]` | Lists what a change in a participant reaches, or what the participant relies on, with the path to each; `--boundary NAME` starts at a boundary instead. See [Boundaries](#boundaries) |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
 | `muspel project link <name> [path]` | Links a checkout or folder to a project |
