@@ -250,3 +250,25 @@ def table_rows(doc):
                 ]
             )
     return rows
+
+
+def direct_consumers(tree, project=None, repo=None):
+    """[(boundary, class, [consumer names])] for the boundaries a project, or else a repo, provides: one hop from
+    it, part hops left out. Empty when it provides none."""
+    graph = load(tree)
+    if project in graph.projects:
+        start = [project, *(url for url, owner in graph.repos.items() if owner == project)]
+    elif repo in graph.repos:
+        start = [repo]
+    else:
+        return []
+    doc = walk_json(tree, graph, walk(graph, start, CONSUMERS, 1), {"participant": project or repo})
+    found = {}
+    for row in doc["reached"]:
+        for path in row["paths"]:
+            hop = path[-1]
+            if hop["hop"] == "edge":
+                found.setdefault((hop["boundary"], hop["class"]), set()).add(
+                    display(row["participant"], doc["participants"])
+                )
+    return [(boundary, cls, sorted(names)) for (boundary, cls), names in sorted(found.items())]

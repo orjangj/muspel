@@ -67,6 +67,7 @@ from muspel.render import (
     text_table,
     unblocked_by,
 )
+from muspel.repo import checkout_repo
 from muspel.tree import (
     PROJECT_FILE,
     MuspelError,
@@ -853,6 +854,25 @@ CAPTURE_RULES = {
 NOW_LIMIT = 5
 
 
+BOUNDARY_LIMIT = 10
+IMPACT_RULE = "Before you choose a fix direction for a change here, follow Change impact analysis in the muspel skill."
+
+
+def _boundary_lines(tree, cwd, project):
+    """The boundaries the session's project, or else its repo, provides, each with its direct consumers."""
+    try:
+        found = graph_walk.direct_consumers(tree, project, checkout_repo(cwd)[1])
+    except MuspelError:
+        return []
+    if not found:
+        return []
+    lines = ["Boundaries: a change here reaches"]
+    lines += [f"- {boundary} ({cls}): {', '.join(names)}" for boundary, cls, names in found[:BOUNDARY_LIMIT]]
+    if len(found) > BOUNDARY_LIMIT:
+        lines.append(f"- … {len(found) - BOUNDARY_LIMIT} more; run `muspel graph consumers --depth 1`")
+    return [*lines, IMPACT_RULE]
+
+
 def _session_start(payload, env):
     cwd = payload.get("cwd") or "."
     try:
@@ -878,6 +898,7 @@ def _session_start(payload, env):
             drafts = sum(1 for e in tree.drafts() if e.project == project)
             if drafts:
                 lines.append(f"Drafts: {drafts} to triage.")
+    lines += _boundary_lines(tree, cwd, project)
     if CAPTURE_RULES[capture]:
         lines.append(CAPTURE_RULES[capture])
     print("\n".join(lines))

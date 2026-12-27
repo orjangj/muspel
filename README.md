@@ -16,7 +16,7 @@ the plugin always agree on what a realm looks like.
 
 ## What muspel is for
 
-muspel is a local issue tracker for work that spans several projects and repos. It is built for three things:
+muspel is a local issue tracker for work that spans several projects and repos. It is built for four things:
 
 - **Track and triage across projects.** Bugs, features and tasks from every project live in one place, scored
   and ranked into a roadmap for each project and a global roadmap across them all.
@@ -26,12 +26,16 @@ muspel is a local issue tracker for work that spans several projects and repos. 
   decide later whether the issue belongs on the project's tracker. Ideas that don't pan out and bugs that stay
   unconfirmed stay local. A filed issue links to its upstream issue or pull request; see
   [Linked issues and pull requests](#linked-issues-and-pull-requests) for the trackers muspel reads.
+- **Change impact analysis.** Declare the [boundaries](#boundaries) your projects share, such as a library's API,
+  a protocol or a screen, and who provides and consumes each. Before you choose how to change one side, muspel
+  lists everyone the change reaches, so each gets a check, a follow-up issue or a message.
 
 When the work is done, the closed notes become the history you can report from. muspel runs locally, for one
 developer: the realm is a folder of markdown files on your own machine.
 
 The Claude Code plugin lets you work on the notes with Claude. Claude writes and scores notes, captures and
-triages findings, and helps with planning and writing reports, always through the `muspel` command, so the notes
+triages findings, checks what a change reaches before you choose a fix, and helps with planning and writing
+reports, always through the `muspel` command, so the notes
 stay consistent. [muspel.nvim](https://github.com/orjangj/muspel.nvim) shows the same lists in Neovim.
 
 ## Install
@@ -815,8 +819,9 @@ That rule is an instruction in the skill, so it is a safety net, not a guarantee
 The hooks connect every session to your realm, whichever repo you start Claude in:
 
 - When a session starts, `muspel hook session-start` tells Claude where the realm is and which project the
-  current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. In a repo
-  that is not linked, Claude gets the realm and the rule only.
+  current repo belongs to, lists that project's Now, and adds the [findings](#configuration) rule. When the
+  project or repo provides a boundary, it names each one with its direct consumers, and reminds Claude of change
+  impact analysis. In a repo that is not linked, Claude gets the realm and the rule only.
 - After each edit, `muspel hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `forge` would overwrite it.
 - Before Claude stops, `muspel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs

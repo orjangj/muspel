@@ -361,8 +361,9 @@ up during any work, not only planning.
 The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
 (`uv tool install git+https://github.com/orjangj/muspel`).
 
-- `muspel hook session-start` adds the realm, the current repo's project and its Now list, and the findings rule
-  to the session.
+- `muspel hook session-start` adds the realm, the current repo's project and its Now list, the boundaries it
+  provides with their direct consumers, and the findings rule to the session. When it names boundaries, follow
+  Change impact analysis before you choose a fix direction for a change here.
 - `muspel hook post-edit` reports errors in the note just edited, and edits inside a generated block or
   `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
 - `muspel hook stop` reports roadmaps that are out of date; run `muspel forge` and pass on the rank changes it prints.
