@@ -1,6 +1,6 @@
 ---
 name: muspel
-description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a reference like `api:14`, `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a note error or stale roadmaps.
+description: Plan and track work as muspel issue notes. Use when the user asks to write down a bug, feature or task; to score, rank, triage or plan work ("what should I do next", "plan the quarter"); to resolve a reference like `api:14`, `api:now:1` or `now:2`; to close an issue; to file a note as a GitHub issue; to check what a change affects before choosing a fix direction (change impact analysis, "what does this change reach"); or to report done work ("what did I do last quarter", "write a status report"). Also use when a muspel hook reports a note error or stale roadmaps.
 ---
 
 # muspel
@@ -276,6 +276,34 @@ deadline or reuse of earlier work. For example:
 | 1 | api:14 | Retry failed webhooks | 4 | Unblocks api:9 and api:12 |
 | 2 | api:9 | Show webhook delivery status | 3 | Needs the retry state from api:14 |
 
+**Change impact analysis.** Before you settle the fix direction for a change in a participant that provides a
+boundary, such as a library, a firmware or a protocol, and whenever the user asks what a change affects:
+
+1. Run `muspel graph consumers <participant> --json`, or `--boundary NAME` when the change is to one boundary. If
+   nothing is reached, say that muspel knows no consumer; that does not mean none exists.
+2. Write `## Impact` in the root issue, the issue in the project where the change lands, with one row per reached
+   participant:
+
+   | Participant | Path | Verdict | Evidence |
+   |---|---|---|---|
+   | web | lib ─lib→ web | behaviour changes | `src/cart.c:88` relies on the old default |
+   | end-users | lib ─lib→ web ─ui→ end-users | tell | support: totals now round down |
+
+   - A repo or project: fetch the default branch of each of its repos, not the local checkout; search for what the
+     change touches (symbols, settings, messages) and read the call sites. Give one verdict with `file:line`:
+     `not used`, `used, no effect`, `behaviour changes`, `change needed` or `could not determine`.
+   - A declared participant: a `tell` step naming who to tell, from its participant file.
+   - A participant judged `not used` or `used, no effect` ends its branch; give the participants below it one line
+     saying why.
+   - Copy the command's `warnings` under the table as they are.
+3. For each `behaviour changes` or `change needed`, write an issue in that participant's project, `blocked_by` the
+   root, closed with that project's bump: the fix lands in `lib:3`, and `api:12` and `web:7` wait for it. A defect
+   in a library is never one issue in `shared`.
+4. When a consumer the map lacked turns up, here or later in a bug report, a review or a bump, add it to the
+   boundary file in the same turn and say so in the root issue.
+
+Neither you nor muspel searches globally for consumers, and there is no check rule per class.
+
 **Close.** `muspel issue close <issue>` sets the status and `since` and adds an empty `## Outcome`; fill it.
 `muspel issue close <issue> --wontfix` closes without one; write the reason in the note. `muspel issue reopen <issue>`
 reverses either. `<issue>` is a reference or a note path, everywhere.
@@ -312,7 +340,8 @@ about a change. The README's Boundaries section has the details.
   is a `data` change even when the wire format stays.
 - `muspel graph consumers <participant> --json` lists what a change reaches, with the path to each;
   `muspel graph providers <participant> --json` lists what a participant relies on. `--depth 1` gives the direct
-  ones, `--boundary NAME` starts at a boundary. Pass the `warnings` of the output on to the user.
+  ones, `--boundary NAME` starts at a boundary. Pass the `warnings` of the output on to the user. Before a fix
+  direction for a change in a provider, follow Change impact analysis under Workflows.
 - `forge --check` warns where a consumer is likely missing: a boundary with no providers or consumers, a
   participant on no boundary, a project provider without the project consumer its sibling has. Tell the user; they
   add the consumer or keep the warning. Never silence it by removing a declaration.
