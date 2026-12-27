@@ -27,7 +27,10 @@ projects/<project>/PROJECT.md   frontmatter (description, repos, uses), then fre
 projects/<project>/ROADMAP.md   generated: the project's Drafts, Now, Next and Backlog
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes: bugs, features, tasks, epics, and drafts
+projects/<project>/participants/*.md  the project's own participants, named <project>:<name>
 projects/shared/                issues with no project, or with several
+projects/shared/boundaries/*.md       boundaries: what projects and participants share
+projects/shared/participants/*.md     participants shared across projects
 ```
 
 muspel finds the realm from `--realm`, then `MUSPEL_REALM`, then a `muspel.toml` above the working directory, then
@@ -293,6 +296,23 @@ Tell the user those lines, or that no rank moved. The Stop hook sends you back w
 When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
 `forge`, `issue transfer`, `issue edit`, `delete` and `merge` with `--json` and take the paths from `written` and
 `removed`, plus the notes you edited yourself.
+
+## Boundaries
+
+A boundary is something participants share that a change can break, in `projects/shared/boundaries/<name>.md`:
+frontmatter `class` (`code`, `protocol`, `service`, `ui` or `data`), `providers`, `consumers` and an optional
+`spec` link, then prose on what it covers. A participant is a project, a repo (URL, or its last part when unique),
+a shared participant (`projects/shared/participants/<name>.md`) or a project's own (`<project>:<name>`, in
+`projects/<project>/participants/<name>.md`, with its `repos`). A participant file says who it is and who to tell
+about a change. The README's Boundaries section has the details.
+
+- Boundaries are optional. Write one only when the user asks, or agrees to your proposal after a change crossed a
+  boundary nobody had written down. Write boundary and participant files by hand; there is no command for them yet.
+- `protocol` is how messages travel; `data` is what they carry or what is stored. A change to units or a schema
+  is a `data` change even when the wire format stays.
+- `forge --check` warns where a consumer is likely missing: a boundary with no providers or consumers, a
+  participant on no boundary, a project provider without the project consumer its sibling has. Tell the user; they
+  add the consumer or keep the warning. Never silence it by removing a declaration.
 
 ## Findings
 

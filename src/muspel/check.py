@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from muspel.boundaries import findings as graph_findings
+from muspel.boundaries import load as load_graph
 from muspel.model import (
     EPIC,
     EVIDENCE,
@@ -489,6 +491,7 @@ def check_tree(tree, today):
         ]
     findings += [Finding(folder, "warning", f"no {PROJECT_FILE}; not a project") for folder in tree.not_projects()]
     findings += [Finding(tree.root / CONFIG_FILE, "error", problem) for problem in tree.config.problems]
+    findings += [Finding(path, level, message) for path, level, message in graph_findings(load_graph(tree))]
     return findings
 
 

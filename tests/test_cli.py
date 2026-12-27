@@ -30,6 +30,14 @@ class CliTestCase(unittest.TestCase):
             code = main(list(args), env=self.env, cwd=cwd or self.tmp, today=TODAY)
         return code, out.getvalue(), err.getvalue()
 
+    def hook(self, event, payload):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(
+                ["hook", event], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO(json.dumps(payload))
+            )
+        return code, err.getvalue()
+
     def setup_tree(self):
         self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 0)
         self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
@@ -393,14 +401,6 @@ class HookTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.run_cli("forge")
-
-    def hook(self, event, payload):
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = main(
-                ["hook", event], env=self.env, cwd=self.tmp, today=TODAY, stdin=io.StringIO(json.dumps(payload))
-            )
-        return code, err.getvalue()
 
     def test_hook_post_edit_invalid_issue_note_exits_two_with_errors(self):
         note = self.root / "projects" / "api" / "issues" / "bad.md"

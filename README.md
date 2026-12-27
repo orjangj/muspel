@@ -111,8 +111,12 @@ The realm then looks like this:
       ROADMAP.md                the project's Drafts, Now, Next and Backlog
       HISTORY.md                issues closed in the last year
       issues/*.md               the issue notes
+      participants/*.md         the project's own participants (see Boundaries)
     app/…
-    shared/…                    issues with no project, or with several
+    shared/
+      issues/*.md               issues with no project, or with several
+      boundaries/*.md           what projects and participants share (see Boundaries)
+      participants/*.md         participants shared across projects
 ```
 
 ## Issue notes
@@ -482,6 +486,77 @@ Older realms used an issue as the epic. `muspel forge` warns about each issue wh
 `muspel issue edit <issue> --type epic` turns that issue into an epic in place: its type becomes `epic`, and its subtype,
 evidence, plan, blockers and scores are cleared. The file stays where it is, so its children and the links to it
 need no change. Move any work of the issue's own into a new issue under the epic first.
+
+## Boundaries
+
+A boundary is something projects share that a change can break: a library's API, a wire protocol, a web service,
+a screen, a data format. Each boundary names its providers, the side that defines or implements it, and its
+consumers, the side that relies on it. Declare them, and muspel knows who is on the other side of a change.
+Boundaries are optional: a realm without them works as before, and a project on no boundary is never warned about.
+
+A boundary is a file in `projects/shared/boundaries/`:
+
+```markdown
+---
+class: service
+providers: [api]
+consumers: [web, shop, mobile-app]
+spec: https://github.com/acme/api/blob/main/openapi.yaml
+---
+
+# Checkout API
+
+The endpoints the web shop and the mobile app call to place an order.
+```
+
+`class` is one of five:
+
+| Class | What crosses the boundary |
+|---|---|
+| `code` | An API that other repos build against |
+| `protocol` | Messages on a wire: framing, commands, transport |
+| `service` | Requests to a running service |
+| `ui` | What people see and do: screens, lights, sounds |
+| `data` | The shape and meaning of what is sent or stored: payload schemas, units, file layouts |
+
+A protocol and its payload are two boundaries. A change to the units of a reading leaves the wire format alone, so
+only the `data` boundary shows who reads it.
+
+Providers and consumers are participants:
+
+- a project, by its name: `web`;
+- a repo, by its URL or by the last part of it when no other repo shares that: `github.com/acme/web-e2e` or `web-e2e`;
+- a shared participant, by its file name: `mobile-app` for `projects/shared/participants/mobile-app.md`;
+- a project's own participant, as `<project>:<name>`: `web:qa` for `projects/web/participants/qa.md`.
+
+A participant file says who the participant is and who to tell about a change. A project's own participant may
+list its repos; it extends the shared participant of the same name, when there is one:
+
+```markdown
+---
+repos:
+  - url: github.com/acme/web-e2e
+---
+
+# QA
+
+The end-to-end tests for the web shop. Tell the QA channel before a checkout change merges.
+```
+
+A name in a boundary is read as a project or participant before a repo, so `api` is the project even when its repo
+is `github.com/acme/api`. A short name that two repos share is an error where a boundary uses it; give the URL.
+
+`muspel forge --check` reports a name that is not a repo, project or participant, an unknown class, and a shared
+participant named like a project. It warns where a consumer is likely missing:
+
+```sh
+$ muspel forge --check
+projects/shared/boundaries/checkout.md: warning: shop and web provide it; web:qa consumes it, shop:qa does not
+projects/shared/participants/mobile-app.md: warning: on no boundary
+```
+
+It also warns about a boundary with no providers or no consumers. Add the missing consumer, or leave the warning if
+the gap is real: the warning stays as a reminder.
 
 ## Linked issues and pull requests
 
