@@ -4,6 +4,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -567,6 +568,8 @@ class Generated:
     renamed: object = None  # Touched: the notes numbering wrote and removed
     linked_from: dict = field(default_factory=dict)  # deleted note: the files that link to it
     repaired: list = field(default_factory=list)  # Repaired, for each link to a gone note that was repaired
+    evidence: dict = field(default_factory=dict)  # deleted note: its evidence folders, deleted with it
+    removed: list = field(default_factory=list)  # the files in those folders that git does not ignore
 
 
 def _rows(text, folder):
@@ -657,11 +660,13 @@ def generate(tree, today, check=False, prune=False):
     ref_fields(tree, dry_run=check, touched=renamed)
     repaired = repair_links(tree, dry_run=check, touched=renamed)
     issues = tree.issues()
-    deleted, linked_from = [], {}
+    deleted, linked_from, evidence, removed = [], {}, {}, []
     if prune or tree.config.on_expiry == "delete":
         for item in expired_notes(tree, today, dry_run=True):
             deleted.append(item.path)
             linked_from[item.path] = item.linked_from
+            evidence[item.path] = item.folders
+            removed += item.files
         issues = [i for i in issues if i.path not in deleted]
     epics = tree.epics()
     drafts = tree.drafts(issues=issues, epics=epics)
@@ -698,9 +703,11 @@ def generate(tree, today, check=False, prune=False):
     if not check:
         for path in deleted:
             path.unlink()
+            for folder in evidence[path]:
+                shutil.rmtree(folder)
         for path in changed:
             path.write_text(outputs[path])
-    return Generated(changed, deleted, moves, numbered, renamed, linked_from, repaired)
+    return Generated(changed, deleted, moves, numbered, renamed, linked_from, repaired, evidence, removed)
 
 
 def project_roadmap(tree, name, content):

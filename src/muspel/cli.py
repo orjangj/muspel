@@ -476,6 +476,8 @@ def _print_generated(tree, result, check):
         print(f"{prefix}repair link in {r.path.relative_to(tree.root)}: {r.old} -> {r.new}")
     for path in result.deleted:
         print(f"{prefix}delete expired {path.relative_to(tree.root)}")
+        for folder in result.evidence.get(path, ()):
+            print(f"  with evidence {folder.relative_to(tree.root)}")
         for linker in result.linked_from.get(path, ()):
             print(f"  linked from {linker.relative_to(tree.root)}")
     for path in result.changed:
@@ -526,7 +528,7 @@ def _generated_touched(result, check=False):
             touched.remove(path)
         for path in result.changed:
             touched.write(path)
-        for path in result.deleted:
+        for path in [*result.deleted, *result.removed]:
             touched.remove(path)
     return touched
 
@@ -800,6 +802,11 @@ def _run(args, env, cwd, today):
                             str(p.relative_to(tree.root)): [str(f.relative_to(tree.root)) for f in files]
                             for p, files in result.linked_from.items()
                             if files
+                        },
+                        "evidence": {
+                            str(p.relative_to(tree.root)): [str(f.relative_to(tree.root)) for f in folders]
+                            for p, folders in result.evidence.items()
+                            if folders
                         },
                         "moves": [m.to_json(tree.root) for m in result.moves],
                         "numbered": [

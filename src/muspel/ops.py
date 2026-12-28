@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -322,6 +323,8 @@ def _check_new_score(tree, project, title, path, meta, body, today, scores):
 class Pruned:
     path: Path
     linked_from: list = field(default_factory=list)
+    folders: list = field(default_factory=list)  # the note's evidence folders, deleted with it
+    files: list = field(default_factory=list)  # the files in them that git does not ignore
 
 
 LINK = re.compile(r"\]\(([^)#\s]+)")
@@ -355,7 +358,11 @@ def prune(tree, today, dry_run=False, touched=None):
     expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
     if not expired:
         return []
+    notes = {i.path.resolve(): i for i in tree.issues() if i.path in expired}
     targets = {p.resolve(): Pruned(p) for p in expired}
+    for path, item in targets.items():
+        item.folders = _evidence_folders(tree, notes[path]) if path in notes else []
+        item.files = _folder_files(tree, item.folders)
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() in targets or md.name == "HISTORY.md":
             continue
@@ -363,14 +370,45 @@ def prune(tree, today, dry_run=False, touched=None):
             if "://" in target:
                 continue
             resolved = (md.parent / target).resolve()
-            if resolved in targets and md not in targets[resolved].linked_from:
-                targets[resolved].linked_from.append(md)
+            for path, item in targets.items():
+                owned = [path, *item.folders]
+                if _inside(md, item.folders) or not any(resolved == o or resolved.is_relative_to(o) for o in owned):
+                    continue
+                if md not in item.linked_from:
+                    item.linked_from.append(md)
     if not dry_run:
-        for path in expired:
-            path.unlink()
+        for item in targets.values():
+            item.path.unlink()
+            for folder in item.folders:
+                shutil.rmtree(folder)
             if touched is not None:
-                touched.remove(path)
+                touched.remove(item.path)
+                for path in item.files:
+                    touched.remove(path)
     return list(targets.values())
+
+
+def _inside(path, folders):
+    return any(Path(path).resolve().is_relative_to(folder) for folder in folders)
+
+
+def _folder_files(tree, folders):
+    """The files in the folders that git does not ignore."""
+    files = [p.resolve() for folder in folders for p in sorted(folder.rglob("*")) if p.is_file()]
+    skip = ignored(tree.root, files)
+    return [p for p in files if p not in skip]
+
+
+def _links_into(tree, folders, exclude):
+    """The markdown files of the realm, other than exclude and those in the folders, that link into a folder."""
+    found = []
+    for md in sorted(tree.root.rglob("*.md")):
+        if md.resolve() == exclude or md.name in GENERATED or _inside(md, folders):
+            continue
+        links = (t for t in LINK.findall(md.read_text()) if "://" not in t)
+        if any(_inside(md.parent / t, folders) for t in links):
+            found.append(md)
+    return found
 
 
 SORTS = {
@@ -1080,15 +1118,23 @@ def referrers(tree, path):
 
 
 def delete_note(tree, note, touched=None):
-    """Delete a note nothing names. Refuses, listing them, while a note or file in the realm links to it or names it
-    in `parent` or `blocked_by`: merge it instead, or fix those first."""
-    named_by = referrers(tree, note.path)
+    """Delete a note nothing names, with the evidence folders it owns. Refuses, listing them, while a note or file in
+    the realm links to it or into its evidence, or names it in `parent` or `blocked_by`: merge it instead, or fix
+    those first. Files in its own evidence folders do not count."""
+    folders = _evidence_folders(tree, note)
+    named_by = [p for p in referrers(tree, note.path) if not _inside(p, folders)]
+    named_by += [p for p in _links_into(tree, folders, note.path.resolve()) if p not in named_by]
     if named_by:
         names = ", ".join(str(p.relative_to(tree.root)) for p in named_by)
         raise MuspelError(f"{note.path.name} is named by {names}; fix those first, or merge it into another note")
+    files = _folder_files(tree, folders)
     note.path.unlink()
+    for folder in folders:
+        shutil.rmtree(folder)
     if touched is not None:
         touched.remove(note.path.resolve())
+        for path in files:
+            touched.remove(path)
 
 
 def merge_note(tree, note, other, today, touched=None):

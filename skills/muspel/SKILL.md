@@ -109,7 +109,8 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   whose text matters elsewhere is merged instead: `muspel issue|epic merge <note> --into <other>`, then edit
   the appended `## Merged from` section into place. Never `rm` a note. Run `muspel forge` after either.
 - When unsure whether a note is noise, ask the user, and name what each choice loses: a delete drops the note's
-  text and leaves no link to it; a merge keeps the text in the other note and repoints the links.
+  text and its evidence folders and leaves no link to it; a merge keeps the text in the other note and repoints
+  the links. A merge leaves the evidence folders where they are; `forge --check` then names them.
 - Before a cleanup of several notes, show one table (note, delete or merge, into, reason) and wait for a yes
   before changing any of them.
 - Change a note's title with `muspel issue edit <note> --title "<title>" --json`, never by hand: it

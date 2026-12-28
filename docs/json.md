@@ -623,6 +623,7 @@ $ muspel forge --json
   ],
   "deleted": [],
   "linked_from": {},
+  "evidence": {},
   "moves": [
     {
       "project": "shop",
@@ -682,8 +683,10 @@ $ muspel forge --json
 }
 ```
 
-`muspel forge --prune` also deletes closed notes past the retention period. `deleted` lists them, and
-`linked_from` gives, for each one that other files link to, those files. With `--check` it deletes nothing.
+`muspel forge --prune` also deletes closed notes past the retention period, with their evidence folders.
+`deleted` lists the notes, `evidence` gives the folders deleted with each note that has any, and `linked_from`
+gives, for each note that other files link to, those files; a link into the note's evidence counts. With `--check`
+it deletes nothing.
 
 ```console
 $ muspel forge --prune --json
@@ -719,6 +722,7 @@ $ muspel forge --prune --json
     "projects/shop/issues/6-drop-the-old-export.md"
   ],
   "linked_from": {},
+  "evidence": {},
   "moves": [
     {
       "project": "shop",

@@ -619,10 +619,11 @@ Point at code by commit, not by copying it, so the line stays true after the cod
 document in `references/` when its source can change or disappear, as vendor datasheets do.
 
 `muspel forge --check` warns about a link from a note to a file in the realm that does not exist, and about an
-evidence folder whose id is no note of the project, such as the folder of a note that was merged or deleted:
-rename the folder or delete it. `muspel issue transfer` moves the evidence folders a note owns to the new project,
+evidence folder whose id is no note of the project, such as the folder of a note that was merged: rename the
+folder or delete it. `muspel issue transfer` moves the evidence folders a note owns to the new project,
 renamed to its new number, and rewrites every link to them. `muspel issue merge` keeps the links of the text it
-moves working.
+moves working. `muspel issue delete` and `muspel forge --prune` delete a note's evidence folders with the note;
+`issue delete` refuses while another note links into them, and `--prune` lists those notes.
 
 muspel never runs tests or benches, and it does not copy files into the realm: write evidence where it belongs from
 the start. Large or generated files, such as traces and images, are kept out of git by the realm's own
@@ -675,7 +676,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm init <path>` | Creates a realm and makes it your realm |
 | `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
-| `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
+| `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel graph consumers\|providers <participant> [--depth N] [--json]` | Lists what a change in a participant reaches, or what the participant relies on, with the path to each; `--boundary NAME` starts at a boundary instead. See [Boundaries](#boundaries) |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
@@ -691,7 +692,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
 | `muspel issue edit <issue> [options] [--json]` | Changes frontmatter fields, including `--plan` and `--type`. The list options `--upstream`, `--blocked-by`, `--evidence` and `--projects` are repeatable and replace their list; with `--append` they add to it, with `--remove` they drop from it, and removing a value the list does not hold is an error. `--type` takes a type or subtype; `--type epic` turns the issue into an epic in place. An epic takes only `--due`, `--score` and `--title`. `--title` sets the heading and renames the file to match, rewriting links to it; `--keep-name` keeps the file name |
 | `muspel issue close\|reopen\|transfer <issue> …` | Changes state or project; closing an epic lists the children still open |
-| `muspel issue delete <note> [--json]` | Deletes a note that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
+| `muspel issue delete <note> [--json]` | Deletes a note, with its evidence folders, that nothing in the realm links to or names in `parent` or `blocked_by`; otherwise lists what does |
 | `muspel issue merge <note> --into <other> [--json]` | Appends the note's text to another of the same type under `## Merged from`, repoints links, `parent` and `blocked_by` to it, and deletes the note. A draft merges into a note of any type |
 
 `muspel <command> --help` shows every option.
@@ -814,7 +815,8 @@ ends, and that is the problem muspel was made for.
 
 With `on_expiry = "drop"`, an expired note stays until you run `muspel forge --prune`, and `history` can still
 report on it. `muspel forge --check` lists expired notes as warnings, and `muspel forge --check --prune` lists
-what `--prune` would delete, with the notes that link to each, without deleting anything.
+what `--prune` would delete, with the evidence folders and the notes that link to each, without deleting anything.
+A note's evidence folders are deleted with it, so evidence lasts as long as the note that owns it.
 
 The realm has its own `muspel.toml`, committed with it. Where your realm is, is per machine, in
 `~/.config/muspel/config.toml` (or under `$XDG_CONFIG_HOME`). The `muspel realm` commands write it; you can also
