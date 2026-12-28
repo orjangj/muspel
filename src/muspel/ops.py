@@ -1074,7 +1074,7 @@ def _repoint(tree, old, new, touched, ref=None):
     that does not change is left as it is; a note with no id is named by its path."""
     ref = ref or _ref_of(tree, new) or _ref_of(tree, old)
     for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() == old:
+        if md.resolve() == old or md.name in GENERATED:  # forge rewrites these, and reads their old rows
             continue
         text = md.read_text()
         rewritten = _rewrite_links(text, md.parent, {old: new})

@@ -143,6 +143,38 @@ class GenerateCliMovesTest(CliTestCase):
             ],
         )
 
+    def test_merge_reports_the_merged_note_removed_and_no_move_for_the_kept_one(self):
+        self.run_cli(
+            "issue",
+            "new",
+            "Second",
+            "--type",
+            "task",
+            "-p",
+            "api",
+            "--score",
+            "business_value=1",
+            "--score",
+            "risk_reduction=1",
+            "--score",
+            "job_size=2",
+        )
+        self.run_cli("forge")
+        self.run_cli("issue", "merge", "api:2", "--into", "api:1")
+
+        _, out, _ = self.run_cli("forge")
+
+        moves = [line for line in out.splitlines() if line.startswith("api:")]
+        self.assertEqual(moves, ['api: "Second" backlog:2 -> removed'])
+
+    def test_merge_leaves_generated_roadmaps_to_forge(self):
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
+        self.run_cli("forge")
+
+        _, out, _ = self.run_cli("issue", "merge", "api:2", "--into", "api:1", "--json")
+
+        self.assertNotIn(str(self.root / "projects" / "api" / "ROADMAP.md"), json.loads(out)["written"])
+
 
 if __name__ == "__main__":
     unittest.main()
