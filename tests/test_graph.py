@@ -131,6 +131,17 @@ class ConsumersTest(GraphTestCase):
         rows = [line.split() for line in out.splitlines()]
         self.assertIn(["2", "end-users", "ui", API_REPO, "─api→", "shop", "─ui→", "end-users", "(+1)"], rows)
 
+    def test_table_depth_is_the_length_of_the_path_in_the_row(self):
+        status = "projects/shared/boundaries/status.md"
+        self.boundary(status, **{"class": "service", "providers": ["api"], "consumers": ["end-users"]})
+
+        _, out, _ = self.graph("consumers", "api")
+
+        rows = [line.split() for line in out.splitlines()[1:]]
+        self.assertIn(["1", "end-users", "service", "api", "─status→", "end-users"], rows)
+        self.assertIn(["2", "end-users", "ui", API_REPO, "─api→", "web", "─ui→", "end-users"], rows)
+        self.assertEqual([row[0] for row in rows], sorted(row[0] for row in rows))
+
     def test_a_two_way_boundary_ends_the_walk(self):
         sync = "projects/shared/boundaries/sync.md"
         self.boundary(sync, **{"class": "protocol", "providers": ["web", "shop"], "consumers": ["web", "shop"]})

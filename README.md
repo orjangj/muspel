@@ -577,7 +577,7 @@ DEPTH  PARTICIPANT  CLASS  PATH
 
 The walk from the project `api` starts at the project and its repo; the repo shows by its URL because the project
 has the same name. Each row shows the shortest path through one boundary, so a participant reached through two
-boundaries gets two rows. `(+1)` at the end of a path says one more participant leads here through the same
+boundaries gets two rows, and DEPTH is the number of hops in that row's path. `(+1)` at the end of a path says one more participant leads here through the same
 boundary; `--json` names it. `--depth 1` stops at the direct consumers, and
 `--boundary checkout` starts at a boundary's providers instead of at a participant.
 

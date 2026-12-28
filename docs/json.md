@@ -502,8 +502,8 @@ or `null`. `participants` describes every participant the document names, by id:
 its name, a declared participant by its file name or as `<project>:<name>`. Its `kind` is `repo`, `project` or
 `declared`.
 
-`reached` has one row per participant the walk reaches, sorted by `depth`, the number of hops to it, then by id.
-`paths` holds the shortest path through each boundary the participant is reached by, each hop in full: an edge
+`reached` has one row per participant the walk reaches, sorted by `depth`, the number of hops on its shortest path, then by id.
+`paths` holds the shortest path through each boundary the participant is reached by, which can be longer than `depth`, each hop in full: an edge
 (`hop: "edge"`, with its `boundary`, `class`, `provider`, `consumer`, and `source`: `boundary` for a boundary
 file, `uses` for a project's `uses`) or a part hop (`hop: "part"`, a repo and the project or participant whose
 `repos` list it). Among paths of one length, the one from the first participant by id is shown. `also_via` lists

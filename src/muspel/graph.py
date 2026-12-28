@@ -233,6 +233,7 @@ def path_text(path, direction, participants):
 
 
 def table_rows(doc):
+    """One row per path, its DEPTH the number of hops in the path, sorted by depth then participant."""
     participants = doc["participants"]
     rows = []
     for row in doc["reached"]:
@@ -243,13 +244,13 @@ def table_rows(doc):
             text = path_text(path, doc["direction"], participants) + (f" (+{more})" if more else "")
             rows.append(
                 [
-                    row["depth"],
+                    len(path),
                     display(row["participant"], participants),
                     last["class"] if last["hop"] == "edge" else "part",
                     text,
                 ]
             )
-    return rows
+    return sorted(rows, key=lambda row: (row[0], row[1]))
 
 
 def direct_consumers(tree, project=None, repo=None):
