@@ -262,10 +262,10 @@ class NewIssueTest(RepoTestCase):
 
         self.assertEqual((meta["type"], meta["subtype"]), ("task", "investigation"))
 
-    def test_new_issue_bug_starts_assumed_with_bug_sections(self):
-        _, meta, _, body = self.new("api", "bug", "It hangs")
+    def test_new_issue_bug_keeps_its_evidence_with_bug_sections(self):
+        _, meta, _, body = self.new("api", "bug", "It hangs", evidence=["static"])
 
-        self.assertEqual(meta["evidence"], ["assumed"])
+        self.assertEqual(meta["evidence"], ["static"])
         self.assertIn("## Mechanism", body)
 
     def test_new_issue_feature_ends_with_done_when_section(self):
@@ -312,7 +312,7 @@ class NewIssueTest(RepoTestCase):
         (self.root / "bug.md").write_text("## From toml\n")
         self.tree._config = None
 
-        _, _, _, body = self.new("api", "bug", "x", cwd=checkout)
+        _, _, _, body = self.new("api", "bug", "x", cwd=checkout, evidence=["static"])
 
         self.assertIn("## From repo", body)
         self.assertNotIn("name: Bug report", body)

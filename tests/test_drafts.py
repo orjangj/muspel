@@ -290,13 +290,13 @@ class DraftConvertTest(DraftTestCase):
     def test_convert_into_a_bug_edits_the_note_in_place(self):
         draft = self.draft(body="\nSeen while fixing login.\n")
 
-        out = self.ok("issue", "edit", "api:1", "--type", "bug")
+        out = self.ok("issue", "edit", "api:1", "--type", "bug", "--evidence", "static")
 
         self.assertEqual(out.strip(), str(draft))
         meta = self.meta(draft)
         self.assertEqual(
             (meta["id"], meta["type"], meta["status"], meta["plan"], meta["evidence"]),
-            (1, "bug", "open", "backlog", ["assumed"]),
+            (1, "bug", "open", "backlog", ["static"]),
         )
         self.assertIn("Seen while fixing login.", draft.read_text())
 

@@ -13,7 +13,7 @@ STATUSES = ["open", "done", "wontfix"]
 BLOCKED = "blocked"  # shown, never stored: an open note with an open blocker
 DRAFT = "draft"  # shown, never stored: an open issue without a type or a full score
 LIST_STATUSES = [*STATUSES, DRAFT, BLOCKED]
-EVIDENCE = ["assumed", "static", "observed", "reproduced"]
+EVIDENCE = ["static", "observed", "reproduced"]  # a hypothesis has none: it is a draft
 PLANS = ["now", "next", "backlog"]
 
 # The frontmatter of every issue, epics included: each key with its empty value, in the order a note is written.

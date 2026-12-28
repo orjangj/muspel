@@ -50,7 +50,7 @@ subtype:                  # optional; feature: new | enhancement; task: maintena
 status: open              # open | done | wontfix
 since: 2026-12-17         # date the issue entered its status
 created: 2026-12-17       # never changes
-evidence: [static]        # bugs only: assumed | static | observed | reproduced
+evidence: [static]        # bugs only, at least one: static | observed | reproduced
 plan: now                 # now | next | backlog
 due: 2027-01-10           # optional; sets time_criticality, as does the epic's due date
 parent: api:3             # optional; ref of the epic
@@ -165,7 +165,7 @@ and `muspel issue list --type epic --status draft --json`, and each draft. A dra
 
 | Action | When |
 |---|---|
-| type `bug` | A defect with a symptom you can state. Evidence starts `assumed`; raise it only for what is shown |
+| type `bug` | A defect with a symptom you can state, and evidence for it: `--evidence static` or higher, only for what is shown |
 | type `feature`, `new` or `enhancement` | An idea that adds or changes behaviour, and fits one issue: one outcome |
 | type `task`, `maintenance` | Work that changes no behaviour: an upgrade, a cleanup |
 | type `investigation` | An unknown that has to be answered before anyone can say what the work is |
@@ -181,9 +181,10 @@ Apply only the rows the user approves; triage is a planning decision.
 1. Retitle first if the title does not follow the title rule below: `muspel issue edit <draft> --title "<title>"`.
 2. `muspel issue edit <draft> --type <type> [--plan <now|next|backlog>] [--score NAME=VALUE]… [--due YYYY-MM-DD]`.
    It edits the note in place. For an issue, give the scores (see Score) and the plan the user approved; Now or Next
-   needs the full score. For an epic, its business_value and risk_reduction and `--due`, no plan.
+   needs the full score. A bug also needs `--evidence` with what was shown. For an epic, its business_value and
+   risk_reduction and `--due`, no plan.
 3. Rewrite the body into the sections of its kind (for a bug: Symptom, Trigger, Mechanism and the rest; for an
-   epic: Goal and Done when), keeping every fact the draft held. Set a bug's evidence with `muspel issue edit --evidence`.
+   epic: Goal and Done when), keeping every fact the draft held.
 4. For an epic, write its first child issues with `--parent <epic>`, or list them in the epic if the user wants
    to plan them later.
 
@@ -195,8 +196,8 @@ document, and the work is planned as its child issues.
 
 **Write down work.** First check for a note that already covers it: `muspel issue search <words> --json`. Then
 run `muspel issue new "<title>" --type <type|subtype> [-p <project>]` and fill the sections, starting with
-`## Done when` (for a bug, Symptom and Trigger). For a bug, set the
-evidence that is actually known: `muspel issue edit <issue> --evidence static`. Score it (below).
+`## Done when` (for a bug, Symptom and Trigger). A bug needs the evidence that is actually known:
+`muspel issue new "<title>" --type bug --evidence static`. Score it (below).
 
 **Write the title.** The title names the note in every table, and its first 80 characters, after the note's id,
 become the file name. Keep
@@ -255,8 +256,8 @@ one first, as in Score. Unscored notes in the slice get first scores.
 
 **Triage review findings.** Search first; add to an existing note rather than writing a duplicate. Every finding
 becomes a note when the review is written, so none waits in a table. Write a bug when the actual and expected
-behaviour and a trigger are known, with evidence set honestly: `assumed` for a hypothesis, `static` for code
-reading, `observed` for seen once, `reproduced` for on demand. Otherwise write a draft. Add evidence as it comes in:
+behaviour and a trigger are known, with evidence set honestly: `static` for code reading, `observed` for seen
+once, `reproduced` for on demand. A hypothesis nobody has checked is a draft. Add evidence as it comes in:
 `--append --evidence observed`. A bug's evidence is enough to file it with `reproduced`, or with `static` and `observed`
 together. The review keeps its table and links each row to its note, and each note names the review as its source.
 Findings from one review are not an epic; move a note that belongs elsewhere with `muspel issue transfer`.

@@ -105,12 +105,42 @@ class EditTypeTest(IssueCommandsTestCase):
 
         self.assertEqual((self.meta(path)["type"], self.meta(path)["subtype"]), ("task", "investigation"))
 
-    def test_issue_edit_type_bug_on_a_draft_assumes_evidence(self):
+    def test_issue_edit_type_bug_on_a_draft_without_evidence_is_refused(self):
         path = self.new("Idea")
 
-        self.ok("issue", "edit", "api:1", "--type", "bug")
+        err = self.fails("issue", "edit", "api:1", "--type", "bug")
 
-        self.assertEqual(self.meta(path)["evidence"], ["assumed"])
+        self.assertIn("--evidence", err)
+        self.assertFalse(self.meta(path)["type"])
+
+    def test_issue_edit_type_bug_with_evidence_sets_it(self):
+        path = self.new("Idea")
+
+        self.ok("issue", "edit", "api:1", "--type", "bug", "--evidence", "static")
+
+        self.assertEqual(self.meta(path)["evidence"], ["static"])
+
+    def test_issue_new_bug_takes_evidence(self):
+        path = self.new("It hangs", "--type", "bug", "--evidence", "observed,static")
+
+        self.assertEqual(self.meta(path)["evidence"], ["observed", "static"])
+
+    def test_issue_new_bug_without_evidence_is_refused_and_names_a_draft(self):
+        err = self.fails("issue", "new", "It hangs", "--type", "bug", "-p", "api")
+
+        self.assertIn("--evidence", err)
+        self.assertIn("draft", err)
+        self.assertFalse((self.root / "projects/api/issues/1-it-hangs.md").exists())
+
+    def test_issue_new_evidence_on_a_task_is_refused(self):
+        err = self.fails("issue", "new", "Tidy", "--type", "task", "--evidence", "static", "-p", "api")
+
+        self.assertIn("evidence is for bugs only", err)
+
+    def test_assumed_is_no_evidence_level(self):
+        err = self.fails("issue", "new", "It hangs", "--type", "bug", "--evidence", "assumed", "-p", "api")
+
+        self.assertIn("assumed", err)
 
     def test_issue_edit_type_epic_makes_the_issue_an_epic_in_place(self):
         path = self.new("Sensor bugs", "--type", "task", *SCORED)

@@ -227,6 +227,13 @@ def build_parser():
     p.add_argument("--blocked-by", action="append", default=[], metavar="NOTE|URL", help=BLOCKER_HELP)
     p.add_argument("--score", action="append", default=[], type=_score, metavar="NAME=VALUE", help=SCORE_HELP)
     p.add_argument("--due", metavar="YYYY-MM-DD", help=DUE_HELP)
+    p.add_argument(
+        "--evidence",
+        action="append",
+        type=_evidence,
+        metavar="E[,E]",
+        help=f"one or more of {EVIDENCE}; a bug needs it",
+    )
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -607,6 +614,7 @@ def _new(args, tree, cwd, today, config_home):
         parent=args.parent,
         scores=dict(args.score),
         due=args.due,
+        evidence=[v for values in args.evidence or [] for v in values],
     )
 
 

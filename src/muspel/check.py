@@ -148,7 +148,12 @@ def _type_errors(m):
         allowed = list(rules.subtypes) or ["(empty)"]
         errors.append(f"subtype '{m.get('subtype')}' not allowed for {kind}; use {allowed}")
     evidence = m.get("evidence") or []
-    if not isinstance(evidence, list) or any(v not in EVIDENCE for v in evidence):
+    if isinstance(evidence, list) and "assumed" in evidence:  # `assumed` was a level once; a hypothesis is a draft
+        errors.append(
+            "evidence `assumed` is gone: set what was checked with `muspel issue edit --evidence`, "
+            f"one or more of {EVIDENCE}"
+        )
+    elif not isinstance(evidence, list) or any(v not in EVIDENCE for v in evidence):
         errors.append(f"evidence {evidence} must be a list of {EVIDENCE}")
     elif rules.evidence and not evidence:
         errors.append(f"a {kind} needs evidence")

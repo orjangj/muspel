@@ -12,6 +12,7 @@ from muspel.model import (
     BLOCKED,
     DRAFT,
     EPIC,
+    EVIDENCE,
     FIELDS,
     PLANS,
     RANKED_TYPES,
@@ -223,6 +224,12 @@ def template_body(tree, project, kind, template=None, cwd=None):
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
+NEEDS_EVIDENCE = (
+    f"a bug needs --evidence, one or more of {', '.join(EVIDENCE)}; "
+    "write a hypothesis as a draft instead, without --type"
+)
+
+
 def new_issue(
     tree,
     project,
@@ -236,9 +243,11 @@ def new_issue(
     scores=None,
     due=None,
     plan="backlog",
+    evidence=(),
 ):
     """kind: a type or subtype, or empty for a draft. scores: inputs of the realm's scoring model, by name. A score
-    the model refuses writes no note. due: the date the work is due, YYYY-MM-DD."""
+    the model refuses writes no note. due: the date the work is due, YYYY-MM-DD. evidence: the levels a bug has,
+    which it needs; other types take none."""
     _require_one_line("title", title)
     if due and parse_date(due) is None:
         raise MuspelError(f"due '{due}' must be a date, YYYY-MM-DD")
@@ -246,6 +255,11 @@ def new_issue(
     kind, subtype = _type_and_subtype(kind)
     if plan not in PLANS:
         raise MuspelError(f"plan '{plan}' must be one of {PLANS}")
+    takes_evidence = bool(kind) and TYPES[kind].evidence
+    if takes_evidence and not evidence:
+        raise MuspelError(NEEDS_EVIDENCE)
+    if evidence and not takes_evidence:
+        raise MuspelError("evidence is for bugs only")
     folder = tree.project_dir(project) / "issues"
     number, path, created = _new_place(tree, project, folder, title, today)
     meta = new_meta(
@@ -255,7 +269,7 @@ def new_issue(
         status="open",
         since=today.isoformat(),
         created=created,
-        evidence=["assumed"] if kind and TYPES[kind].evidence else [],
+        evidence=list(evidence),
         plan=plan,
         due=due or "",
         parent=_field_value(tree, _parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
@@ -995,7 +1009,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
         updates.setdefault("subtype", subtype)
         if "evidence" not in updates:
             if TYPES[new_type].evidence and not issue.evidence:
-                updates["evidence"] = ["assumed"]
+                raise MuspelError(NEEDS_EVIDENCE)
             elif not TYPES[new_type].evidence and issue.evidence:
                 updates["evidence"] = []
     if "plan" in updates and not issue.is_open:

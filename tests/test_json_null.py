@@ -41,6 +41,8 @@ class JsonNullTest(CliTestCase):
             "Scored bug",
             "--type",
             "bug",
+            "--evidence",
+            "static",
             "--score",
             "business_value=3",
             "--score",

@@ -8,8 +8,12 @@ class TypeFilterTest(EpicTestCase):
 
     def setUp(self):
         super().setUp()
-        self.cli_ok("issue", "new", "Crash", "--type", "bug", "-p", "api")
-        self.cli_ok("issue", "close", self.cli_ok("issue", "new", "Old crash", "--type", "bug", "-p", "api").strip())
+        self.cli_ok("issue", "new", "Crash", "--type", "bug", "--evidence", "static", "-p", "api")
+        self.cli_ok(
+            "issue",
+            "close",
+            self.cli_ok("issue", "new", "Old crash", "--type", "bug", "--evidence", "static", "-p", "api").strip(),
+        )
         self.cli_ok("issue", "new", "Faster search", "--type", "enhancement", "-p", "api")
         self.cli_ok("issue", "new", "Why slow", "--type", "investigation", "-p", "api")
         self.issue("Rotate keys")

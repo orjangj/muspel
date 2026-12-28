@@ -104,12 +104,11 @@ muspel issue new "Release api 1.0" --type epic -p api --due 2027-02-05 --score b
 
 ## Evidence
 
-Evidence says how sure a bug is. It does not change the priority: a high-risk bug with only `assumed` evidence
-gets a cheap investigation task first, which then ranks high.
+Evidence says how sure a bug is. It does not change the priority. A suspected high-risk defect that nobody has
+checked yet is a draft, or a cheap investigation task that ranks high; it becomes a bug once it has evidence.
 
 | Evidence | Meaning |
 |---|---|
-| `assumed` | A hypothesis, not checked against code or data |
 | `static` | Shown by reading the code, or by static analysis |
 | `observed` | Seen happen, but not on demand: a crash report, a log, a support case |
 | `reproduced` | Made to happen on demand: a test or a known sequence of steps |

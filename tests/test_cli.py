@@ -182,13 +182,13 @@ class NewCheckGenerateShowTest(CliTestCase):
         self.setup_tree()
 
     def test_new_prints_path_of_note(self):
-        code, out, _ = self.run_cli("issue", "new", "-p", "api", "It hangs", "--type", "bug")
+        code, out, _ = self.run_cli("issue", "new", "-p", "api", "It hangs", "--type", "bug", "--evidence", "static")
 
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), str(self.root / "projects" / "api" / "issues" / "1-it-hangs.md"))
 
     def test_new_without_project_outside_linked_checkout_fails(self):
-        code, _, err = self.run_cli("issue", "new", "It hangs", "--type", "bug")
+        code, _, err = self.run_cli("issue", "new", "It hangs", "--type", "bug", "--evidence", "static")
 
         self.assertEqual(code, 2)
         self.assertIn("project", err)
@@ -668,7 +668,9 @@ class IssueEditTransferSearchTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.run_cli("project", "add", "web", "Web front end")
-        self.path = Path(self.run_cli("issue", "new", "Slow login", "--type", "bug", "-p", "api")[1].strip())
+        self.path = Path(
+            self.run_cli("issue", "new", "Slow login", "--type", "bug", "--evidence", "static", "-p", "api")[1].strip()
+        )
 
     def test_issue_edit_options_set_fields(self):
         code, _, _ = self.run_cli(
@@ -688,7 +690,7 @@ class IssueEditTransferSearchTest(CliTestCase):
 
         meta = parse_note(self.path.read_text())[0]
         self.assertEqual(code, 0)
-        self.assertEqual((meta["score"]["risk_reduction"], meta["evidence"]), (5, ["assumed", "observed"]))
+        self.assertEqual((meta["score"]["risk_reduction"], meta["evidence"]), (5, ["static", "observed"]))
 
     def test_issue_edit_rejects_out_of_range_score(self):
         code, _, err = self.run_cli("issue", "edit", str(self.path), "--score", "risk_reduction=7")

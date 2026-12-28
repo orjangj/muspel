@@ -132,7 +132,7 @@ Create a note with `muspel issue new`. `-p` names the project; inside a linked c
 command prints the path of the new file:
 
 ```sh
-$ muspel issue new "Password reset link never expires" --type bug -p shop
+$ muspel issue new "Password reset link never expires" --type bug --evidence static -p shop
 /home/you/notes/projects/shop/issues/1-password-reset-link-never-expires.md
 ```
 
@@ -147,7 +147,7 @@ subtype:
 status: open
 since: 2026-12-17
 created: 2026-12-17
-evidence: [assumed]
+evidence: [static]
 plan: backlog
 parent:
 upstream: []
@@ -167,7 +167,7 @@ score:
 | `status` | `open`, `done`, `wontfix` | Where the issue is in its life |
 | `since` | `YYYY-MM-DD` | The day the issue entered its status. For a closed issue, the day it closed |
 | `created` | `YYYY-MM-DD` | The day the note was written; never changes |
-| `evidence` | `assumed`, `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has |
+| `evidence` | `static`, `observed`, `reproduced` | Bugs only: how sure the bug is. List every kind the note has. A bug needs at least one; a hypothesis is a draft |
 | `plan` | `now`, `next`, `backlog` | Which roadmap section the issue is in; a draft stays in `backlog` |
 | `parent` | a ref, like `shop:3` | The epic this issue belongs to; see [Epics](#epics) |
 | `blocked_by` | a list of refs and URLs, like `[shop:2, https://github.com/acme/shop/pull/12]` | The work this issue waits for; see [Daily use](#daily-use) |
@@ -408,12 +408,12 @@ and keep working on the login bug. At the next triage you decide it is a bug wor
 a score and a plan:
 
 ```sh
-muspel issue edit api:7 --type bug --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
+muspel issue edit api:7 --type bug --evidence static --plan next --score business_value=3 --score risk_reduction=5 --score job_size=2
 ```
 
 The note stays where it is and keeps its id, text and links, and from then on it is ranked in Next. The fields can
-also be set one edit at a time: the issue is ranked once the last missing one is set. A bug written this way gets
-`evidence: [assumed]` until you say more. An idea that needs several issues becomes an epic instead:
+also be set one edit at a time: the issue is ranked once the last missing one is set. A bug needs `--evidence`
+with what was checked, such as `static` for reading the code; while it is only a hunch, it stays a draft. An idea that needs several issues becomes an epic instead:
 `muspel issue edit api:8 --type epic`. One that an existing note already covers is merged into it with
 `muspel issue merge api:9 --into api:4`; one that is not worth doing is deleted.
 

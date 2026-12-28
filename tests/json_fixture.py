@@ -52,8 +52,9 @@ def build(env, root):
         *score,
         "--score",
         "job_size=2",
+        "--evidence",
+        "reproduced",
     )
-    ok("issue", "edit", "shop:2", "--evidence", "reproduced")
     ok("issue", "edit", "shop:2", "--plan", "now")
     ok(
         "issue",

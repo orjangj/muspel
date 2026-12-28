@@ -36,9 +36,23 @@ class EpicTypeTest(EpicTestCase):
         self.assertEqual(self.keys(path), list(FIELDS))
 
     def test_issue_new_bug_writes_every_field_in_order(self):
-        path = Path(self.cli_ok("issue", "new", "Login fails", "--type", "bug", "-p", "api").strip())
+        path = Path(
+            self.cli_ok("issue", "new", "Login fails", "--type", "bug", "--evidence", "static", "-p", "api").strip()
+        )
 
         self.assertEqual(self.keys(path), list(FIELDS))
+
+    def test_bug_with_assumed_evidence_is_an_error_that_names_the_way_out(self):
+        path = Path(
+            self.cli_ok("issue", "new", "Login fails", "--type", "bug", "--evidence", "static", "-p", "api").strip()
+        )
+        path.write_text(path.read_text().replace("evidence: [static]\n", "evidence: [assumed]\n"))
+
+        self.assertIn(
+            "evidence `assumed` is gone: set what was checked with `muspel issue edit --evidence`, one or more of "
+            "['static', 'observed', 'reproduced']",
+            self.errors(path),
+        )
 
     def test_tree_reads_epics_from_the_issues_folder_and_not_as_issues(self):
         path = self.epic("Login rework")
@@ -76,7 +90,7 @@ class EpicTypeTest(EpicTestCase):
 
     def test_epic_with_evidence_is_an_error(self):
         path = self.epic("Login rework")
-        path.write_text(path.read_text().replace("evidence: []\n", "evidence: [assumed]\n"))
+        path.write_text(path.read_text().replace("evidence: []\n", "evidence: [static]\n"))
 
         self.assertIn("evidence is for bugs only", self.errors(path))
 
@@ -99,7 +113,11 @@ class EpicTypeTest(EpicTestCase):
 
     def test_from_issue_keeps_the_path_and_clears_what_an_epic_has_not(self):
         scores = ["--score", "business_value=3", "--score", "risk_reduction=2", "--score", "job_size=2"]
-        path = Path(self.cli_ok("issue", "new", "Login fails", "--type", "bug", "-p", "api", *scores).strip())
+        path = Path(
+            self.cli_ok(
+                "issue", "new", "Login fails", "--type", "bug", "--evidence", "static", "-p", "api", *scores
+            ).strip()
+        )
 
         out = self.cli_ok("issue", "edit", str(path), "--type", "epic")
 

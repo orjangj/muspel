@@ -117,11 +117,11 @@ class UpstreamListTest(V8TestCase):
         self.assertEqual(self.row()["blocked_by"], ["api:3"])
 
     def test_append_evidence(self):
-        bug = self.new("Webhooks time out", "--type", "bug")
+        bug = self.new("Webhooks time out", "--type", "bug", "--evidence", "observed")
 
         self.ok("issue", "edit", str(bug), "--append", "--evidence", "static")
 
-        self.assertEqual(self.row("api:2")["evidence"], ["assumed", "static"])
+        self.assertEqual(self.row("api:2")["evidence"], ["observed", "static"])
 
     def test_add_options_are_gone(self):
         for option in ("--add-evidence", "--add-blocked-by"):
