@@ -49,6 +49,7 @@ class Graph:
     repos: dict  # repo URL -> the project or participant id it is listed in; None for a repo only `uses` names
     misplaced: list  # boundary files outside projects/shared
     uses: dict = field(default_factory=dict)  # project -> the repo URLs under its `uses`
+    claimed: list = field(default_factory=list)  # (participant file, repo URL, owner id): a repo listed twice
 
 
 def _files(folder):
@@ -104,13 +105,15 @@ def load(tree):
         for url in meta["repos"]:
             repos.setdefault(url, project)
         uses[project] = meta["uses"]
-    participants = {}
+    participants, claimed = {}, []
     for project in tree.projects():
         own = None if project == SHARED else project
         for path in _files(tree.project_dir(project) / "participants"):
             participant = _participant(tree, path, own)
             participants[participant.id] = participant
             for url in participant.repos:
+                if url in repos:
+                    claimed.append((participant.path, url, repos[url]))
                 repos.setdefault(url, participant.id)
     for urls in uses.values():
         for url in urls:
@@ -118,7 +121,7 @@ def load(tree):
     shared = tree.project_dir(SHARED) / "boundaries"
     boundaries = [_boundary(tree, path) for path in _files(shared)]
     misplaced = [p for name in projects for p in _files(tree.project_dir(name) / "boundaries")]
-    return Graph(boundaries, participants, projects, repos, misplaced, uses)
+    return Graph(boundaries, participants, projects, repos, misplaced, uses, claimed)
 
 
 def resolve(name, graph):
@@ -183,6 +186,10 @@ def findings(graph):
             found.append((participant.path, "error", f'"{participant.name}" is also a project'))
         elif participant.id not in named and participant.id not in extended:
             found.append((participant.path, "warning", "on no boundary"))
+    found += [
+        (path, "warning", f"repo {url} is also listed by {owner}, which owns it in the graph")
+        for path, url, owner in graph.claimed
+    ]
     found += [
         (path, "warning", f"boundaries live in projects/{SHARED}/boundaries/; this file is not read")
         for path in graph.misplaced

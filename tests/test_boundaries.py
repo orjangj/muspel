@@ -81,6 +81,30 @@ class ValidBoundaryTest(BoundaryTestCase):
 
         self.assertEqual(lines, [])
 
+    def test_check_warns_on_a_participant_repo_a_project_also_lists(self):
+        self.write(WEB_QA, "---\nrepos:\n  - url: github.com/acme/api\n---\n\n# QA\n")
+        self.boundary(providers=["api"], consumers=["web:qa", "end-users"])
+
+        code, lines = self.check()
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            lines, [f"{WEB_QA}: warning: repo github.com/acme/api is also listed by api, which owns it in the graph"]
+        )
+
+    def test_check_warns_on_a_repo_two_participants_list(self):
+        self.write(WEB_QA, "---\nrepos:\n  - url: github.com/acme/e2e\n---\n\n# QA\n")
+        ops = "projects/api/participants/ops.md"
+        self.write(ops, "---\nrepos:\n  - url: github.com/acme/e2e\n---\n\n# Ops\n")
+        self.boundary(providers=["api"], consumers=["web:qa", "api:ops", "end-users"])
+
+        _, lines = self.check()
+
+        self.assertEqual(
+            lines,
+            [f"{WEB_QA}: warning: repo github.com/acme/e2e is also listed by api:ops, which owns it in the graph"],
+        )
+
     def test_check_resolves_a_project_name_before_a_short_repo_name(self):
         self.project("shop", "github.com/acme/api-gateway", "gitlab.com/other/api")
         self.boundary(providers=["api"], consumers=["web", "end-users"])

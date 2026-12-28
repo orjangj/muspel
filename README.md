@@ -553,6 +553,10 @@ The end-to-end tests for the web shop. Tell the QA channel before a checkout cha
 A name in a boundary is read as a project or participant before a repo, so `api` is the project even when its repo
 is `github.com/acme/api`. A short name that two repos share is an error where a boundary uses it; give the URL.
 
+A repo has one owner in the graph: the project that lists it, or else the first participant that does. `forge
+--check` warns on a participant that lists a repo another project or participant already owns, since its edges
+go to the owner and not to that participant.
+
 `muspel forge --check` reports a name that is not a repo, project or participant, an unknown class, and a shared
 participant named like a project. It warns where a consumer is likely missing:
 
