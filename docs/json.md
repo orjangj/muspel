@@ -36,7 +36,8 @@ This holds for frontmatter fields the note leaves empty or leaves out, and for t
 
 Every document names its realm in `"realm"`, an absolute path. A note's `path` is relative to the realm: join the
 two to open the note. The files a command wrote or deleted, in `written` and `removed`, and the paths in
-`issue transfer` and `issue edit`, are absolute. This page shows the realm as `~/notes`.
+`issue transfer` and `issue edit`, are absolute. Files git ignores, such as traces in an evidence folder that
+`issue transfer` moves, are not listed. This page shows the realm as `~/notes`.
 
 ## Notes
 

@@ -28,6 +28,25 @@ def _git(path, *args):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def ignored(root, paths):
+    """The paths, of those given, that git ignores in the repo holding root. Tracked files are never ignored. Outside
+    a git repo, or without git, nothing is."""
+    if not paths:
+        return set()
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "--stdin", "-z"],
+            input="\0".join(str(p) for p in paths) + "\0",
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return set()
+    if result.returncode != 0:  # 1: none ignored; 128: not a repo
+        return set()
+    return {Path(p).resolve() for p in result.stdout.split("\0") if p}
+
+
 def remote_id(url):
     """The name muspel stores for a remote, `host/path` (`github.com/acme/api`); None for a local remote.
     The host is taken as written, so an SSH alias stays the alias; only a host that serves SSH alone

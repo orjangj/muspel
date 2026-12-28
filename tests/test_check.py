@@ -46,8 +46,37 @@ class CheckTest(TreeTestCase):
         self.assertEqual(self.messages(), [])
 
     def test_check_urls_and_links_outside_the_tree_are_not_checked(self):
-        body = "See [a](https://example.com/gone.md), [b](../../../../elsewhere/gone.md) and [c](notes.txt).\n"
+        body = "See [a](https://example.com/gone.md) and [b](../../../../elsewhere/gone.md).\n"
         self.write_issue("api", "x", body=body)
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_link_to_missing_evidence_file_is_warning(self):
+        self.write_issue("api", "x", id=4, body="Log: [run](../evidence/4-retry/run.log).\n")
+
+        self.assertWarning("links to ../evidence/4-retry/run.log, which does not exist")
+
+    def test_check_link_to_existing_reference_reports_nothing(self):
+        datasheet = self.root / "projects" / "shared" / "references" / "sensor-rev2.pdf"
+        datasheet.parent.mkdir(parents=True)
+        datasheet.write_bytes(b"%PDF")
+        self.write_issue("api", "x", body="See [datasheet](../../shared/references/sensor-rev2.pdf), p. 4.\n")
+
+        self.assertEqual(self.messages(), [])
+
+    def test_check_evidence_folder_named_after_no_note_is_warning(self):
+        self.write_issue("api", "x", id=4)
+        (self.root / "projects" / "api" / "evidence" / "4-retry").mkdir(parents=True)
+        (self.root / "projects" / "api" / "evidence" / "9-gone").mkdir(parents=True)
+
+        warnings = self.messages("warning")
+
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("names note 9, which api does not have", warnings[0])
+
+    def test_check_evidence_folder_without_an_id_reports_nothing(self):
+        self.write_issue("api", "x", id=4)
+        (self.root / "projects" / "api" / "evidence" / "sensor-drift").mkdir(parents=True)
 
         self.assertEqual(self.messages(), [])
 

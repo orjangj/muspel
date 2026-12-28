@@ -22,7 +22,7 @@ muspel is a local issue tracker for work that spans several projects and repos. 
   and ranked into a roadmap for each project and a global roadmap across them all.
 - **Capture findings without losing focus.** A finding or idea that comes up during other work becomes a draft
   in one command, and you go back to what you were doing. Drafts wait for triage.
-- **Work an issue out before it goes upstream.** Collect the evidence, write the symptom, steps and scope, and
+- **Work an issue out before it goes upstream.** Collect the [evidence](#evidence-and-references), write the symptom, steps and scope, and
   decide later whether the issue belongs on the project's tracker. Ideas that don't pan out and bugs that stay
   unconfirmed stay local. A filed issue links to its upstream issue or pull request; see
   [Linked issues and pull requests](#linked-issues-and-pull-requests) for the trackers muspel reads.
@@ -116,11 +116,14 @@ The realm then looks like this:
       HISTORY.md                issues closed in the last year
       issues/*.md               the issue notes
       participants/*.md         the project's own participants (see Boundaries)
+      evidence/                 logs, traces and analyses behind the notes (see Evidence and references)
+      references/               datasheets, specs and other documents the notes rely on
     app/…
     shared/
       issues/*.md               issues with no project, or with several
       boundaries/*.md           what projects and participants share (see Boundaries)
       participants/*.md         participants shared across projects
+      references/               documents several projects rely on
 ```
 
 ## Issue notes
@@ -591,6 +594,40 @@ code that builds into those. A project reaches its repos, and from them what the
 
 A path never visits a participant twice, so a boundary both sides of which are the same projects ends the walk.
 
+## Evidence and references
+
+A project keeps the material behind its notes next to them, in two folders:
+
+| Folder | Holds | Named |
+|---|---|---|
+| `projects/<project>/evidence/` | What your own work produced: logs, traces, bench results, the scripts that made them, analyses | `<id>-<topic>/`, owned by note `<id>`: `14-retry-timeout/`. A folder for material no single note owns has no id: `sensor-drift/` |
+| `projects/<project>/references/` | External material you rely on: datasheets, specs, standards, application notes, design documents | By document and revision: `sht4x-datasheet-rev6.2.pdf`. Material several projects use goes in `projects/shared/references/` |
+
+A note lists its evidence in a `## Evidence` section, one line per item: the evidence level, when and where it was
+seen, the claim, and where to find it. A code or document reference is a line of its own and needs no file. Only
+what cannot be pointed at, such as a log or a trace, is a file:
+
+```markdown
+## Evidence
+
+- static 2026-12-28: the retry loop never resets its counter: acme/api `3f2a91c` `src/retry.c:88-95`
+- static 2026-12-28: SHT4x datasheet rev 6.2, §4.5, p. 9: "heater on-time must not exceed 10% duty cycle": [datasheet](../references/sht4x-datasheet-rev6.2.pdf)
+- observed 2026-12-20, bench unit 3, firmware 2.4.1: webhooks stop after 30 s: [run.log](../evidence/14-retry-timeout/run.log)
+```
+
+Point at code by commit, not by copying it, so the line stays true after the code changes. Keep a copy of a
+document in `references/` when its source can change or disappear, as vendor datasheets do.
+
+`muspel forge --check` warns about a link from a note to a file in the realm that does not exist, and about an
+evidence folder whose id is no note of the project, such as the folder of a note that was merged or deleted:
+rename the folder or delete it. `muspel issue transfer` moves the evidence folders a note owns to the new project,
+renamed to its new number, and rewrites every link to them. `muspel issue merge` keeps the links of the text it
+moves working.
+
+muspel never runs tests or benches, and it does not copy files into the realm: write evidence where it belongs from
+the start. Large or generated files, such as traces and images, are kept out of git by the realm's own
+`.gitignore`.
+
 ## Linked issues and pull requests
 
 `muspel forge --fetch` first reads the state of every URL that an open note links to, in `blocked_by` or
@@ -661,7 +698,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 
 When the realm sits inside a larger git repository, commit only the files a command changed. `forge`,
 `issue transfer`, `issue edit`, `delete` and `merge` take `--json` and list them as absolute paths, in `written` and `removed`,
-ready to name after `git commit --`:
+ready to name after `git commit --`. Files git ignores are left out, so every listed path can be committed:
 
 ```sh
 $ muspel issue transfer web:4 shop --json

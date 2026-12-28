@@ -40,9 +40,10 @@ from muspel.render import (
     rebase_links,
     resolve_ref,
 )
-from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
+from muspel.repo import checkout_remote, checkout_repo, checkout_top, ignored, remote_id
 from muspel.scoring import DERIVED
 from muspel.tree import (
+    EVIDENCE_DIR,
     PROJECT_FILE,
     PROJECT_KEYS,
     MuspelError,
@@ -1183,7 +1184,14 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     name = issue.path.name.removeprefix(f"{issue.id}-") if issue.id else issue.path.name
     new = _free_path((tree.project_dir(project) / "issues" / f"{number}-{name}").resolve())
 
+    folders = _evidence_folders(tree, issue)
+    targets = {f: tree.project_dir(project) / EVIDENCE_DIR / f"{number}-{f.name.partition('-')[2]}" for f in folders}
+    taken = [t for t in targets.values() if t.exists()]
+    if taken:
+        raise MuspelError(f"{taken[0].relative_to(tree.root)} exists; rename it before the transfer")
     _move_note(tree, old, new, touched, ref=f"{project}:{number}")
+    for folder, target in targets.items():
+        _move_folder(tree, folder, target, touched)
     _set_id(new, number)
     _take_ids(tree, project, number + 1)
 
@@ -1200,6 +1208,47 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     if project != SHARED:
         remove_fields(new, ["projects"])
     return new
+
+
+def _evidence_folders(tree, issue):
+    """The `<id>-<topic>` folders in the issue's project's evidence/: the evidence the issue owns."""
+    folder = tree.project_dir(issue.project) / EVIDENCE_DIR
+    if not issue.id or not folder.is_dir():
+        return []
+    return [
+        entry.resolve()
+        for entry in sorted(folder.iterdir())
+        if entry.is_dir() and entry.name.startswith(f"{issue.id}-")
+    ]
+
+
+def _move_folder(tree, old, new, touched):
+    """Move the folder old to new and rewrite every link in the realm into it. Markdown files inside keep their
+    links to each other and to the rest of the realm."""
+    old, new = old.resolve(), new.resolve()
+    inside = [old, *sorted(p.resolve() for p in old.rglob("*"))]
+    mapping = {path: new / path.relative_to(old) for path in inside}
+    new.parent.mkdir(parents=True, exist_ok=True)
+    old.rename(new)
+    files = [path for path, moved in mapping.items() if moved.is_file()]
+    skip = ignored(tree.root, [*files, *(mapping[path] for path in files)])
+    for path in files:
+        moved = mapping[path]
+        if path not in skip:
+            touched.remove(path)
+        if moved not in skip:
+            touched.write(moved)
+        if moved.suffix == ".md":
+            text = rebase_links(moved.read_text(), path.parent, moved.parent)
+            moved.write_text(_rewrite_links(text, moved.parent, mapping))
+    for md in sorted(tree.root.rglob("*.md")):
+        if md.resolve().is_relative_to(new):
+            continue
+        text = md.read_text()
+        rewritten = _rewrite_links(text, md.parent, mapping)
+        if rewritten != text:
+            md.write_text(rewritten)
+            touched.write(md)
 
 
 def remove_fields(path, keys):

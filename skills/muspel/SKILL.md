@@ -28,6 +28,8 @@ projects/<project>/ROADMAP.md   generated: the project's Drafts, Now, Next and B
 projects/<project>/HISTORY.md   generated: closed issues of the last retention_days
 projects/<project>/issues/*.md  the issue notes: bugs, features, tasks, epics, and drafts
 projects/<project>/participants/*.md  the project's own participants, named <project>:<name>
+projects/<project>/evidence/    records our work produced: `<id>-<topic>/` owned by note <id>, or `<topic>/`
+projects/<project>/references/  external material: datasheets, specs, standards, design documents
 projects/shared/                issues with no project, or with several
 projects/shared/boundaries/*.md       boundaries: what projects and participants share
 projects/shared/participants/*.md     participants shared across projects
@@ -347,6 +349,31 @@ about a change. The README's Boundaries section has the details.
 - `forge --check` warns where a consumer is likely missing: a boundary with no providers or consumers, a
   participant on no boundary, a project provider without the project consumer its sibling has. Tell the user; they
   add the consumer or keep the warning. Never silence it by removing a declaration.
+
+## Evidence and references
+
+Write evidence where it belongs from the start, never in a folder outside the realm. A note lists its evidence
+under `## Evidence`, one line per item: level, date and where seen, the claim, the reference.
+
+| Kind | Write it as | Supports |
+|---|---|---|
+| Code | A line: repo, commit, `path:line`, a short quote if it helps. Never a copied snippet | `static` |
+| Document: datasheet, spec, standard, design doc | A line: document, revision, section, page, the quote; link the copy in `references/` when there is one | `static` |
+| Run record: log, trace, bench result, photo | Files in `projects/<p>/evidence/<id>-<topic>/`, with the script or steps that made them | `observed`; `reproduced` when the script or steps repeat it |
+| Field report: crash report, support ticket, a colleague's report | A line with the link and date | `observed` |
+| Analysis | A `.md` file in `evidence/`, citing the items above | Only what it cites |
+
+```markdown
+- observed 2026-12-20, bench unit 3, firmware 2.4.1: webhooks stop after 30 s: [run.log](../evidence/14-retry-timeout/run.log)
+```
+
+- Name an evidence folder `<id>-<topic>` after the note that produced it; other notes link to it. Use a topic-only
+  name only for material no single note owns.
+- Put external documents in `projects/<p>/references/`, or `projects/shared/references/` when several projects use
+  them, named by document and revision. Keep a copy only when the source can change or disappear.
+- Before filing upstream, state each record's result in the issue text: reviewers cannot open the realm.
+- When `forge` warns about an evidence folder whose id is no note, ask the user whether to rename it to the note
+  that now holds the work or delete it.
 
 ## Findings
 

@@ -17,7 +17,8 @@ copied from a real realm.
 - muspel is opinionated: field names, statuses, plans, scoring models and the realm layout are fixed. An option is
   added only when users ask for it, because every option is one more branch the skill has to handle.
 - muspel manages a thing only if it has a lifecycle and gains from ranking, an index or consistency checks.
-  Guidelines and reference material stay plain markdown that muspel ignores.
+  Guidelines stay plain markdown that muspel ignores. Evidence and reference material live in the realm, in each
+  project's `evidence/` and `references/`; muspel checks only the links to them and moves evidence with its note.
 - muspel stays inside its own realm. It writes nothing outside the realm and its user config, and its hooks never
   change the user's own Claude Code permissions. A hook that made Claude ask before `gh issue create` was reverted
   for that reason.

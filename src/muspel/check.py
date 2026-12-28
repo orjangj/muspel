@@ -25,7 +25,7 @@ from muspel.model import (
 from muspel.render import MD_LINK
 from muspel.repo import is_repo_id
 from muspel.scoring import DERIVED, OLD_SCORE_KEYS, OLD_SCORE_VALUES
-from muspel.tree import CONFIG_FILE, PROJECT_FILE
+from muspel.tree import CONFIG_FILE, EVIDENCE_DIR, PROJECT_FILE
 from muspel.upstream import GITHUB, shape_problem
 
 # A line of a bug's Symptom that names the actual or the expected behaviour: "- Observed: …", "**Expected:** …".
@@ -429,16 +429,35 @@ CODE = re.compile(r"^```.*?^```|`[^`\n]*`", re.M | re.S)
 
 
 def _broken_links(note_path, root):
-    """Warnings for relative links in a note to .md files inside the tree that do not exist. URLs and links that leave
-    the tree are not checked: muspel stays inside its tree."""
+    """Warnings for relative links in a note to files inside the tree that do not exist: notes, evidence and
+    references. URLs and links that leave the tree are not checked: muspel stays inside its tree."""
     found = []
     prose = CODE.sub("", note_path.read_text())
     for target in dict.fromkeys(m.group(1).split("#")[0] for m in MD_LINK.finditer(prose)):
-        if "://" in target or target.startswith(("/", "mailto:")) or not target.endswith(".md"):
+        if not target or "://" in target or target.startswith(("/", "mailto:")):
             continue
         resolved = (note_path.parent / target).resolve()
         if resolved.is_relative_to(root) and not resolved.exists():
             found.append(Finding(note_path, "warning", f"links to {target}, which does not exist"))
+    return found
+
+
+OWNED = re.compile(r"(\d+)-")
+
+
+def _evidence_warnings(tree, name):
+    """Warnings for folders in a project's evidence/ named `<id>-<topic>` whose id is no note of the project. A
+    folder without an id holds evidence that no single note owns."""
+    folder = tree.project_dir(name) / EVIDENCE_DIR
+    if not folder.is_dir():
+        return []
+    ids = {note.id for note in [*tree.issues(), *tree.epics()] if note.project == name}
+    found = []
+    for entry in sorted(folder.iterdir()):
+        match = OWNED.match(entry.name)
+        if entry.is_dir() and match and int(match.group(1)) not in ids:
+            message = f"names note {match.group(1)}, which {name} does not have; rename it or delete it"
+            found.append(Finding(entry, "warning", message))
     return found
 
 
@@ -482,6 +501,7 @@ def check_tree(tree, today):
         findings += _broken_links(note.path, root)
     for name in projects:
         project_file = tree.project_dir(name) / PROJECT_FILE
+        findings += _evidence_warnings(tree, name)
         findings += [Finding(project_file, "error", problem) for problem in metas[name]["problems"]]
         findings += [Finding(project_file, "warning", warning) for warning in metas[name]["warnings"]]
         findings += [

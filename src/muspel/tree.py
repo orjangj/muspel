@@ -256,6 +256,7 @@ def project_frontmatter(description, repos, uses=(), next_id=None):
 
 
 PROJECT_FILE = "PROJECT.md"
+EVIDENCE_DIR = "evidence"  # a project's records: `<id>-<topic>/` folders owned by note <id>, and topic folders
 
 
 def project_text(name, description, repos):
