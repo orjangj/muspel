@@ -3,6 +3,7 @@
 Edges come from the boundary files (each provider to each consumer) and from each project's `uses` (the used repo
 to the project, a `code` edge named after the repo). A part hop goes from a repo to the project or participant
 whose `repos` list it. `consumers` walks provider to consumer and part to whole; `providers` walks the other way.
+A change goes on through `code` edges and part hops and stops after the first edge of another class.
 """
 
 from dataclasses import dataclass
@@ -74,51 +75,82 @@ class Walk:
     reached: list  # (participant, depth, paths, also_via): paths lists of Hop, also_via (from, boundary) pairs
 
 
+def carries(hop):
+    """A part hop or a `code` edge: the far side builds in what changed, so the change goes on from there."""
+    return hop.kind == "part" or hop.cls == "code"
+
+
+def may_take(hop, crossed, direction):
+    """Whether a path that has `crossed` its one boundary of another class than `code` may take the hop. Read in
+    the change's direction, a path is code edges and part hops, then at most one other boundary, then part hops: a
+    change stops at the participants that rely on it. `providers` walks the same paths from the other end."""
+    if not crossed:
+        return True
+    return hop.kind == "part" or (direction == PROVIDERS and carries(hop))
+
+
+def crosses(hop, crossed, direction):
+    if direction == CONSUMERS:
+        return crossed or not carries(hop)
+    return crossed or hop.kind == "edge"
+
+
 def walk(graph, start, direction, depth_limit=None, boundary=None):
-    """Breadth-first from start. Each reached participant gets the shortest path through each boundary it is
-    reached by, and the other participants a hop into it comes from. Among paths of one length, the one from the
-    first participant by id is shown. From a boundary, the first step follows only its edges."""
+    """Breadth-first from start, along the paths `may_take` allows. Each reached participant gets the shortest path
+    through each boundary it is reached by, and the other participants a hop into it comes from. Among paths of one
+    length, the one from the first participant by id is shown. From a boundary, the first step follows only its
+    edges."""
     out = {}
     for hop in hops(graph):
         source, _ = hop.ends(direction)
         out.setdefault(source, []).append(hop)
     start = list(dict.fromkeys(start))
-    paths = {s: [] for s in start}
-    nodes = {s: {s} for s in start}
-    order, frontier, depth = list(start), list(start), 0
+    # A state is (participant, crossed): a participant reached past the end of one path may be walked on from
+    # another that has not crossed yet.
+    paths = {(s, False): [] for s in start}
+    nodes = {(s, False): {s} for s in start}
+    order, frontier, depth = list(paths), list(paths), 0
 
-    def steps(node):
+    def steps(state):
+        node, crossed = state
         first = node in start and boundary is not None
-        return [h for h in out.get(node, []) if not first or (h.kind == "edge" and h.boundary == boundary)]
+        return [
+            h
+            for h in out.get(node, [])
+            if may_take(h, crossed, direction) and (not first or (h.kind == "edge" and h.boundary == boundary))
+        ]
 
     while frontier and (depth_limit is None or depth < depth_limit):
         following = []
-        for node in frontier:
-            for hop in steps(node):
+        for state in frontier:
+            for hop in steps(state):
                 _, target = hop.ends(direction)
-                if target not in paths:
-                    paths[target] = paths[node] + [hop]
-                    nodes[target] = nodes[node] | {target}
-                    following.append(target)
-                    order.append(target)
+                after = (target, crosses(hop, state[1], direction))
+                if target not in start and after not in paths and target not in nodes[state]:
+                    paths[after] = paths[state] + [hop]
+                    nodes[after] = nodes[state] | {target}
+                    following.append(after)
+                    order.append(after)
         frontier, depth = following, depth + 1
     reached = []
-    for target in order[len(start) :]:
+    for target in dict.fromkeys(node for node, _ in order[len(start) :]):
         ways, into = {}, []
-        for node in order:
-            if len(paths[node]) >= (depth_limit or float("inf")) or target in nodes[node]:
+        for state in order:
+            if len(paths[state]) >= (depth_limit or float("inf")) or target in nodes[state]:
                 continue
-            for hop in steps(node):
+            for hop in steps(state):
                 if hop.ends(direction)[1] != target:
                     continue
+                node = state[0]
                 into.append((node, hop))
-                rank = (len(paths[node]) + 1, node)
+                rank = (len(paths[state]) + 1, node)
                 if hop.key() not in ways or rank < ways[hop.key()][0]:
-                    ways[hop.key()] = (rank, node, paths[node] + [hop])
+                    ways[hop.key()] = (rank, node, paths[state] + [hop])
         shown = [ways[key][2] for key in sorted(ways)]
         chosen = {(ways[key][1], key) for key in ways}
         also = sorted({(node, hop.key()) for node, hop in into} - chosen, key=lambda pair: (pair[1], pair[0]))
-        reached.append((target, len(paths[target]), shown, also))
+        depth = min(len(paths[state]) for state in paths if state[0] == target)
+        reached.append((target, depth, shown, also))
     reached.sort(key=lambda row: (row[1], row[0]))
     return Walk(start, direction, depth_limit, reached)
 

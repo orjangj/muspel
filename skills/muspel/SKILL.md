@@ -340,7 +340,9 @@ about a change. The README's Boundaries section has the details.
   is a `data` change even when the wire format stays.
 - `muspel graph consumers <participant> --json` lists what a change reaches, with the path to each;
   `muspel graph providers <participant> --json` lists what a participant relies on. `--depth 1` gives the direct
-  ones, `--boundary NAME` starts at a boundary. Pass the `warnings` of the output on to the user. Before a fix
+  ones, `--boundary NAME` starts at a boundary. A change goes on through `code` boundaries and repos and stops at
+  the first boundary of another class; when a consumer must change its own interfaces in answer, run the walk again
+  from it. Pass the `warnings` of the output on to the user. Before a fix
   direction for a change in a provider, follow Change impact analysis under Workflows.
 - `forge --check` warns where a consumer is likely missing: a boundary with no providers or consumers, a
   participant on no boundary, a project provider without the project consumer its sibling has. Tell the user; they

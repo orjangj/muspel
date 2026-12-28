@@ -142,6 +142,43 @@ class ConsumersTest(GraphTestCase):
         self.assertIn(["2", "end-users", "ui", API_REPO, "─api→", "web", "─ui→", "end-users"], rows)
         self.assertEqual([row[0] for row in rows], sorted(row[0] for row in rows))
 
+    def test_a_boundary_of_another_class_than_code_ends_the_path(self):
+        self.write("projects/shared/participants/support.md", "# Support\n")
+        tickets = "projects/shared/boundaries/tickets.md"
+        self.boundary(tickets, **{"class": "service", "providers": ["end-users"], "consumers": ["support"]})
+
+        self.assertNotIn("support", self.reached(self.json("consumers", "web")))
+        self.assertIn("support", self.reached(self.json("consumers", "end-users")))
+
+    def test_a_code_edge_carries_the_change_on(self):
+        doc = self.json("consumers", "api")
+
+        self.assertEqual(self.reached(doc)["end-users"]["depth"], 2)
+
+    def test_a_part_hop_after_the_end_names_the_whole_and_goes_no_further(self):
+        self.write("projects/shared/participants/support.md", "# Support\n")
+        orders = "projects/shared/boundaries/orders.md"
+        self.boundary(orders, **{"class": "protocol", "providers": ["web"], "consumers": ["github.com/acme/shop"]})
+        invoices = "projects/shared/boundaries/invoices.md"
+        self.boundary(invoices, **{"class": "data", "providers": ["shop"], "consumers": ["support"]})
+
+        reached = self.reached(self.json("consumers", "web"))
+
+        part = {"hop": "part", "part": "github.com/acme/shop", "whole": "shop"}
+        self.assertEqual(reached["shop"]["paths"][0][-1], part)
+        self.assertNotIn("support", reached)
+
+    def test_a_participant_first_reached_past_the_end_is_walked_on_from_a_later_open_path(self):
+        self.write("projects/shared/participants/support.md", "# Support\n")
+        status = "projects/shared/boundaries/status.md"
+        self.boundary(status, **{"class": "service", "providers": ["github.com/acme/api"], "consumers": ["web"]})
+        help_ = "projects/shared/boundaries/help.md"
+        self.boundary(help_, **{"class": "data", "providers": ["web"], "consumers": ["support"]})
+
+        reached = self.reached(self.json("consumers", "api"))
+
+        self.assertEqual(reached["support"]["paths"][0][0]["boundary"], "api")
+
     def test_a_two_way_boundary_ends_the_walk(self):
         sync = "projects/shared/boundaries/sync.md"
         self.boundary(sync, **{"class": "protocol", "providers": ["web", "shop"], "consumers": ["web", "shop"]})
@@ -187,6 +224,24 @@ class ProvidersTest(GraphTestCase):
         web_repo = "github.com/acme/web"
         self.assertIn(["2", web_repo, "part", "end-users", "←ui─", "web", "⊃", web_repo], rows)
         self.assertEqual(err.splitlines()[0], "end-users relies on 3 participants")
+
+    def test_providers_cross_one_boundary_of_another_class_next_to_the_start_only(self):
+        self.write("projects/shared/participants/support.md", "# Support\n")
+        tickets = "projects/shared/boundaries/tickets.md"
+        self.boundary(tickets, **{"class": "service", "providers": ["support"], "consumers": ["web"]})
+
+        reached = self.reached(self.json("providers", "end-users"))
+
+        self.assertIn(API_REPO, reached)
+        self.assertNotIn("support", reached)
+
+    def test_providers_of_a_project_cross_its_repos_then_one_boundary(self):
+        orders = "projects/shared/boundaries/orders.md"
+        self.boundary(orders, **{"class": "protocol", "providers": ["web"], "consumers": ["github.com/acme/shop"]})
+
+        reached = self.reached(self.json("providers", "shop"))
+
+        self.assertEqual([hop["hop"] for hop in reached["web"]["paths"][0]], ["part", "edge"])
 
 
 class GraphErrorsTest(GraphTestCase):

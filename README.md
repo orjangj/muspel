@@ -562,9 +562,8 @@ projects/shared/participants/mobile-app.md: warning: on no boundary
 It also warns about a boundary with no providers or no consumers. Add the missing consumer, or leave the warning if
 the gap is real: the warning stays as a reminder.
 
-`muspel graph consumers` lists what a change reaches, all the way down: the consumers of everything the start
-provides, then the consumers of what they provide, and so on. A project's `uses` count as `code` boundaries, named
-after the used repo, and a repo reaches the project whose `repos` list it:
+`muspel graph consumers` lists what a change reaches. A project's `uses` count as `code` boundaries, named after
+the used repo, and a repo reaches the project whose `repos` list it:
 
 ```sh
 $ muspel graph consumers api
@@ -581,8 +580,14 @@ boundaries gets two rows, and DEPTH is the number of hops in that row's path. `(
 boundary; `--json` names it. `--depth 1` stops at the direct consumers, and
 `--boundary checkout` starts at a boundary's providers instead of at a participant.
 
-`muspel graph providers` walks the other way: what a participant relies on, and what that relies on. A project
-reaches its repos, and from them what they build on.
+A change goes on through what builds it in and stops at what only relies on it. `web` builds in `api`'s code, so
+a change in `api` is a change in `web`, and the walk goes on to `web`'s consumers. `end-users` only see `web`'s
+screens, so the path ends there: what end users provide is not walked. Read in the change's direction, a path is
+`code` boundaries and part hops, then at most one boundary of another class. A part hop after it still names the
+project that owns a reached repo. When a consumer changes its own interfaces in answer, walk again from it.
+
+`muspel graph providers` walks the same paths from the other end: what a participant relies on directly, then the
+code that builds into those. A project reaches its repos, and from them what they build on.
 
 A path never visits a participant twice, so a boundary both sides of which are the same projects ends the walk.
 
