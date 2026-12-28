@@ -251,6 +251,28 @@ class EpicCommandTest(EpicTestCase):
         self.assertEqual(self.meta(epic)["status"], "done")
         self.assertIn('api: "Hash passwords" is still open', out)
 
+    def test_epic_close_adds_an_outcome_section(self):
+        epic = self.epic("Login rework")
+
+        self.cli_ok("issue", "close", str(epic))
+
+        self.assertIn("\n## Outcome\n", epic.read_text())
+
+    def test_epic_close_wontfix_adds_no_outcome_section(self):
+        epic = self.epic("Login rework")
+
+        self.cli_ok("issue", "close", str(epic), "--wontfix")
+
+        self.assertNotIn("## Outcome", epic.read_text())
+
+    def test_check_warns_on_a_done_epic_without_outcome(self):
+        epic = self.epic("Login rework")
+        epic.write_text(epic.read_text().replace("status: open", "status: done"))
+
+        _, out, err = self.run_cli("forge", "--check")
+
+        self.assertIn("done but no ## Outcome section", out + err)
+
     def test_epic_reopen_sets_open(self):
         epic = self.epic("Login rework")
         self.cli_ok("issue", "close", str(epic))

@@ -69,7 +69,7 @@ score:                    # three WSJF inputs; time_criticality comes from due. 
   `projects/<p>/` belongs to `<p>` and keeps `projects: []`. A note in `projects/shared/` lists `projects: []` or
   at least two projects. One project means it belongs in that project's folder.
 - Change status with `muspel issue close` and `muspel issue reopen`, not by hand: they also set `since`. A done issue's
-  `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
+  or epic's `## Outcome` holds one or two lines on what changed, written for someone who did not follow the work.
 - Every issue and epic says what is true when it is done, in `## Done when`, before it gets a score.
   Write a state someone can check: "`muspel issue list --json` prints a `due` field for every issue", not "work on
   due dates". A bug states it in Symptom and Trigger instead: the actual and the expected behaviour, one line

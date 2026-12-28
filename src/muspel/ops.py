@@ -795,6 +795,8 @@ def close_epic(epic, today, wontfix=False):
     if not epic.is_open:
         raise MuspelError(f"{epic.path.name} is already {epic.status}")
     set_fields(epic.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
+    if not wontfix:
+        _add_outcome(epic.path)
 
 
 def reopen_epic(epic, today):
@@ -946,8 +948,14 @@ def close_issue(issue, today, wontfix=False):
             "or close it with --wontfix"
         )
     set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
-    if not wontfix and not re.search(r"^## Outcome\s*$", issue.path.read_text(), re.M):
-        issue.path.write_text(issue.path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
+    if not wontfix:
+        _add_outcome(issue.path)
+
+
+def _add_outcome(path):
+    """Add an empty `## Outcome` section to the note at path, unless it has one."""
+    if not re.search(r"^## Outcome\s*$", path.read_text(), re.M):
+        path.write_text(path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
 
 
 def reopen_issue(issue, today):

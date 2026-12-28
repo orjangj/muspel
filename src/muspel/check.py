@@ -480,6 +480,8 @@ def check_tree(tree, today):
         known = {*KEYS, "__error__"}
         findings += [Finding(epic.path, "warning", unknown_key(k, KEYS)) for k in epic.meta if k not in known]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
+        if epic.status == "done" and not section(epic.body, "Outcome"):
+            findings.append(Finding(epic.path, "warning", "done but no ## Outcome section"))
     findings += [
         Finding(p, "error", f"epics live in issues/ as `type: {EPIC}`; move this realm with scripts/migrate_realm.py")
         for p in tree.old_epic_files()

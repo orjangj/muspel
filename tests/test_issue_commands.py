@@ -176,7 +176,6 @@ class AnyNoteTest(IssueCommandsTestCase):
         out = self.ok("issue", "close", "api:1")
 
         self.assertIn('api: "Child" is still open', out)
-        self.assertNotIn("## Outcome", (self.root / "projects/api/issues/1-rework.md").read_text())
 
     def test_issue_close_on_a_draft_without_a_type_is_refused(self):
         path = self.new("Idea")

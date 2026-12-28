@@ -485,7 +485,7 @@ under an important epic does not jump ahead of a larger, more valuable one elsew
 
 The roadmaps list open epics under Epics, after Backlog, by priority, then by due date, then by title. An epic
 without its score is a draft, listed under Drafts until it is scored. A Done column shows progress, such as `1/3`. `muspel history` groups closed issues by epic. Closing an epic lists the
-children still open, and closes it anyway.
+children still open, closes it anyway, and adds an empty `## Outcome` section, as it does for an issue.
 
 An issue's `parent` is always an epic.
 
