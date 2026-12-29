@@ -327,9 +327,14 @@ for work in progress and `--plan next` for what comes next. For repos on github.
 and writes nothing, so fix each one and run it again. After the files it
 rewrote, it prints one line per rank change (`api: "Title" next:2 -> now:1`, `new -> backlog:3`, `now:1 -> done`).
 Tell the user those lines, or that no rank moved. The Stop hook sends you back when you forget.
-When the realm sits in a larger git repo and you commit it, name exactly the files your commands changed: run
-`forge`, `issue transfer`, `issue edit`, `delete` and `merge` with `--json` and take the paths from `written` and
-`removed`, plus the notes you edited yourself.
+Give `forge -m "<why>"` the reason for the turn's changes, such as "Record the decisions of the api review"; it
+goes in the body of the snapshots it takes.
+
+**Snapshots.** A realm made by `muspel realm init` keeps snapshots: muspel commits each command's files, your hand
+edits at the end of each turn, and edits made outside muspel at the next `forge`. Never commit in such a realm
+yourself. A realm without snapshots that sits in a larger git repo is committed by hand: name exactly the files
+your commands changed, from `written` and `removed` in each writing command's `--json`, plus the notes you edited
+yourself.
 
 ## Boundaries
 
@@ -391,12 +396,15 @@ up during any work, not only planning.
 
 ## Hooks
 
-The plugin runs three hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
+The plugin runs four hooks. Each does nothing when `muspel` is not on `PATH`; then tell the user to install it
 (`uv tool install git+https://github.com/orjangj/muspel`).
 
 - `muspel hook session-start` adds the realm, the current repo's project and its Now list, the boundaries it
   provides with their direct consumers, and the findings rule to the session. When it names boundaries, follow
   Change impact analysis before you choose a fix direction for a change here.
 - `muspel hook post-edit` reports errors in the note just edited, and edits inside a generated block or
-  `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead.
+  `HISTORY.md`; fix the note, or undo the edit and change the issue notes instead. In a realm with snapshots it
+  also notes the file for the turn's snapshot.
 - `muspel hook stop` reports roadmaps that are out of date; run `muspel forge` and pass on the rank changes it prints.
+  Otherwise it commits the turn's hand edits as one snapshot.
+- `muspel hook session-end` commits the hand edits the session left, such as those of an interrupted turn.

@@ -4,10 +4,10 @@ import datetime
 import json
 import os
 import re
-import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from muspel import files
 from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
@@ -702,11 +702,11 @@ def generate(tree, today, check=False, prune=False):
             moves += _moves(name, old, _rows(outputs[roadmap], roadmap.parent), notes)
     if not check:
         for path in deleted:
-            path.unlink()
+            files.remove(path)
             for folder in evidence[path]:
-                shutil.rmtree(folder)
+                files.remove(folder)
         for path in changed:
-            path.write_text(outputs[path])
+            files.write_text(path, outputs[path])
     return Generated(changed, deleted, moves, numbered, renamed, linked_from, repaired, evidence, removed)
 
 

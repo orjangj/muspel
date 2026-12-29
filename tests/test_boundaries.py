@@ -19,7 +19,7 @@ def frontmatter(**fields):
 class BoundaryTestCase(CliTestCase):
     def setUp(self):
         super().setUp()
-        self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 0)
+        self.assertEqual(self.run_cli("realm", "init", "--no-snapshots", str(self.root))[0], 0)
         self.project("api", "github.com/acme/api")
         self.project("web", "github.com/acme/web")
         self.write(END_USERS, "# End users\n\nPeople who use the shop. Tell support.\n")

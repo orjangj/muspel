@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel import snapshot
+from muspel import files, snapshot
 from muspel.errors import MuspelError
 from muspel.model import (
     EPIC,
@@ -109,7 +109,7 @@ def write_user_config(config_home, config):
             lines.append(f"{json.dumps(tilde(folder))} = {{ realm = {tree}, project = {name} }}")
     path = user_config_path(config_home)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n")
+    files.write_text(path, "\n".join(lines) + "\n")
 
 
 def _home(config_home):
@@ -272,11 +272,13 @@ def init_tree(root, config_home=None):
     if root.exists() and any(root.iterdir()):
         raise MuspelError(f"{root} is not empty and is not a realm; give a new or empty folder")
     root.mkdir(parents=True, exist_ok=True)
-    (root / CONFIG_FILE).write_text(DEFAULT_TOML)
-    (root / "ROADMAP.md").write_text(f"# Roadmap\n\n{BEGIN}\n{END}\n")
+    files.write_text(root / CONFIG_FILE, DEFAULT_TOML)
+    files.write_text(root / "ROADMAP.md", f"# Roadmap\n\n{BEGIN}\n{END}\n")
     shared = root / "projects" / SHARED
     (shared / "issues").mkdir(parents=True)
-    (shared / PROJECT_FILE).write_text(project_text(SHARED, "Issues that belong to no project, or to several.", []))
+    files.write_text(
+        (shared / PROJECT_FILE), project_text(SHARED, "Issues that belong to no project, or to several.", [])
+    )
     set_realm(root, config_home)
     return root
 
@@ -519,5 +521,5 @@ def add_project(tree, name, description, repos=()):
         raise MuspelError(f"project '{name}' exists")
     folder = tree.project_dir(name)
     (folder / "issues").mkdir(parents=True, exist_ok=True)
-    (folder / PROJECT_FILE).write_text(project_text(name, description, list(repos)))
+    files.write_text(folder / PROJECT_FILE, project_text(name, description, list(repos)))
     return folder

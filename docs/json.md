@@ -591,6 +591,11 @@ nothing and `check` is `true`.
 `forge` checks the notes first. `issues` counts the notes it read, and `findings` gives each error and warning with its level. An error, or with `--strict` a warning, stops
 it: it then writes nothing, `check` is `true` and it exits with 1.
 
+`snapshots` lists the snapshots `forge` took, oldest first, each with its `commit` and `subject`: the hand edits
+of the session that runs it, then edits made outside muspel, then the files it wrote. It is `null` when the realm
+keeps no snapshots or when `forge` wrote nothing because of `--check` or an error. A snapshot that failed is left
+out, with a warning on stderr.
+
 ```console
 $ muspel forge --json
 {
@@ -679,7 +684,8 @@ $ muspel forge --json
     "~/notes/projects/web/HISTORY.md",
     "~/notes/ROADMAP.md"
   ],
-  "removed": []
+  "removed": [],
+  "snapshots": null
 }
 ```
 
@@ -780,12 +786,19 @@ $ muspel forge --prune --json
   ],
   "removed": [
     "~/notes/projects/shop/issues/6-drop-the-old-export.md"
-  ]
+  ],
+  "snapshots": null
 }
 ```
 
 `muspel issue transfer` gives the note's new path. `muspel issue edit` gives the note's path, which does not change:
 the note is edited in place, also when `--type epic` makes it an epic.
+
+Every other command that writes gives the same `path`, `written` and `removed` with `--json`: `issue new` the new
+note, which also writes the project's `PROJECT.md` to count ids; `issue close` and `issue reopen` the note;
+`project add` the project's folder, `project edit` its `PROJECT.md`. `issue close` adds `unblocked`, the paths of
+the issues the close unblocks, or for an epic `open_children`, the paths of its open issues. `project link` gives
+`linked`, what it linked, in place of `path`.
 
 ```console
 $ muspel issue transfer web:1 shop --json

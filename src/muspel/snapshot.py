@@ -5,8 +5,10 @@ unstaged. Only the paths a snapshot commits are brought in line with the new HEA
 """
 
 import os
+import re
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,9 +19,9 @@ FALLBACK_NAME = "muspel"
 FALLBACK_EMAIL = "muspel@localhost"
 
 
-def _run(root, *args, env=None, check=True):
+def _run(root, *args, env=None, check=True, input=None):
     try:
-        result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, env=env)
+        result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, env=env, input=input)
     except OSError as err:
         raise MuspelError(f"git is needed for the realm's snapshots: {err}") from None
     if check and result.returncode != 0:
@@ -67,6 +69,132 @@ def init_repo(root):
     _run(root, "init", "-q")
 
 
+def enabled(root):
+    """Whether the realm at root keeps snapshots: it is the top of a git repo that has committed its muspel.toml."""
+    root = Path(root)
+    return (root / ".git").exists() and is_tracked(root, "muspel.toml")
+
+
+# Notes a snapshot names in its subject; the rest are counted.
+NAMED_NOTES = 3
+NOTE_FILE = re.compile(r"^(\d+)-")
+
+
+def note_ref(path):
+    """The reference of the note at path, relative to the realm root: `api:12`; None for any other file."""
+    parts = Path(path).parts
+    match = NOTE_FILE.match(parts[-1]) if len(parts) == 4 and parts[0] == "projects" and parts[2] == "issues" else None
+    return f"{parts[1]}:{match[1]}" if match and parts[-1].endswith(".md") else None
+
+
+def message(command, paths, body=(), session=None):
+    """A snapshot's message: the command and the notes it touched, `issue close: api:12`; body lines, such as the
+    command line; the session as a trailer."""
+    refs = list(dict.fromkeys(ref for ref in map(note_ref, paths) if ref))
+    named = ", ".join(refs[:NAMED_NOTES])
+    if len(refs) > NAMED_NOTES:
+        named += f" and {len(refs) - NAMED_NOTES} more"
+    lines = [f"{command}: {named}" if named else command]
+    if body:
+        lines += ["", *body]
+    if session:
+        lines += ["", f"Session: {session}"]
+    return "\n".join(lines)
+
+
+# A session's pending list older than this belongs to a session that ended without saying so; `forge` takes its
+# files as edits outside muspel.
+PENDING_DAYS = 1
+
+
+def _pending_dir(root):
+    return Path(root) / ".git" / "muspel" / "pending"
+
+
+def add_pending(root, session, path):
+    """Note that session edited path (relative to root) by hand; the end of its turn commits it."""
+    folder = _pending_dir(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / session, "a") as out:
+        out.write(f"{path}\n")
+
+
+def _read_paths(path):
+    try:
+        return list(dict.fromkeys(line for line in path.read_text().splitlines() if line))
+    except OSError:
+        return []
+
+
+def commit_pending(root, session, body=()):
+    """Commit the files session edited by hand as one snapshot. Returns its SHA, or None.
+
+    The list is moved aside first, so an edit the session records meanwhile starts a new list instead of being
+    dropped with this one."""
+    folder = _pending_dir(root)
+    path = folder / session
+    taking = folder / f"{session}.taking"
+    if path.exists():
+        if taking.exists():
+            _append(taking, path)
+        else:
+            path.rename(taking)
+    paths = _read_paths(taking)
+    if not paths:
+        return None
+    sha = commit(root, paths, message("edit", paths, body, session=session))
+    taking.unlink()
+    return sha
+
+
+def _append(target, source):
+    with open(target, "a") as out:
+        out.write(source.read_text())
+    source.unlink()
+
+
+def _stale(path, now):
+    try:
+        return now - path.stat().st_mtime >= PENDING_DAYS * 86400
+    except OSError:  # a session committed and removed its list meanwhile
+        return None
+
+
+def drop_stale(root, now=None):
+    """Remove the pending lists of sessions that ended without saying so, once `forge` has committed their files."""
+    now = now or time.time()
+    folder = _pending_dir(root)
+    for path in folder.iterdir() if folder.is_dir() else []:
+        if _stale(path, now):
+            path.unlink(missing_ok=True)
+
+
+def claimed(root, now=None):
+    """The paths that sessions edited and will commit at the end of their turn."""
+    now = now or time.time()
+    folder = _pending_dir(root)
+    if not folder.is_dir():
+        return set()
+    return {line for path in folder.iterdir() if _stale(path, now) is False for line in _read_paths(path)}
+
+
+def unclaimed(root, claimed_paths):
+    """Files changed in the working tree that nobody staged and no session claims: edits made outside muspel, such
+    as in an editor."""
+    out = _run(root, "status", "--porcelain=v1", "-z", "--untracked-files=all").stdout.split("\0")
+    paths = []
+    entries = iter(out)
+    for entry in entries:
+        if not entry:
+            continue
+        staged, path = entry[0], entry[3:]
+        if staged == "R":
+            next(entries, None)
+        if staged in (" ", "?") and path not in claimed_paths:
+            paths.append(path)
+    return paths
+
+
 def _identity_env(root):
     """The environment for a commit: the user's git identity when git has one, muspel's otherwise."""
     env = dict(os.environ)
@@ -82,34 +210,91 @@ def _head(root):
     return _out(root, "rev-parse", "-q", "--verify", "HEAD")
 
 
+class Moved(MuspelError):
+    """HEAD moved on while a snapshot was built: another session committed in between."""
+
+
 def advance(root, tree, parent, message):
     """Commit tree on top of parent and move the branch to it, only if HEAD is still parent. Returns the new SHA."""
     args = ["commit-tree", tree, "-m", message] + (["-p", parent] if parent else [])
     sha = _run(root, *args, env=_identity_env(root)).stdout.strip()
     ref = _out(root, "symbolic-ref", "-q", "HEAD")
     if not ref:
-        raise MuspelError(f"HEAD in {root} is detached; no snapshot taken")
+        raise MuspelError(f"HEAD in {root} is detached")
     old = parent or "0" * len(sha)
     result = _run(root, "update-ref", "-m", f"muspel: {message}", ref, sha, old, check=False)
     if result.returncode != 0:
-        raise MuspelError(f"the snapshots in {root} moved on while muspel committed; no snapshot taken")
+        raise Moved(f"the snapshots in {root} kept moving on while muspel committed")
     return sha
 
 
-def commit(root, paths, message):
-    """Commit the current state of paths (files or folders, relative to root) as one snapshot. Returns its SHA, or
-    None when the paths hold no change."""
-    root = Path(root)
-    parent = _head(root)
+# How often a snapshot is rebuilt on a newer HEAD when other sessions keep committing first.
+ATTEMPTS = 5
+# The shared index is locked while another git command writes it; wait this long between tries.
+LOCK_WAIT = 0.05
+
+
+def _addable(root, paths, env):
+    """The paths git can add: those that exist or that the private index holds, less the ignored ones."""
+    held = [p for p in _run(root, "ls-files", "-z", "--", *paths, env=env).stdout.split("\0") if p]
+    kept = [p for p in paths if (root / p).exists() or any(h == p or h.startswith(f"{p}/") for h in held)]
+    if not kept:
+        return []
+    ignored = _run(root, "check-ignore", "-z", "--stdin", env=env, check=False, input="\0".join(kept))
+    skip = set(ignored.stdout.split("\0"))
+    return [p for p in kept if p not in skip]
+
+
+def _tree(root, parent, paths):
+    """The tree of parent with paths taken from the working tree, and the paths that went in."""
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         if parent:
             _run(root, "read-tree", parent, env=env)
-        _run(root, "add", "-A", "--", *paths, env=env)
-        tree = _run(root, "write-tree", env=env).stdout.strip()
-    if parent and tree == _out(root, "rev-parse", f"{parent}^{{tree}}"):
-        return None
-    sha = advance(root, tree, parent, message)
-    # The shared index still holds the old HEAD for these paths; bring only them in line.
-    _run(root, "reset", "-q", "--", *paths)
-    return sha
+        added = _addable(root, paths, env)
+        if added:
+            _run(root, "add", "-A", "--", *added, env=env)
+        return _run(root, "write-tree", env=env).stdout.strip(), added
+
+
+def _sync_index(root, paths):
+    """Bring the shared index in line with the new HEAD for paths, and only for them; another git command may hold
+    its lock for a moment."""
+    for _ in range(ATTEMPTS):
+        result = _run(root, "reset", "-q", "--", *paths, check=False)
+        if result.returncode == 0 or "index.lock" not in result.stderr:
+            return
+        time.sleep(LOCK_WAIT)
+
+
+def commit(root, paths, message):
+    """Commit the current state of paths (files or folders, relative to root) as one snapshot. Returns its SHA, or
+    None when the paths hold no change.
+
+    The tree starts from the latest HEAD and replaces only these paths, so when another session commits first, the
+    snapshot is rebuilt on top of its commit and keeps its changes."""
+    root = Path(root)
+    paths = [str(p) for p in paths]
+    for attempt in range(ATTEMPTS):
+        parent = _head(root)
+        tree, added = _tree(root, parent, paths)
+        if parent and tree == _out(root, "rev-parse", f"{parent}^{{tree}}"):
+            return None
+        try:
+            sha = advance(root, tree, parent, message)
+        except Moved:
+            if attempt == ATTEMPTS - 1:
+                raise
+            continue
+        _sync_index(root, added)
+        return sha
+    return None
+
+
+def subject(root, sha):
+    return _out(root, "log", "-1", "--format=%s", sha)
+
+
+def maintain(root):
+    """Pack the snapshots' loose objects when git finds there are many; a commit through commit-tree never does."""
+    _run(root, "gc", "--auto", "--quiet", check=False)

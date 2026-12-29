@@ -3,11 +3,11 @@
 import json
 import os
 import re
-import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from muspel import upstream
+from muspel import files, upstream
+from muspel.files import Touched
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -70,7 +70,7 @@ def _write_project_meta(tree, project, meta):
     old, rest = split_frontmatter(path.read_text())
     front = project_frontmatter(meta["description"], meta["repos"], meta.get("uses", ()), meta.get("next_id"))
     foreign = _foreign_lines(old or "", PROJECT_KEYS)
-    path.write_text(front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
+    files.write_text(path, front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
 
 
 def _foreign_lines(front, known):
@@ -282,7 +282,7 @@ def new_issue(
         meta["score"] = _score_block(tree.config.model, {}, scores)
     folder.mkdir(parents=True, exist_ok=True)
     text = f"# {title}\n\n{body.rstrip()}\n" if body.strip() else f"# {title}\n"
-    path.write_text(f"{dump_frontmatter(meta)}\n{text}")
+    files.write_text(path, f"{dump_frontmatter(meta)}\n{text}")
     _take_ids(tree, project, number + 1)
     return path
 
@@ -344,29 +344,6 @@ class Pruned:
 LINK = re.compile(r"\]\(([^)#\s]+)")
 
 
-@dataclass
-class Touched:
-    """The files a command wrote and removed, as absolute paths in the order first touched."""
-
-    written: list = field(default_factory=list)
-    removed: list = field(default_factory=list)
-
-    def write(self, path):
-        path = Path(path).resolve()
-        if path not in self.written:
-            self.written.append(path)
-
-    def remove(self, path):
-        path = Path(path).resolve()
-        if path in self.written:
-            self.written.remove(path)
-        if path not in self.removed:
-            self.removed.append(path)
-
-    def to_json(self):
-        return {"written": [str(p) for p in self.written], "removed": [str(p) for p in self.removed]}
-
-
 def prune(tree, today, dry_run=False, touched=None):
     """Delete closed notes past retention_days. Lists the notes that link to each one."""
     expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
@@ -392,9 +369,9 @@ def prune(tree, today, dry_run=False, touched=None):
                     item.linked_from.append(md)
     if not dry_run:
         for item in targets.values():
-            item.path.unlink()
+            files.remove(item.path)
             for folder in item.folders:
-                shutil.rmtree(folder)
+                files.remove(folder)
             if touched is not None:
                 touched.remove(item.path)
                 for path in item.files:
@@ -408,9 +385,9 @@ def _inside(path, folders):
 
 def _folder_files(tree, folders):
     """The files in the folders that git does not ignore."""
-    files = [p.resolve() for folder in folders for p in sorted(folder.rglob("*")) if p.is_file()]
-    skip = ignored(tree.root, files)
-    return [p for p in files if p not in skip]
+    found = [p.resolve() for folder in folders for p in sorted(folder.rglob("*")) if p.is_file()]
+    skip = ignored(tree.root, found)
+    return [p for p in found if p not in skip]
 
 
 def _links_into(tree, folders, exclude):
@@ -659,7 +636,7 @@ def _set_id(path, number):
     if any(line.partition(":")[0].strip() == "id" for line in front.splitlines()):
         set_fields(path, {"id": number})
     else:
-        path.write_text(f"---\nid: {number}\n{front}\n---\n{rest}")
+        files.write_text(path, f"---\nid: {number}\n{front}\n---\n{rest}")
 
 
 ID_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")
@@ -799,7 +776,7 @@ def repair_links(tree, dry_run=False, touched=None):
         parts.append(LINK.sub(swap, text[last:]))
         repaired += [Repaired(path, old, new) for old, new in fixed.items()]
         if fixed and not dry_run:
-            path.write_text("".join(parts))
+            files.write_text(path, "".join(parts))
             if touched is not None:
                 touched.write(path)
     return repaired
@@ -835,7 +812,7 @@ def new_epic(tree, project, title, today, due="", scores=None):
         raise MuspelError("; ".join(errors))
     folder.mkdir(parents=True, exist_ok=True)
     body = "## Goal\n\n## Done when"
-    path.write_text(f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
+    files.write_text(path, f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
     _take_ids(tree, project, number + 1)
     return path
 
@@ -919,7 +896,7 @@ def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
         if added:
             raise MuspelError("; ".join(added))
     _, rest = split_frontmatter(issue.path.read_text())
-    issue.path.write_text(dump_frontmatter(meta) + rest)
+    files.write_text(issue.path, dump_frontmatter(meta) + rest)
     if touched is not None:
         touched.write(issue.path)
     return issue.path
@@ -945,7 +922,7 @@ def set_fields(path, updates):
     for key, value in updates.items():
         if key not in seen:
             lines += _field_lines(key, value)
-    path.write_text("---\n" + "\n".join(lines) + "\n---\n" + rest)
+    files.write_text(path, "---\n" + "\n".join(lines) + "\n---\n" + rest)
 
 
 def _field_lines(key, value):
@@ -969,7 +946,7 @@ def close_issue(issue, today, wontfix=False):
 def _add_outcome(path):
     """Add an empty `## Outcome` section to the note at path, unless it has one."""
     if not re.search(r"^## Outcome\s*$", path.read_text(), re.M):
-        path.write_text(path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
+        files.write_text(path, path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
 
 
 def reopen_issue(issue, today):
@@ -1084,8 +1061,8 @@ def _move_note(tree, old, new, touched=None, ref=None):
         text,
     )
     new.parent.mkdir(parents=True, exist_ok=True)
-    new.write_text(text)
-    old.unlink()
+    files.write_text(new, text)
+    files.remove(old)
     touched.write(new)
     touched.remove(old)
 
@@ -1103,7 +1080,7 @@ def _repoint(tree, old, new, touched, ref=None, generated=True):
         text = md.read_text()
         rewritten = _rewrite_links(text, md.parent, {old: new})
         if rewritten != text:
-            md.write_text(rewritten)
+            files.write_text(md, rewritten)
             touched.write(md)
     for note in tree.issues():
         if note.path.resolve() == old:
@@ -1151,13 +1128,13 @@ def delete_note(tree, note, touched=None):
     if named_by:
         names = ", ".join(str(p.relative_to(tree.root)) for p in named_by)
         raise MuspelError(f"{note.path.name} is named by {names}; fix those first, or merge it into another note")
-    files = _folder_files(tree, folders)
-    note.path.unlink()
+    evidence = _folder_files(tree, folders)
+    files.remove(note.path)
     for folder in folders:
-        shutil.rmtree(folder)
+        files.remove(folder)
     if touched is not None:
         touched.remove(note.path.resolve())
-        for path in files:
+        for path in evidence:
             touched.remove(path)
 
 
@@ -1179,7 +1156,7 @@ def merge_note(tree, note, other, today, touched=None):
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
     section = f"## {heading}\n\n" + (f"Upstream: {links}\n\n" if links else "")
     text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
-    new.write_text(text)
+    files.write_text(new, text)
     blockers = getattr(note, "blocked_by", [])
     if isinstance(other, Issue):
         current = parse_note(new.read_text())[0].get("blocked_by") or []
@@ -1192,7 +1169,7 @@ def merge_note(tree, note, other, today, touched=None):
         if kept != current:
             set_fields(new, {"blocked_by": kept})
     touched.write(new)
-    old.unlink()
+    files.remove(old)
     touched.remove(old)
     return new
 
@@ -1213,7 +1190,7 @@ def _link_to_section(path, target, anchor):
             return match.group(0)
         return f"](#{anchor})"
 
-    path.write_text(re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text()))
+    files.write_text(path, re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text()))
 
 
 def retitle(tree, note, title, keep_name=False, touched=None):
@@ -1230,7 +1207,7 @@ def retitle(tree, note, title, keep_name=False, touched=None):
         head = text[: len(text) - len(rest)]
         heading = re.compile(r"^# .+$", re.M)
         rest = heading.sub(lambda _: f"# {title}", rest, count=1) if heading.search(rest) else f"\n# {title}\n{rest}"
-        path.write_text(head + rest)
+        files.write_text(path, head + rest)
         if touched is not None:
             touched.write(path)
     if keep_name:
@@ -1299,10 +1276,10 @@ def _move_folder(tree, old, new, touched):
     inside = [old, *sorted(p.resolve() for p in old.rglob("*"))]
     mapping = {path: new / path.relative_to(old) for path in inside}
     new.parent.mkdir(parents=True, exist_ok=True)
-    old.rename(new)
-    files = [path for path, moved in mapping.items() if moved.is_file()]
-    skip = ignored(tree.root, [*files, *(mapping[path] for path in files)])
-    for path in files:
+    files.rename(old, new)
+    moved_files = [path for path, moved in mapping.items() if moved.is_file()]
+    skip = ignored(tree.root, [*moved_files, *(mapping[path] for path in moved_files)])
+    for path in moved_files:
         moved = mapping[path]
         if path not in skip:
             touched.remove(path)
@@ -1310,21 +1287,21 @@ def _move_folder(tree, old, new, touched):
             touched.write(moved)
         if moved.suffix == ".md":
             text = rebase_links(moved.read_text(), path.parent, moved.parent)
-            moved.write_text(_rewrite_links(text, moved.parent, mapping))
+            files.write_text(moved, _rewrite_links(text, moved.parent, mapping))
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve().is_relative_to(new):
             continue
         text = md.read_text()
         rewritten = _rewrite_links(text, md.parent, mapping)
         if rewritten != text:
-            md.write_text(rewritten)
+            files.write_text(md, rewritten)
             touched.write(md)
 
 
 def remove_fields(path, keys):
     front, rest = split_frontmatter(path.read_text())
     lines = [line for line in front.splitlines() if line.partition(":")[0].strip() not in keys]
-    path.write_text("---\n" + "\n".join(lines) + "\n---\n" + rest)
+    files.write_text(path, "---\n" + "\n".join(lines) + "\n---\n" + rest)
 
 
 def search_issues(tree, text):

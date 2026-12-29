@@ -78,6 +78,31 @@ You have one realm. On a new machine, clone your notes and point muspel at them 
 With no realm found, every command stops with an error that lists what it tried. `muspel realm which` shows which
 realm muspel uses in the current folder, and why.
 
+## Snapshots
+
+In a realm with snapshots, muspel commits every change as it happens. You never commit the notes yourself.
+
+- Each command that writes commits the files it wrote, and only those. The message names the command and the
+  notes, such as `issue close: api:12`, and the body holds the command line.
+- With the [Claude Code plugin](#claude-code-plugin), the files Claude edits by hand during one turn become one
+  snapshot when the turn ends.
+- `muspel forge` commits edits made outside muspel, such as in your editor, as `edit outside muspel`, then the
+  roadmaps it wrote as `forge`. `forge -m "<why>"` puts the reason in their body.
+
+For example, Claude edits `api:12` and `api:14` by hand, runs `muspel issue close api:12`, and ends its turn. The
+realm gets two snapshots: `issue close: api:12`, then `edit: api:14`. The text of `api:12` that Claude wrote went
+into the first one, with the close.
+
+A snapshot holds one piece of work, so the earlier text of one note can be brought back without touching
+another. Several Claude sessions can work in the realm at once: each turn's snapshot holds that session's files,
+and each carries a `Session:` trailer. When two sessions commit at the same moment, the later one is rebuilt on
+top of the earlier one, so neither loses the other's change.
+
+A file you staged with `git add` is left alone: muspel commits through an index of its own. A snapshot that
+fails, such as on a detached HEAD, is a warning; the command's own work is done.
+
+muspel's own commits never squash or amend; they stay small. Each takes a few tenths of a second.
+
 Add a project for each product, service or area you plan work for:
 
 ```sh
@@ -692,7 +717,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm init <path> [--adopt] [--no-snapshots]` | Creates a realm that keeps snapshots and makes it your realm; on an existing realm, starts its snapshots. See [First-time setup](#first-time-setup) |
 | `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
-| `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
+| `muspel forge [--check \| --fetch] [--prune] [--strict] [-m <why>] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. In a realm with snapshots it first commits edits made outside muspel, then its own files, with `-m` in their body. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel graph consumers\|providers <participant> [--depth N] [--json]` | Lists what a change in a participant reaches, or what the participant relies on, with the path to each; `--boundary NAME` starts at a boundary instead. See [Boundaries](#boundaries) |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
@@ -860,7 +885,7 @@ still reads: its default, or else its first realm, is your realm.
 ## Claude Code plugin
 
 The repo is also a Claude Code plugin. It holds the `muspel` skill, which teaches Claude the note format and the
-workflows, and two hooks. Install the command first; the plugin calls it. Then add the plugin:
+workflows, and four hooks. Install the command first; the plugin calls it. Then add the plugin:
 
 ```sh
 claude plugin marketplace add orjangj/muspel
@@ -885,7 +910,10 @@ The hooks connect every session to your realm, whichever repo you start Claude i
 - After each edit, `muspel hook post-edit` checks the note that changed and shows Claude any error. An edit
   inside a generated block or `HISTORY.md` is reported too, since `forge` would overwrite it.
 - Before Claude stops, `muspel hook stop` checks whether the roadmaps are out of date. If they are, Claude runs
-  `muspel forge` and tells you the rank changes it prints.
+  `muspel forge` and tells you the rank changes it prints. Otherwise, in a realm with
+  [snapshots](#snapshots), it commits the files Claude edited by hand during the turn.
+- When a session ends, `muspel hook session-end` commits the edits the session left, such as those of a turn you
+  interrupted: Claude Code skips the Stop hook then.
 
 The hooks do nothing outside a muspel realm, and nothing when the `muspel` command is not installed.
 

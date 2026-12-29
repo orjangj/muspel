@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import threading
 import unittest
 from unittest import mock
 
@@ -210,6 +211,74 @@ class CommitTest(GitTestCase):
             snapshot.advance(self.root, git(self.root, "rev-parse", "HEAD~0^{tree}"), start, "late")
 
         self.assertEqual(self.commits(self.root), ["other session", "realm init"])
+
+    def test_commit_after_another_session_committed_keeps_both_changes(self):
+        (self.root / "a.md").write_text("a\n")
+        (self.root / "b.md").write_text("b\n")
+        real_head = snapshot._head
+        moved = []
+
+        def head_then_other_session(root):
+            parent = real_head(root)
+            if not moved:
+                moved.append(root)
+                snapshot.commit(root, ["b.md"], "other session")
+            return parent
+
+        with mock.patch.object(snapshot, "_head", head_then_other_session):
+            snapshot.commit(self.root, ["a.md"], "add a")
+
+        self.assertEqual(self.commits(self.root), ["add a", "other session", "realm init"])
+        self.assertEqual(git(self.root, "ls-tree", "--name-only", "HEAD", "a.md", "b.md"), "a.md\nb.md")
+
+    def test_commit_skips_an_ignored_path(self):
+        (self.root / ".gitignore").write_text("*.png\n")
+        (self.root / "a.md").write_text("a\n")
+        (self.root / "trace.png").write_text("png\n")
+
+        snapshot.commit(self.root, [".gitignore", "a.md", "trace.png"], "add a")
+
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD"), ".gitignore\na.md")
+
+    def test_commit_skips_a_path_that_neither_exists_nor_was_committed(self):
+        (self.root / "a.md").write_text("a\n")
+
+        snapshot.commit(self.root, ["a.md", "gone.md"], "add a")
+
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD"), "a.md")
+
+    def test_commit_of_a_removed_file_records_the_removal(self):
+        (self.root / "a.md").write_text("a\n")
+        snapshot.commit(self.root, ["a.md"], "add a")
+        (self.root / "a.md").unlink()
+
+        snapshot.commit(self.root, ["a.md"], "remove a")
+
+        self.assertEqual(git(self.root, "show", "--name-status", "--format=", "HEAD"), "D\ta.md")
+
+    def test_commit_from_two_writers_at_once_keeps_each_writers_files_in_its_own_snapshots(self):
+        writers = {"a": [], "b": []}
+        for name in writers:
+            for n in range(COMMITS_PER_WRITER):
+                (self.root / f"{name}{n}.md").write_text(f"{name}{n}\n")
+
+        def write(name):
+            for n in range(COMMITS_PER_WRITER):
+                writers[name].append(snapshot.commit(self.root, [f"{name}{n}.md"], f"{name}{n}"))
+
+        threads = [threading.Thread(target=write, args=(name,)) for name in writers]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        for name, shas in writers.items():
+            files = [git(self.root, "show", "--name-only", "--format=", sha) for sha in shas]
+            self.assertEqual(files, [f"{name}{n}.md" for n in range(COMMITS_PER_WRITER)])
+        self.assertEqual(git(self.root, "status", "--porcelain"), "")
+
+
+COMMITS_PER_WRITER = 10
 
 
 if __name__ == "__main__":

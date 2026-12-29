@@ -4,11 +4,12 @@ import argparse
 import datetime
 import json
 import os
+import shlex
 import shutil
 import sys
 from pathlib import Path
 
-from muspel import __version__
+from muspel import __version__, files, snapshot
 from muspel import graph as graph_walk
 from muspel.check import check_tree
 from muspel.model import (
@@ -91,6 +92,9 @@ def _date(text):
         raise MuspelError(f"date '{text}' must be YYYY-MM-DD") from None
 
 
+# The Claude Code session a command runs in; its snapshots carry it as a `Session:` trailer.
+SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+
 TYPE_FILTERS = [*RANKED_TYPES, *(sub for kind in RANKED_TYPES for sub in TYPES[kind].subtypes), EPIC]
 TYPE_FILTER_HELP = (
     "only issues of this type or subtype (repeatable): " + ", ".join(TYPE_FILTERS) + "; epic lists the epics alone"
@@ -169,6 +173,7 @@ def build_parser():
     p.add_argument(
         "--fetch", action="store_true", help="first read the state of linked issues and pull requests through gh or twg"
     )
+    p.add_argument("-m", "--message", help="why the notes changed; it goes in the body of the snapshots forge takes")
     p.add_argument("--json", action="store_true")
     p = command(top, "history", "closed issues, as markdown or JSON")
     p.add_argument("-p", "--project")
@@ -204,12 +209,15 @@ def build_parser():
     p.add_argument("project")
     p.add_argument("description")
     p.add_argument("--repo", action="append", default=[], metavar="PATH", help="link a checkout (repeatable)")
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "link", "link a checkout or folder to a project (a folder with no remote: on this machine only)")
     p.add_argument("project")
     p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--json", action="store_true", help="print what was linked and every file written")
     p = command(sub, "edit", "change a project's description; its repos stay")
     p.add_argument("project")
     p.add_argument("--description", required=True)
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     command(sub, "which", "print the project of the current checkout; exit 1 when it is not linked")
     p = command(sub, "list", "list projects with their open-issue counts")
     p.add_argument("--json", action="store_true")
@@ -238,6 +246,7 @@ def build_parser():
         metavar="E[,E]",
         help=f"one or more of {EVIDENCE}; a bug needs it",
     )
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
@@ -295,6 +304,11 @@ def build_parser():
     )
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--wontfix", action="store_true", help="close as won't fix, without an Outcome section")
+    p.add_argument(
+        "--json",
+        action="store_true",
+        help="print the path, every file written, and the issues it unblocks or the epic's open children",
+    )
     p = command(sub, "delete", "delete an issue nothing links to; merge it instead when its text matters")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--json", action="store_true", help="print the file removed")
@@ -306,6 +320,7 @@ def build_parser():
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed issue")
     p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "transfer", "move an issue or epic to another project, keeping links to and from it")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("project")
@@ -313,7 +328,7 @@ def build_parser():
     p.add_argument("--projects", type=_names, metavar="P[,P]", help="when moving into shared: the projects it affects")
 
     p = top.add_parser("hook", parents=[common])  # no help: used by the Claude Code plugin, not listed
-    p.add_argument("event", choices=["session-start", "post-edit", "stop"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "session-end"])
     return parser
 
 
@@ -551,23 +566,30 @@ def _print_moved(tree, new, touched, as_json):
         print(new)
 
 
-def _print_unblocked(tree, path):
-    for note in unblocked_by(tree, path):
-        print(f'{note.project}: "{note.title}" unblocked')
+def _print_written(tree, touched, as_json, path, **extra):
+    """The path a command wrote, or with --json the path, every file written and removed, and extra keys."""
+    if as_json:
+        print(json.dumps({**json_header(tree.root), "path": str(path), **touched.to_json(), **extra}, indent=2))
+    else:
+        print(path)
 
 
-def _run_project(args, tree, cwd, config_home):
+def _run_project(args, tree, cwd, config_home, touched):
     if args.action == "add":
         plans = [plan_link(tree, args.project, Path(cwd) / repo, config_home=config_home) for repo in args.repo]
         add_project(tree, args.project, args.description)
         for plan in plans:
             apply_link(tree, args.project, plan, config_home=config_home)
-        print(tree.project_dir(args.project))
+        _print_written(tree, touched, args.json, tree.project_dir(args.project))
     elif args.action == "link":
-        print(link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home))
+        linked = link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home)
+        if args.json:
+            print(json.dumps({**json_header(tree.root), "linked": str(linked), **touched.to_json()}, indent=2))
+        else:
+            print(linked)
     elif args.action == "edit":
         edit_project(tree, args.project, args.description)
-        print(tree.project_dir(args.project) / PROJECT_FILE)
+        _print_written(tree, touched, args.json, tree.project_dir(args.project) / PROJECT_FILE)
     elif args.action == "which":
         project = which_project(tree, cwd, config_home=config_home)
         if project is None:
@@ -713,9 +735,9 @@ def _list(args, tree, cwd):
     _print_rows(tree, text, args.json, paths=args.paths)
 
 
-def _run_issue(args, tree, cwd, today, config_home):
+def _run_issue(args, tree, cwd, today, config_home, touched):
     if args.action == "new":
-        print(_new(args, tree, cwd, today, config_home))
+        _print_written(tree, touched, args.json, _new(args, tree, cwd, today, config_home))
     elif args.action == "show":
         for arg in args.issues:
             path = resolve_note(tree, arg, cwd).path
@@ -738,17 +760,23 @@ def _run_issue(args, tree, cwd, today, config_home):
     else:
         note = resolve_note(tree, args.issue, cwd)
         epic = isinstance(note, Epic)
-        if args.action == "close":
-            (close_epic if epic else close_issue)(note, today, wontfix=args.wontfix)
-        else:
+        if args.action == "reopen":
             (reopen_epic if epic else reopen_issue)(note, today)
-        print(note.path)
-        if args.action == "close" and epic:
-            for child in epic_children(note.path, tree.issues()):
-                if child.is_open:
-                    print(f'{child.project}: "{child.title}" is still open')
-        elif args.action == "close":
-            _print_unblocked(tree, note.path)
+            _print_written(tree, touched, args.json, note.path)
+            return 0
+        (close_epic if epic else close_issue)(note, today, wontfix=args.wontfix)
+        if epic:
+            listed, key, line = (
+                [c for c in epic_children(note.path, tree.issues()) if c.is_open],
+                "open_children",
+                "is still open",
+            )
+        else:
+            listed, key, line = unblocked_by(tree, note.path), "unblocked", "unblocked"
+        _print_written(tree, touched, args.json, note.path, **{key: [str(n.path) for n in listed]})
+        if not args.json:
+            for other in listed:
+                print(f'{other.project}: "{other.title}" {line}')
     return 0
 
 
@@ -794,17 +822,59 @@ def _run_tree(args, env, cwd):
     return 0
 
 
-def _run(args, env, cwd, today):
+def _run(args, env, cwd, today, argv):
     if args.command == "realm":
         return _run_tree(args, env, cwd)
 
     config_home = default_config_home(env)
     tree = Tree(find_root(cli_root=args.realm, env=env, cwd=cwd, config_home=config_home), today=today)
+    with files.recording() as touched:
+        try:
+            return _dispatch(args, tree, cwd, today, config_home, touched, env)
+        finally:
+            if args.command != "forge":  # forge takes its own snapshots
+                _snapshot(tree.root, touched, _command_name(args), argv, env)
 
+
+def _changed_paths(touched):
+    return [*touched.removed, *touched.written]
+
+
+def _take(root, snapshots, take):
+    """Run one of forge's snapshots and add it to the list; a failure is a warning, the rest still run."""
+    try:
+        sha = take()
+    except MuspelError as err:
+        print(f"muspel: warning: no snapshot taken: {err}", file=sys.stderr)
+        return
+    if sha:
+        snapshots.append({"commit": sha, "subject": snapshot.subject(root, sha)})
+
+
+def _command_name(args):
+    action = getattr(args, "action", None)
+    return f"{args.command} {action}" if action else args.command
+
+
+def _snapshot(root, touched, command, argv, env):
+    """Commit what the command wrote and removed in the realm as one snapshot. A failed snapshot is a warning: the
+    command's own work is done."""
+    paths = [p for p in _changed_paths(touched) if p.is_relative_to(root)]
+    if not paths or not snapshot.enabled(root):
+        return
+    relative = [p.relative_to(root) for p in paths]
+    message = snapshot.message(command, relative, [shlex.join(["muspel", *argv])], session=env.get(SESSION_ENV))
+    try:
+        snapshot.commit(root, relative, message)
+    except MuspelError as err:
+        print(f"muspel: warning: no snapshot taken: {err}", file=sys.stderr)
+
+
+def _dispatch(args, tree, cwd, today, config_home, touched, env):
     if args.command == "project":
-        return _run_project(args, tree, cwd, config_home)
+        return _run_project(args, tree, cwd, config_home, touched)
     if args.command == "issue":
-        return _run_issue(args, tree, cwd, today, config_home)
+        return _run_issue(args, tree, cwd, today, config_home, touched)
     if args.command == "list":
         return _run_list(args, tree)
     if args.command == "graph":
@@ -818,7 +888,27 @@ def _run(args, env, cwd, today):
         fetched = fetch_upstream(tree, today=today) if args.fetch and not check else None
         if fetched and not args.json:
             _print_fetched(fetched)
+        snapshots = None if check or not snapshot.enabled(tree.root) else []
+        body = [args.message] if args.message else []
+        session = env.get(SESSION_ENV)
+        if snapshots is not None:
+            if session:
+                _take(tree.root, snapshots, lambda: snapshot.commit_pending(tree.root, session, body))
+            outside = snapshot.unclaimed(tree.root, snapshot.claimed(tree.root))
+            if outside:
+                text = snapshot.message("edit outside muspel", outside, body)
+                _take(tree.root, snapshots, lambda: snapshot.commit(tree.root, outside, text))
+            snapshot.drop_stale(tree.root)
         result = generate(tree, today=today, check=check, prune=args.prune)
+        if snapshots is not None:
+            paths = [p.relative_to(tree.root) for p in _changed_paths(_generated_touched(result))]
+            if paths:
+                text = snapshot.message("forge", [], [*body, "muspel forge"], session=session)
+                _take(tree.root, snapshots, lambda: snapshot.commit(tree.root, paths, text))
+            snapshot.maintain(tree.root)
+        if not args.json:
+            for taken in snapshots or []:
+                print(f"snapshot {taken['commit'][:7]} {taken['subject']}")
         if args.json:
             print(
                 json.dumps(
@@ -853,6 +943,7 @@ def _run(args, env, cwd, today):
                             for r in result.repaired
                         ],
                         **_generated_touched(result, check).to_json(),
+                        "snapshots": snapshots,
                     },
                     indent=2,
                 )
@@ -943,6 +1034,26 @@ def _session_start(payload, env):
     return 0
 
 
+def _record_edit(root, path, session):
+    """Add a hand edit inside a realm with snapshots to the session's pending list."""
+    try:
+        if session and snapshot.enabled(root):
+            snapshot.add_pending(root, session, path.resolve().relative_to(root.resolve()))
+    except (MuspelError, OSError, ValueError):
+        pass
+
+
+def _commit_turn(root, session):
+    """Commit the session's hand edits as one snapshot, at the end of its turn or of the session."""
+    if not session:
+        return
+    try:
+        if snapshot.enabled(root):
+            snapshot.commit_pending(root, session)
+    except (MuspelError, OSError) as err:
+        print(f"muspel: warning: no snapshot taken: {err}", file=sys.stderr)
+
+
 def _hook(event, stdin, env, today):
     """Exit 2 with a message on stderr to send Claude back to work; 0 otherwise, also on any doubt."""
     try:
@@ -953,8 +1064,11 @@ def _hook(event, stdin, env, today):
         return _session_start(payload, env)
     if event == "post-edit":
         path = Path((payload.get("tool_input") or {}).get("file_path") or "")
-        root = tree_above(path.parent) if path.suffix == ".md" else None
+        root = tree_above(path.parent) if path.is_absolute() else None
         if root is None:
+            return 0
+        _record_edit(root, path, payload.get("session_id"))
+        if path.suffix != ".md":
             return 0
         tree = Tree(root, today=today)
         if path.name in ("ROADMAP.md", "HISTORY.md"):
@@ -975,25 +1089,26 @@ def _hook(event, stdin, env, today):
         for finding in errors:
             print(f"muspel: {finding.format(tree.root)}", file=sys.stderr)
         return 2 if errors else 0
-    if payload.get("stop_hook_active"):
-        return 0
     try:
         tree = Tree(
             find_root(env=env, cwd=payload.get("cwd") or ".", config_home=default_config_home(env)), today=today
         )
-        result = generate(tree, today=today, check=True)
+        result = None
+        if event == "stop" and not payload.get("stop_hook_active"):
+            result = generate(tree, today=today, check=True)
     except MuspelError:
         return 0
-    if result.changed or result.deleted or result.numbered:
-        paths = result.changed + result.deleted + [n.old for n in result.numbered]
-        files = ", ".join(str(p.relative_to(tree.root)) for p in paths)
-        print(
-            f"muspel: roadmaps in {tree.root} are out of date ({files}). Run `muspel forge`, "
-            "and tell the user the rank changes it prints.",
-            file=sys.stderr,
-        )
-        return 2
-    return 0
+    if result is None or not (result.changed or result.deleted or result.numbered):
+        _commit_turn(tree.root, payload.get("session_id"))
+        return 0
+    paths = result.changed + result.deleted + [n.old for n in result.numbered]
+    stale = ", ".join(str(p.relative_to(tree.root)) for p in paths)
+    print(
+        f"muspel: roadmaps in {tree.root} are out of date ({stale}). Run `muspel forge`, "
+        "and tell the user the rank changes it prints.",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def main(argv=None, env=None, cwd=None, today=None, stdin=None):
@@ -1022,7 +1137,7 @@ def _main(argv, env, cwd, today, stdin):
     if args.command == "hook":
         return _hook(args.event, stdin or sys.stdin, env, today)
     try:
-        return _run(args, env, cwd, today)
+        return _run(args, env, cwd, today, sys.argv[1:] if argv is None else argv)
     except MuspelError as err:
         print(f"muspel: {err}", file=sys.stderr)
         return 2

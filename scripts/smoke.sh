@@ -27,4 +27,7 @@ test "$(git -C "$realm" log --format=%s)" = "realm init"
 "${muspel[@]}" --realm "$realm" issue edit demo:1 --append --upstream https://github.com/acme/demo/pull/2
 "${muspel[@]}" --realm "$realm" issue list --json | grep -F '"https://github.com/acme/demo/pull/2"'
 "${muspel[@]}" --realm "$realm" forge --prune
+# Each command took its own snapshot, so nothing is left to commit.
+test -z "$(git -C "$realm" status --porcelain --untracked-files=all)"
+git -C "$realm" log --format=%s | grep -Fx "issue edit: demo:2"
 "${muspel[@]}" --realm "$realm" list --json > /dev/null
