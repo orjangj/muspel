@@ -13,6 +13,8 @@ realm="$tmp/realm"
 set -x
 "${muspel[@]}" --version
 "${muspel[@]}" realm init "$realm"
+# realm init takes the first snapshot.
+test "$(git -C "$realm" log --format=%s)" = "realm init"
 "${muspel[@]}" --realm "$realm" project add demo "Demo project"
 "${muspel[@]}" issue new "Smoke test bug" --type bug --evidence static -p demo --realm "$realm"
 "${muspel[@]}" issue new "Smoke test idea" -p demo --realm "$realm"

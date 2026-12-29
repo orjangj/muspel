@@ -75,7 +75,7 @@ from muspel.tree import (
     add_project,
     default_config_home,
     find_root,
-    init_tree,
+    init_realm,
     locate,
     read_user_config,
     set_realm,
@@ -140,8 +140,12 @@ def build_parser():
     # Trees.
     p = command(top, "realm", "create your realm, point muspel at it, and show the realm used here")
     trees = p.add_subparsers(dest="action", required=True, metavar="<action>")
-    p = command(trees, "init", "create a realm and make it your realm")
+    p = command(trees, "init", "create a realm that keeps snapshots of every change, and make it your realm")
     p.add_argument("path")
+    p.add_argument(
+        "--adopt", action="store_true", help="take the first snapshot in an existing git repo that holds this realm"
+    )
+    p.add_argument("--no-snapshots", action="store_true", help="write a new realm that keeps no snapshots")
     p = command(trees, "set", "make an existing realm your realm, such as a clone of your notes on a new machine")
     p.add_argument("path")
     command(trees, "which", "the realm muspel uses here, and why; exit 1 when there is none")
@@ -748,14 +752,33 @@ def _run_issue(args, tree, cwd, today, config_home):
     return 0
 
 
+def _print_init(done):
+    if done.created:
+        print(f"Created {done.root}")
+    if done.snapshots == "off":
+        return
+    if done.snapshots == "kept":
+        print(f"{done.root} is already a realm with snapshots")
+        return
+    if done.snapshots == "adopted":
+        repo = done.repo
+        commits = f"{repo.commits} commit" + ("" if repo.commits == 1 else "s")
+        remotes = ", ".join(repo.remotes) or "none"
+        print(f"Adopted the repo at {done.root}: branch {repo.branch}, remotes: {remotes}, {commits}")
+        print(f"Snapshots: started, first snapshot {done.snapshot[:7]}")
+        return
+    print(f"Snapshots: started, first snapshot {done.snapshot[:7]}")
+
+
 def _run_tree(args, env, cwd):
     config_home = default_config_home(env)
     path = Path(cwd) / Path(args.path).expanduser() if getattr(args, "path", None) else None
     if args.action in ("init", "set"):
         before = read_user_config(config_home).realm
         if args.action == "init":
-            root = init_tree(path, config_home=config_home)
-            print(f"Created {root}")
+            done = init_realm(path, adopt=args.adopt, snapshots=not args.no_snapshots, config_home=config_home)
+            root = done.root
+            _print_init(done)
         else:
             set_realm(path, config_home=config_home)
             root = path.resolve()

@@ -7,6 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from muspel import snapshot
 from muspel.errors import MuspelError
 from muspel.model import (
     EPIC,
@@ -268,6 +269,8 @@ def init_tree(root, config_home=None):
     root = Path(root).expanduser().resolve()
     if _is_tree(root):
         raise MuspelError(f"{root} already has a {CONFIG_FILE}")
+    if root.exists() and any(root.iterdir()):
+        raise MuspelError(f"{root} is not empty and is not a realm; give a new or empty folder")
     root.mkdir(parents=True, exist_ok=True)
     (root / CONFIG_FILE).write_text(DEFAULT_TOML)
     (root / "ROADMAP.md").write_text(f"# Roadmap\n\n{BEGIN}\n{END}\n")
@@ -276,6 +279,57 @@ def init_tree(root, config_home=None):
     (shared / PROJECT_FILE).write_text(project_text(SHARED, "Issues that belong to no project, or to several.", []))
     set_realm(root, config_home)
     return root
+
+
+@dataclass
+class Initialised:
+    root: Path
+    snapshots: str  # "started": a repo was made; "adopted": an existing repo took its first snapshot; "kept": no
+    # change; "off": the realm was written without a repo
+    created: bool = False
+    snapshot: str = None
+    repo: object = None  # snapshot.RepoInfo of an adopted repo
+
+
+def init_realm(path, adopt=False, snapshots=True, config_home=None):
+    """Create a realm with a git repo at its root for its snapshots, or give an existing realm one, and make it the
+    user's realm. With snapshots off, a new realm gets no repo.
+
+    It never adopts a folder it cannot tell is notes: a folder that is not empty must already hold a muspel.toml, and
+    a repo that holds one but has not committed it is adopted only with `adopt`."""
+    root = Path(path).expanduser().resolve()
+    top = snapshot.repo_top(root)
+    if top is not None and top != root:
+        raise MuspelError(
+            f"{root} is inside the repo at {top}; move the realm to the repo root, or make it a repo of its own"
+        )
+    result = Initialised(root, "kept")
+    if not _is_tree(root):
+        init_tree(root, config_home=config_home)
+        result.created = True
+        if not snapshots:
+            result.snapshots = "off"
+            return result
+    elif not snapshots:
+        raise MuspelError(f"{root} is already a realm; --no-snapshots only applies to a new one")
+    elif top is not None and snapshot.is_tracked(root, CONFIG_FILE):
+        set_realm(root, config_home)
+        return result
+    if top is None:
+        snapshot.init_repo(root)
+        result.snapshots = "started"
+    elif not adopt:
+        raise MuspelError(
+            f"{root} is a git repo that has not committed its {CONFIG_FILE}; check it holds your notes, then run "
+            f"`muspel realm init --adopt {root}`"
+        )
+    elif snapshot.has_tracked_changes(root):
+        raise MuspelError(f"{root} has uncommitted changes; commit or discard them, then adopt it")
+    else:
+        result.snapshots, result.repo = "adopted", snapshot.describe(root)
+    result.snapshot = snapshot.commit(root, ["."], "realm init")
+    set_realm(root, config_home)
+    return result
 
 
 @dataclass

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from muspel.cli import main
 from muspel.model import parse_note
@@ -23,6 +24,10 @@ class CliTestCase(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.root = self.tmp / "notes"
         self.env = {"XDG_CONFIG_HOME": str(self.tmp / "config")}
+        # `realm init` runs git; keep the user's own git config (identity, signing) out of the tests.
+        patcher = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_cli(self, *args, cwd=None):
         out, err = io.StringIO(), io.StringIO()
@@ -39,7 +44,8 @@ class CliTestCase(unittest.TestCase):
         return code, err.getvalue()
 
     def setup_tree(self):
-        self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 0)
+        # No git repo: tests that need no snapshots do not pay for `git init` and a commit.
+        self.assertEqual(self.run_cli("realm", "init", "--no-snapshots", str(self.root))[0], 0)
         self.assertEqual(self.run_cli("project", "add", "api", "Backend API")[0], 0)
 
 
@@ -71,11 +77,6 @@ class TreeCommandTest(CliTestCase):
         self.assertEqual(code, 0)
         self.assertIn(str(self.root), out)
         self.assertEqual(self.run_cli("realm", "which")[1], f"{self.root} (your realm)\n")
-
-    def test_tree_init_existing_tree_exits_two(self):
-        self.run_cli("realm", "init", str(self.root))
-
-        self.assertEqual(self.run_cli("realm", "init", str(self.root))[0], 2)
 
     def test_tree_init_relative_path_is_from_working_directory(self):
         code, _, _ = self.run_cli("realm", "init", "notes")

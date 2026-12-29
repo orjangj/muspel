@@ -37,7 +37,9 @@ projects/shared/participants/*.md     participants shared across projects
 
 muspel finds the realm from `--realm`, then `MUSPEL_REALM`, then a `muspel.toml` above the working directory, then
 the user's realm. `muspel realm which` shows the choice. When no realm is found, say so and suggest
-`muspel realm set <path>` for existing notes; never create a realm unless asked. Inside a folder linked to a project
+`muspel realm set <path>` for existing notes; never create a realm unless asked. `muspel realm init` starts
+snapshots of the realm; run `--adopt` only after the user confirms the repo it prints holds their notes. Inside a
+folder linked to a project
 (`muspel project which`), commands that take a project default to it. Change a project's description with
 `muspel project edit <project> --description <text>`, never by hand.
 

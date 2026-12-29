@@ -59,7 +59,19 @@ muspel realm init ~/notes
 ```
 
 This writes `~/notes/muspel.toml`, an empty global `ROADMAP.md` and the reserved `shared` project, and records
-`~/notes` as your realm in `~/.config/muspel/config.toml`, so `muspel` finds it from any folder.
+`~/notes` as your realm in `~/.config/muspel/config.toml`, so `muspel` finds it from any folder. The folder must be
+new or empty.
+
+The realm keeps snapshots of every change, so a note's earlier text can be found again. `realm init` makes the
+realm a git repo and takes the first snapshot. The snapshots are commits by your git identity, or by
+`muspel <muspel@localhost>` when git has none. muspel never pushes; add a remote yourself if you want a copy
+elsewhere. To write a realm without snapshots, pass `--no-snapshots`; running `muspel realm init` on it later
+starts them.
+
+Your notes may already be a git repo. `realm init` takes it over only when the realm is the top folder of the repo,
+holds a `muspel.toml` and has no uncommitted changes, and only with `--adopt`. It prints the repo's branch, remotes
+and number of commits first. A folder that is not empty and holds no `muspel.toml`, such as a code checkout, is
+refused even with `--adopt`, and so is a realm inside a bigger repo.
 
 You have one realm. On a new machine, clone your notes and point muspel at them with `muspel realm set ~/notes`.
 
@@ -677,7 +689,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 
 | Command | Does |
 |---|---|
-| `muspel realm init <path>` | Creates a realm and makes it your realm |
+| `muspel realm init <path> [--adopt] [--no-snapshots]` | Creates a realm that keeps snapshots and makes it your realm; on an existing realm, starts its snapshots. See [First-time setup](#first-time-setup) |
 | `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel forge [--check \| --fetch] [--prune] [--strict] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |

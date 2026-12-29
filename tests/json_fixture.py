@@ -34,7 +34,7 @@ def build(env, root):
         assert code == 0, err
         return out.strip()
 
-    ok("realm", "init", str(root))
+    ok("realm", "init", "--no-snapshots", str(root))  # the examples need no snapshots
     ok("project", "add", "shop", "Web shop")
     ok("project", "add", "web", "Public website")
     ok("issue", "new", "Checkout rework", "--type", "epic", "-p", "shop", "--due", "2027-02-01")
