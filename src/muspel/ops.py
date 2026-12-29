@@ -1090,13 +1090,15 @@ def _move_note(tree, old, new, touched=None, ref=None):
     touched.remove(old)
 
 
-def _repoint(tree, old, new, touched, ref=None):
+def _repoint(tree, old, new, touched, ref=None, generated=True):
     """Rewrite links to the note at old across the realm to name new instead, and the parent and blocked_by fields
     that name it to hold ref: given, or the ref of the note at new, or at old while new is not written yet. A ref
-    that does not change is left as it is; a note with no id is named by its path."""
+    that does not change is left as it is; a note with no id is named by its path. generated: also rewrite the
+    generated ROADMAP.md and HISTORY.md, so `forge` reads a moved note's old row as its own; a merge passes False,
+    so the old row keeps naming the merged note."""
     ref = ref or _ref_of(tree, new) or _ref_of(tree, old)
     for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() == old or md.name in GENERATED:  # forge rewrites these, and reads their old rows
+        if md.resolve() == old or (not generated and md.name in GENERATED):
             continue
         text = md.read_text()
         rewritten = _rewrite_links(text, md.parent, {old: new})
@@ -1171,7 +1173,7 @@ def merge_note(tree, note, other, today, touched=None):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
     heading = f"Merged from {note.title} ({today.isoformat()})"
     _link_to_section(new, old, heading_anchor(heading))
-    _repoint(tree, old, new, touched)
+    _repoint(tree, old, new, touched, generated=False)
     _, rest = split_frontmatter(old.read_text())
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))

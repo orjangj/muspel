@@ -175,6 +175,23 @@ class GenerateCliMovesTest(CliTestCase):
 
         self.assertNotIn(str(self.root / "projects" / "api" / "ROADMAP.md"), json.loads(out)["written"])
 
+    def test_retitle_reports_no_move_for_a_note_that_kept_its_rank(self):
+        self.run_cli("issue", "edit", "api:1", "--title", "First renamed")
+
+        _, out, _ = self.run_cli("forge")
+
+        self.assertEqual([line for line in out.splitlines() if line.startswith("api:")], [])
+
+    def test_transfer_reports_the_note_leaving_one_project_and_joining_another(self):
+        self.run_cli("project", "add", "web", "Web")
+        self.run_cli("forge")
+        self.run_cli("issue", "transfer", "api:1", "web")
+
+        _, out, _ = self.run_cli("forge")
+
+        moves = [line for line in out.splitlines() if line.startswith(("api:", "web:"))]
+        self.assertEqual(moves, ['api: "First" backlog:1 -> removed', 'web: "First" new -> backlog:1'])
+
 
 if __name__ == "__main__":
     unittest.main()
