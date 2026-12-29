@@ -101,7 +101,26 @@ top of the earlier one, so neither loses the other's change.
 A file you staged with `git add` is left alone: muspel commits through an index of its own. A snapshot that
 fails, such as on a detached HEAD, is a warning; the command's own work is done.
 
-muspel's own commits never squash or amend; they stay small. Each takes a few tenths of a second.
+muspel's own commits never squash or amend; they stay small. Each adds less than a tenth of a second to a command.
+
+### Earlier text
+
+`muspel issue show api:12 --at <when>` prints a note as a snapshot held it. `<when>` is a snapshot id, or a prefix
+of one, or a date: `--at 2026-12-28` takes the last snapshot of that day. A note deleted or transferred since is
+found by the reference it has now, or had when it went.
+
+`muspel issue restore api:12 --at <when>` writes that text back:
+
+- For a note that exists, only the body comes back. The frontmatter stays as it is now, so a restore never
+  reopens or closes a note or changes its scores; use `issue reopen` and `issue close` for that.
+- A deleted note comes back whole, under its old path and reference, with its evidence folders. Without `--at`
+  it comes from the last snapshot that held it.
+- A merged note is refused: its text already lives in the note it was merged into, and the refusal names that
+  note.
+
+A restore is a command like any other, so it takes a snapshot of its own, `issue restore: api:12`, with a
+`Restored-from:` trailer naming the snapshot it came from. On a realm without snapshots, both commands stop with
+exit 2.
 
 Add a project for each product, service or area you plan work for:
 
@@ -727,7 +746,8 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel project list [--json]` | Lists projects in a table: open issues in NOW, NEXT and BACKLOG, then DRAFTS, the number of REPOS, and the description |
 | `muspel list [-p P] [--status\|--all] [--sort KEY] [--type T]… [--json]` | Lists open epics and issues in one table, per project its epics first, then its issues by section and priority. The columns are ID, TYPE, STATUS, PLAN, DUE (days left), P and TITLE, with `-` for an empty cell; DONE (an epic's closed and all children), LINKS and UPSTREAM (the first upstream link as `owner/repo#N` or a Jira key, then `+N` for the others) follow when a row has one. Every list command prints this table. `--sort priority\|due\|created\|title` sorts across projects and types instead; `issue list` takes the same `--sort`. `--type` keeps only notes of that type or subtype; `--type epic` keeps the epics |
 | `muspel issue new <title> [--type T] [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. `--type` takes a type or subtype; `--type epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
-| `muspel issue show [--path] <issue>…` | Prints notes of any type |
+| `muspel issue show [--path] [--at <when>] <issue>…` | Prints notes of any type; with `--at`, as a snapshot held them. See [Snapshots](#snapshots) |
+| `muspel issue restore <issue> [--at <when>] [--json]` | Writes back a note's text from a snapshot. See [Snapshots](#snapshots) |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues in the `muspel list` table, epics left out; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue list --type epic [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics in the `muspel list` table, per project, then by priority, then due date. `--children` lists each epic's issues below it, titles indented |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |

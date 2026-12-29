@@ -87,9 +87,9 @@ def note_ref(path):
     return f"{parts[1]}:{match[1]}" if match and parts[-1].endswith(".md") else None
 
 
-def message(command, paths, body=(), session=None):
+def message(command, paths, body=(), session=None, trailers=()):
     """A snapshot's message: the command and the notes it touched, `issue close: api:12`; body lines, such as the
-    command line; the session as a trailer."""
+    command line; trailers, the session last."""
     refs = list(dict.fromkeys(ref for ref in map(note_ref, paths) if ref))
     named = ", ".join(refs[:NAMED_NOTES])
     if len(refs) > NAMED_NOTES:
@@ -97,8 +97,9 @@ def message(command, paths, body=(), session=None):
     lines = [f"{command}: {named}" if named else command]
     if body:
         lines += ["", *body]
-    if session:
-        lines += ["", f"Session: {session}"]
+    trailers = [*trailers, *([f"Session: {session}"] if session else [])]
+    if trailers:
+        lines += ["", *trailers]
     return "\n".join(lines)
 
 
@@ -298,3 +299,54 @@ def subject(root, sha):
 def maintain(root):
     """Pack the snapshots' loose objects when git finds there are many; a commit through commit-tree never does."""
     _run(root, "gc", "--auto", "--quiet", check=False)
+
+
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def resolve(root, when):
+    """The snapshot `when` names: a commit id or a prefix of one, or a date for the last snapshot of that day."""
+    if DATE.match(when):
+        sha = _out(root, "rev-list", "-1", f"--before={when} 23:59:59", "HEAD")
+        if not sha:
+            raise MuspelError(f"no snapshot on or before {when}")
+        return sha
+    sha = _out(root, "rev-parse", "--verify", "-q", f"{when}^{{commit}}")
+    if not sha:
+        raise MuspelError(f"no snapshot '{when}'")
+    return sha
+
+
+def files_at(root, sha, folder):
+    """The files under folder in the snapshot sha, relative to root."""
+    return [p for p in _run(root, "ls-tree", "-r", "-z", "--name-only", sha, "--", folder).stdout.split("\0") if p]
+
+
+def blob(root, sha, path):
+    """The bytes of path in the snapshot sha."""
+    result = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{sha}:{path}"], capture_output=True)
+    if result.returncode != 0:
+        raise MuspelError(f"{path} is not in snapshot {sha[:7]}")
+    return result.stdout
+
+
+def removal(root, pattern):
+    """The last snapshot that deleted a file matching the glob pattern, or None."""
+    return _out(root, "log", "-1", "--format=%H", "--diff-filter=D", "--", f":(glob){pattern}") or None
+
+
+def trailers(root, sha):
+    """The trailers of the snapshot sha, by key; the last one wins."""
+    text = _out(root, "log", "-1", "--format=%(trailers:only,unfold)", sha) or ""
+    return dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
+
+
+def date(root, sha):
+    return _out(root, "log", "-1", "--format=%cs", sha)
+
+
+def transfers(root):
+    """{new reference: old reference} from the `Transferred:` trailers of every snapshot."""
+    text = _out(root, "log", "--format=%(trailers:key=Transferred,valueonly)") or ""
+    pairs = [line.split(" -> ", 1) for line in text.splitlines() if " -> " in line]
+    return {new.strip(): old.strip() for old, new in pairs}

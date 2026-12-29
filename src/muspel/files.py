@@ -14,6 +14,7 @@ class Touched:
 
     written: list = field(default_factory=list)
     removed: list = field(default_factory=list)
+    trailers: list = field(default_factory=list)  # for the command's snapshot, such as `Merged-into: api:1`
 
     def write(self, path):
         path = Path(path).resolve()
@@ -67,6 +68,19 @@ def remove(path):
     else:
         path.unlink()
     _record("remove", path)
+
+
+def write_bytes(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    _record("write", path)
+
+
+def add_trailer(text):
+    """Add a trailer, `Key: value`, to the snapshot of the running command."""
+    for touched in _recorders.get():
+        touched.trailers.append(text)
 
 
 def rename(old, new):

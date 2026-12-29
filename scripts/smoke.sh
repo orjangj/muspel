@@ -30,4 +30,6 @@ test "$(git -C "$realm" log --format=%s)" = "realm init"
 # Each command took its own snapshot, so nothing is left to commit.
 test -z "$(git -C "$realm" status --porcelain --untracked-files=all)"
 git -C "$realm" log --format=%s | grep -Fx "issue edit: demo:2"
+# The note as the snapshot before its type changed: still a draft.
+"${muspel[@]}" --realm "$realm" issue show demo:2 --at "$(git -C "$realm" log -1 --format=%H --grep='^issue edit: demo:2')~1" | grep -Fx "type:"
 "${muspel[@]}" --realm "$realm" list --json > /dev/null

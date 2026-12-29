@@ -332,7 +332,9 @@ goes in the body of the snapshots it takes.
 
 **Snapshots.** A realm made by `muspel realm init` keeps snapshots: muspel commits each command's files, your hand
 edits at the end of each turn, and edits made outside muspel at the next `forge`. Never commit in such a realm
-yourself. A realm without snapshots that sits in a larger git repo is committed by hand: name exactly the files
+yourself. Change note text with Edit or Write, never with shell redirection or `sed`: only those edits count as
+your turn's. To see or bring back earlier text, use `muspel issue show <note> --at <when>` and
+`muspel issue restore <note> [--at <when>]`; a restore of a note that exists brings back only its body. A realm without snapshots that sits in a larger git repo is committed by hand: name exactly the files
 your commands changed, from `written` and `removed` in each writing command's `--json`, plus the notes you edited
 yourself.
 

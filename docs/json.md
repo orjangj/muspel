@@ -796,7 +796,8 @@ the note is edited in place, also when `--type epic` makes it an epic.
 
 Every other command that writes gives the same `path`, `written` and `removed` with `--json`: `issue new` the new
 note, which also writes the project's `PROJECT.md` to count ids; `issue close` and `issue reopen` the note;
-`project add` the project's folder, `project edit` its `PROJECT.md`. `issue close` adds `unblocked`, the paths of
+`project add` the project's folder, `project edit` its `PROJECT.md`; `issue restore` the note it wrote back, with
+any evidence files under `written`. `issue close` adds `unblocked`, the paths of
 the issues the close unblocks, or for an epic `open_children`, the paths of its open issues. `project link` gives
 `linked`, what it linked, in place of `path`.
 

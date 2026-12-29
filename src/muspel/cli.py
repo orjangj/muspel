@@ -69,6 +69,8 @@ from muspel.render import (
     unblocked_by,
 )
 from muspel.repo import checkout_repo
+from muspel.restore import restore as restore_note
+from muspel.restore import show_at
 from muspel.tree import (
     PROJECT_FILE,
     MuspelError,
@@ -125,6 +127,7 @@ ISSUE_HELP = (
 NEW_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "an issue it waits for (a reference or a path) or a URL; repeatable"
+AT_HELP = "a snapshot: its id or a prefix of one, or a date YYYY-MM-DD for the last snapshot of that day"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
@@ -250,6 +253,7 @@ def build_parser():
     p = command(sub, "show", "print issue notes")
     p.add_argument("issues", nargs="+", metavar="issue", help=ISSUE_HELP)
     p.add_argument("--path", action="store_true", help="print only the path")
+    p.add_argument("--at", metavar="WHEN", help=AT_HELP + "; it also finds a note deleted since")
     p = command(sub, "list", "list issues; with --type epic, the epics with their progress")
     p.add_argument("-p", "--project")
     p.add_argument("--plan", choices=PLANS)
@@ -318,6 +322,17 @@ def build_parser():
         "--into", required=True, metavar="ISSUE", help="the issue that stays: of the same type, or any for a draft"
     )
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
+    p = command(
+        sub,
+        "restore",
+        "write back a note's text from a snapshot: the body of a live note under its current frontmatter, or a "
+        "deleted note whole, with its evidence",
+    )
+    p.add_argument("issue", help=ISSUE_HELP + "; a reference for a deleted note")
+    p.add_argument(
+        "--at", metavar="WHEN", help=AT_HELP + "; for a deleted note, the last snapshot that held it by default"
+    )
+    p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
     p = command(sub, "reopen", "reopen a closed issue")
     p.add_argument("issue", help=ISSUE_HELP)
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
@@ -383,6 +398,7 @@ def _delete_or_merge(tree, note, other, args, today):
         else:
             print(f"deleted {note.path}")
         return 0
+    files.add_trailer(f"Merged-into: {other.ref}")
     _print_moved(tree, merge_note(tree, note, other, today, touched=touched), touched, args.json)
     return 0
 
@@ -738,10 +754,16 @@ def _list(args, tree, cwd):
 def _run_issue(args, tree, cwd, today, config_home, touched):
     if args.action == "new":
         _print_written(tree, touched, args.json, _new(args, tree, cwd, today, config_home))
+    elif args.action == "show" and args.at:
+        for arg in args.issues:
+            path, sha, day, text = show_at(tree, arg, args.at, cwd)
+            print(path if args.path else f"{path} at {sha[:7]} {day}\n\n{text}")
     elif args.action == "show":
         for arg in args.issues:
             path = resolve_note(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "restore":
+        _print_written(tree, touched, args.json, restore_note(tree, args.issue, args.at, cwd))
     elif args.action == "list":
         _list(args, tree, cwd)
     elif args.action == "search":
@@ -755,7 +777,9 @@ def _run_issue(args, tree, cwd, today, config_home, touched):
     elif args.action == "transfer":
         touched = Touched()
         issue = resolve_note(tree, args.issue, cwd)
+        old = issue.ref
         new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
+        files.add_trailer(f"Transferred: {old} -> {snapshot.note_ref(new.relative_to(tree.root))}")
         _print_moved(tree, new, touched, args.json)
     else:
         note = resolve_note(tree, args.issue, cwd)
@@ -863,7 +887,13 @@ def _snapshot(root, touched, command, argv, env):
     if not paths or not snapshot.enabled(root):
         return
     relative = [p.relative_to(root) for p in paths]
-    message = snapshot.message(command, relative, [shlex.join(["muspel", *argv])], session=env.get(SESSION_ENV))
+    message = snapshot.message(
+        command,
+        relative,
+        [shlex.join(["muspel", *argv])],
+        session=env.get(SESSION_ENV),
+        trailers=touched.trailers,
+    )
     try:
         snapshot.commit(root, relative, message)
     except MuspelError as err:
