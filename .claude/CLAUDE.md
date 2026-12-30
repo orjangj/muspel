@@ -35,6 +35,10 @@ muspel itself uses the standard library only. Development tools are fine as dev 
 group in `pyproject.toml`, pinned and locked in `uv.lock`. The tests run with pytest; tests written in `unittest`
 style move to pytest style area by area.
 
+Tests that run real git or drive muspel through a realm are system tests, in `tests/system`; they share the
+realms each module builds. The rules those commands apply are unit tests that need no git. Mocking git does not
+make a unit test: it checks which commands run, not what happens to the realm.
+
 Work test-first. While working, run the tests you touch, then the whole suite, and format the code:
 
 ```sh

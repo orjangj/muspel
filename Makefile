@@ -6,8 +6,9 @@
 #   make test PYTHONS="3.11 3.14"    the tests on the Python versions named (install them with `uv python install`)
 
 RUFF := uv run --frozen ruff
-# Every test in parallel, one worker per core; a worker that runs out of tests takes some from another.
-PYTEST := pytest -n auto --dist worksteal -q
+# Every test in parallel, one worker per core; the tests of one system test module share a worker, so that the
+# realms the module builds are built once (tests/system/conftest.py).
+PYTEST := pytest -n auto --dist loadgroup -q
 CLAUDE := npx --yes @anthropic-ai/claude-code@2.1.352
 # Set on the command line only: an environment variable of the same name does not override this.
 PYTHONS :=

@@ -31,6 +31,7 @@ cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
 
 [dependency-groups]
 dev = [
+    "coverage==7.18.1",
     "pytest==9.2.0",
     "pytest-xdist==3.9.0",
     "ruff==0.17.7",
@@ -40,3 +41,4 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = ["-p", "no:cacheprovider"]
+markers = ["xdist_group: run these tests on one worker (pytest-xdist, `--dist loadgroup`)"]
