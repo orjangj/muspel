@@ -16,7 +16,8 @@ import pytest
 
 from muspel.cli import main
 from muspel.model import parse_note
-from tests.helpers import EPIC_SCORE, TASK_SCORE, TODAY
+from muspel.tree import Tree
+from tests.helpers import EPIC_SCORE, TASK_SCORE, TODAY, write_issue
 
 
 def git(path, *args):
@@ -128,7 +129,22 @@ class Realm:
         self.ok("project", "link", project, str(checkout))
         return checkout
 
+    def write_issue(self, project, slug, title=None, body="", outcome=True, **meta):
+        """An issue note written by hand, without muspel; see helpers.write_issue. Ids count up per project."""
+        self._ids = getattr(self, "_ids", {})
+
+        def next_id(name):
+            self._ids[name] = self._ids.get(name, 0) + 1
+            return self._ids[name]
+
+        return write_issue(self.root, next_id, project, slug, title, body, outcome, **meta)
+
     # Reading the realm.
+
+    @property
+    def tree(self):
+        """The realm as muspel reads it, for tests that call its functions directly."""
+        return Tree(self.root)
 
     def note(self, ref):
         """The path of the note with reference ref, such as `api:1`."""

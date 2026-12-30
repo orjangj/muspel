@@ -38,6 +38,31 @@ DONE_WHEN = "\n## Done when\n\nIt works.\n"
 BUG_OUTCOME = "\n## Symptom\n\n- Observed: it fails.\n- Expected: it works.\n\n## Trigger\n\n1. Run it.\n"
 
 
+def write_issue(root, next_id, project, slug, title=None, body="", outcome=True, **meta):
+    """Write an issue note by hand, without muspel, and return its path; next_id(project) gives its id unless meta
+    has one. Score inputs given as keywords go into the score block; None leaves a field or an input out. With
+    type="epic", the note starts from an open epic instead: no subtype, plan or score.
+
+    With outcome, a body that has no Done when (or, for a bug, no Symptom) gets one at its end.
+    """
+    merged = {"id": meta.pop("id") if "id" in meta else next_id(project)}
+    if meta.get("type") == "epic":
+        merged |= {**EPIC_META, **meta}
+    else:
+        score = dict(DEFAULT_META["score"])
+        score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
+        merged |= {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
+    merged = {k: v for k, v in merged.items() if v is not None}
+    path = root / "projects" / project / "issues" / f"{slug}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if outcome:
+        bug = merged.get("type") == "bug"
+        if (bug and "## Symptom" not in body) or (not bug and "## Done when" not in body):
+            body += BUG_OUTCOME if bug else DONE_WHEN
+    path.write_text(dump_frontmatter(merged) + f"\n# {title or slug}\n\n{body}")
+    return path
+
+
 class TreeTestCase(unittest.TestCase):
     """A fresh tree in a temporary folder, with the user config in another one."""
 
@@ -60,27 +85,8 @@ class TreeTestCase(unittest.TestCase):
         add_project(self.tree, name, description)
 
     def write_issue(self, project, slug, title=None, body="", outcome=True, **meta):
-        """Score inputs given as keywords go into the score block; None leaves a field or an input out. With
-        type="epic", the note starts from an open epic instead: no subtype, plan or score.
-
-        With outcome, a body that has no Done when (or, for a bug, no Symptom) gets one at its end.
-        """
-        merged = {"id": meta.pop("id") if "id" in meta else self.next_test_id(project)}
-        if meta.get("type") == "epic":
-            merged |= {**EPIC_META, **meta}
-        else:
-            score = dict(DEFAULT_META["score"])
-            score.update({k: meta.pop(k) for k in SCORE_INPUTS if k in meta})
-            merged |= {**DEFAULT_META, "score": {k: v for k, v in score.items() if v is not None} or "", **meta}
-        merged = {k: v for k, v in merged.items() if v is not None}
-        path = self.root / "projects" / project / "issues" / f"{slug}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if outcome:
-            bug = merged.get("type") == "bug"
-            if (bug and "## Symptom" not in body) or (not bug and "## Done when" not in body):
-                body += BUG_OUTCOME if bug else DONE_WHEN
-        path.write_text(dump_frontmatter(merged) + f"\n# {title or slug}\n\n{body}")
-        return path
+        """See the module function write_issue."""
+        return write_issue(self.root, self.next_test_id, project, slug, title, body, outcome, **meta)
 
 
 class CliTestCase(unittest.TestCase):
