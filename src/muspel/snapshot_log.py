@@ -13,6 +13,7 @@ from muspel.ops import resolve_note
 from muspel.restore import _issues_glob, _lookup, _path_at, _require
 
 FOLD = datetime.timedelta(minutes=15)
+FORGE = "forge"  # the subject of the snapshot of the files `forge` writes
 FIELD, RECORD = "\x1f", "\x1e"
 
 
@@ -26,6 +27,7 @@ class Entry:
     subject: str
     session: str
     notes: list = field(default_factory=list)
+    forged: bool = False  # a `forge` snapshot is folded in
 
     def to_json(self):
         return {
@@ -40,10 +42,11 @@ class Entry:
 
     def line(self):
         span = self.first.strftime("%Y-%m-%d %H:%M")
-        if self.last != self.first:
+        if self.last.strftime("%Y-%m-%d %H:%M") != span:
             span += "-" + self.last.strftime("%H:%M" if self.last.date() == self.first.date() else "%Y-%m-%d %H:%M")
         count = f"  ({len(self.commits)} snapshots)" if len(self.commits) > 1 else ""
-        return f"{self.commits[0][:7]}  {span}  {self.subject}{count}"
+        forge = f" + {FORGE}" if self.forged and self.subject != FORGE else ""
+        return f"{self.commits[0][:7]}  {span}  {self.subject}{forge}{count}"
 
 
 def _snapshots(root, paths=(), since=None):
@@ -66,14 +69,33 @@ def _snapshots(root, paths=(), since=None):
     return result
 
 
+def _close(newer, older):
+    """Whether two snapshots may share an entry: the same session, less than 15 minutes apart."""
+    return newer is not None and newer.session == older.session and newer.first - older.last < FOLD
+
+
+def _merge(newer, older):
+    newer.commits += older.commits
+    newer.first = older.first
+    newer.notes += [n for n in older.notes if n not in newer.notes]
+    newer.forged = newer.forged or older.forged
+
+
 def _fold(entries):
+    """Fold the log, newest first. A `forge` goes into the change of the same session just before it, which then
+    shows `+ forge`. Runs of the same change by one session, each less than 15 minutes after the one before, become
+    one entry."""
     folded = []
     for entry in entries:
         last = folded[-1] if folded else None
-        if last and (last.subject, last.session) == (entry.subject, entry.session) and last.first - entry.last < FOLD:
-            last.commits.append(entry.commits[0])
-            last.first = entry.first
-            last.notes += [n for n in entry.notes if n not in last.notes]
+        if _close(last, entry) and last.subject == FORGE and entry.subject != FORGE:
+            _merge(last, entry)
+            last.subject, last.forged = entry.subject, True
+            above = folded[-2] if len(folded) > 1 else None
+            if _close(above, last) and above.subject == last.subject:
+                _merge(above, folded.pop())
+        elif _close(last, entry) and last.subject == entry.subject:
+            _merge(last, entry)
         else:
             folded.append(entry)
     return folded

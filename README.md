@@ -117,6 +117,9 @@ session, each less than 15 minutes after the one before, show as one line. An ag
 4be635f  2026-12-28 10:02-10:11  issue edit: api:12  (3 snapshots)
 ```
 
+The `forge` that follows a change goes into the same line: the session that edits a note and then runs `forge`
+shows one line, `issue edit: api:12 + forge`, not two.
+
 `--all` shows each snapshot. The id at the start of a line is that of its newest snapshot, and `issue show --at`
 and `issue restore --at` take it.
 
