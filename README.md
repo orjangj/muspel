@@ -64,8 +64,8 @@ new or empty.
 
 The realm keeps snapshots of every change, so a note's earlier text can be found again. `realm init` makes the
 realm a git repo and takes the first snapshot. The snapshots are commits by your git identity, or by
-`muspel <muspel@localhost>` when git has none. muspel never pushes; add a remote yourself if you want a copy
-elsewhere. To write a realm without snapshots, pass `--no-snapshots`; running `muspel realm init` on it later
+`muspel <muspel@localhost>` when git has none. The snapshots stay on this machine: muspel never pushes, and it does
+not sync a realm with a remote. To write a realm without snapshots, pass `--no-snapshots`; running `muspel realm init` on it later
 starts them.
 
 Your notes may already be a git repo. `realm init` takes it over only when the realm is the top folder of the repo,
@@ -73,7 +73,7 @@ holds a `muspel.toml` and has no uncommitted changes, and only with `--adopt`. I
 and number of commits first. A folder that is not empty and holds no `muspel.toml`, such as a code checkout, is
 refused even with `--adopt`, and so is a realm inside a bigger repo.
 
-You have one realm. On a new machine, clone your notes and point muspel at them with `muspel realm set ~/notes`.
+You have one realm. To use notes you already have, point muspel at them with `muspel realm set ~/notes`.
 
 With no realm found, every command stops with an error that lists what it tried. `muspel realm which` shows which
 realm muspel uses in the current folder, and why.
@@ -757,7 +757,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | Command | Does |
 |---|---|
 | `muspel realm init <path> [--adopt] [--no-snapshots]` | Creates a realm that keeps snapshots and makes it your realm; on an existing realm, starts its snapshots. See [First-time setup](#first-time-setup) |
-| `muspel realm set <path>` | Makes an existing realm your realm, such as a clone of your notes on a new machine |
+| `muspel realm set <path>` | Makes an existing realm your realm |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel forge [--check \| --fetch] [--prune] [--strict] [-m <why>] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. In a realm with snapshots it first commits edits made outside muspel, then its own files, with `-m` in their body. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |

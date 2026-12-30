@@ -155,7 +155,7 @@ def build_parser():
         "--adopt", action="store_true", help="take the first snapshot in an existing git repo that holds this realm"
     )
     p.add_argument("--no-snapshots", action="store_true", help="write a new realm that keeps no snapshots")
-    p = command(trees, "set", "make an existing realm your realm, such as a clone of your notes on a new machine")
+    p = command(trees, "set", "make an existing realm your realm")
     p.add_argument("path")
     command(trees, "which", "the realm muspel uses here, and why; exit 1 when there is none")
 
