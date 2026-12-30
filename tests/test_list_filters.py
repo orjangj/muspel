@@ -34,8 +34,8 @@ def test_list_filters_rows(mixed, args, expected):
     assert titles(mixed, "list", *args) == expected
 
 
-def test_list_all_adds_closed_notes(mixed):
-    assert "Finished" in titles(mixed, "list", "-p", "api", "--all")
+def test_list_all_adds_closed_notes_after_the_open_ones(mixed):
+    assert titles(mixed, "list", "-p", "api", "--all") == ["Login rework", "Urgent", "Gate", "Waiting", "Finished"]
 
 
 def test_list_json_is_versioned(mixed):

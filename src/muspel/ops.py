@@ -437,9 +437,10 @@ def _dump(tree, rows, sort):
     return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
 
 
-def section_key(plan):
-    """Where a plan's section comes in a list: now, next, backlog, then notes with no plan."""
-    return PLANS.index(plan) if plan in PLANS else len(PLANS)
+def section_key(note):
+    """Where a note comes in a list: open notes by section, now, next, backlog, then closed notes and notes with no
+    plan. A closed note keeps the plan it had while open, so the plan alone would sort it among the open ones."""
+    return PLANS.index(note.plan) if note.is_open and note.plan in PLANS else len(PLANS)
 
 
 def list_json(tree, sort="rank", **filters):
@@ -459,7 +460,7 @@ def issue_list_rows(tree, notes, project=None, plan=None, status=None, include_c
     issues = _with_status(issues, status, include_closed, notes.by_path)
     if types:
         issues = [i for i in issues if i.type in types or i.meta.get("subtype") in types]
-    issues.sort(key=lambda i: (i.project, section_key(i.plan), rank_key(i, notes.by_path)))
+    issues.sort(key=lambda i: (i.project, section_key(i), rank_key(i, notes.by_path)))
     return issue_rows(tree, issues, notes)
 
 
@@ -772,7 +773,7 @@ def _child_rows(tree, epic, notes, include_closed):
     """The rows of an epic's issues, by section and rank, each with `kind` first; closed ones with include_closed."""
     shown = [n for n in epic_children(epic.path, notes.issues) if include_closed or n.is_open]
     issues = sorted(
-        (n for n in shown if isinstance(n, Issue)), key=lambda i: (section_key(i.plan), rank_key(i, notes.by_path))
+        (n for n in shown if isinstance(n, Issue)), key=lambda i: (section_key(i), rank_key(i, notes.by_path))
     )
     return [{"kind": "issue", **row} for row in issue_rows(tree, issues, notes)]
 
