@@ -231,14 +231,14 @@ def sessions_first(times):
     others, inside = [], []
 
     def head(root):
-        parent = real_head(root)
+        head = real_head(root)
         if len(others) < times and not inside:
             others.append(root)
             inside.append(root)
             (root / f"other{len(others)}.md").write_text("other\n")
             snapshot.commit(root, [f"other{len(others)}.md"], "other session")
             inside.pop()
-        return parent
+        return head
 
     return head
 

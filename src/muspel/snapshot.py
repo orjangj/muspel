@@ -200,16 +200,20 @@ def unclaimed(root, claimed_paths):
 def _identity_env(root):
     """The environment for a commit: the user's git identity when git has one, muspel's otherwise."""
     env = dict(os.environ)
+    found = _run(root, "config", "--get-regexp", r"^user\.(name|email)$", check=False).stdout
+    user = dict(line.split(" ", 1) for line in found.splitlines() if " " in line)  # the last value of a key wins
     for role in ("AUTHOR", "COMMITTER"):
-        if not (env.get(f"GIT_{role}_NAME") or _out(root, "config", "user.name")):
+        if not (env.get(f"GIT_{role}_NAME") or user.get("user.name")):
             env[f"GIT_{role}_NAME"] = FALLBACK_NAME
-        if not (env.get(f"GIT_{role}_EMAIL") or _out(root, "config", "user.email")):
+        if not (env.get(f"GIT_{role}_EMAIL") or user.get("user.email")):
             env[f"GIT_{role}_EMAIL"] = FALLBACK_EMAIL
     return env
 
 
 def _head(root):
-    return _out(root, "rev-parse", "-q", "--verify", "HEAD")
+    """HEAD and its tree; (None, None) in a repo with no commit yet."""
+    result = _run(root, "rev-parse", "-q", "HEAD", "HEAD^{tree}", check=False)
+    return tuple(result.stdout.split()) if result.returncode == 0 else (None, None)
 
 
 class Moved(MuspelError):
@@ -280,9 +284,9 @@ def commit(root, paths, message):
     root = Path(root)
     paths = [str(p) for p in paths]
     for attempt in range(ATTEMPTS):
-        parent = _head(root)
+        parent, parent_tree = _head(root)
         tree, added = _tree(root, parent, paths)
-        if parent and tree == _out(root, "rev-parse", f"{parent}^{{tree}}"):
+        if tree == parent_tree:
             return None
         try:
             sha = advance(root, tree, parent, message)
