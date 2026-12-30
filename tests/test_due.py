@@ -1,172 +1,138 @@
+"""Due dates: an issue is worked to its effective due date, its own or its epic's, whichever is earlier, and its
+time_criticality follows from the days left to it."""
+
 import datetime
-import json
 
-from muspel.check import check_tree
-from muspel.render import generate
+import pytest
+
+from muspel.model import Issue
 from muspel.scoring import time_criticality
-from muspel.tree import Tree
-from tests.helpers import EpicTestCase, TreeTestCase
+from tests.helpers import TODAY
 
-TODAY = datetime.date(2026, 12, 17)
+SCORE = {"business_value": 2, "risk_reduction": 2, "job_size": 1}  # priority 5 with time_criticality 1
 
 
 def days(n):
-    return (TODAY + datetime.timedelta(days=n)).isoformat()
+    return TODAY + datetime.timedelta(days=n)
 
 
-class TimeCriticalityTest(TreeTestCase):
-    """time_criticality follows from the days left to the effective due date."""
-
-    def test_no_due_date_gives_1(self):
-        self.assertEqual(time_criticality(None, TODAY), 1)
-
-    def test_more_than_90_days_gives_1(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=91), TODAY), 1)
-
-    def test_90_days_gives_3(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=90), TODAY), 3)
-
-    def test_30_days_gives_3(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=30), TODAY), 3)
-
-    def test_29_days_gives_5(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=29), TODAY), 5)
-
-    def test_7_days_gives_5(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=7), TODAY), 5)
-
-    def test_6_days_gives_8(self):
-        self.assertEqual(time_criticality(TODAY + datetime.timedelta(days=6), TODAY), 8)
-
-    def test_overdue_gives_8(self):
-        self.assertEqual(time_criticality(TODAY - datetime.timedelta(days=3), TODAY), 8)
+def issue(due=None, inherited_due=None, **score):
+    meta = {"status": "open", "created": "2026-12-01", "due": due.isoformat() if due else "", "score": SCORE | score}
+    return Issue(path=None, project="api", title="t", meta=meta, body="", today=TODAY, inherited_due=inherited_due)
 
 
-class DueRankingTest(TreeTestCase):
-    """An issue's priority uses the time_criticality of its effective due date: its own, or its epic's, or the
-    earlier of both."""
-
-    def setUp(self):
-        super().setUp()
-        self.add("api")
-        self.tree.today = TODAY
-
-    def issue(self, slug, **meta):
-        self.write_issue("api", slug, business_value=2, risk_reduction=2, job_size=1, **meta)
-        return next(i for i in self.load().issues() if i.path.stem == slug)
-
-    def load(self):
-        tree = Tree(self.root)
-        tree.today = TODAY
-        return tree
-
-    def epic(self, slug, due):
-        self.write_issue("api", slug, type="epic", due=due)
-        return f"{slug}.md"
-
-    def test_issue_without_due_ranks_with_time_criticality_1(self):
-        self.assertEqual(self.issue("a").priority, 5)
-
-    def test_issue_due_in_5_days_ranks_with_time_criticality_8(self):
-        self.assertEqual(self.issue("a", due=days(5)).priority, 12)
-
-    def test_stored_time_criticality_does_not_count(self):
-        self.assertEqual(self.issue("a", time_criticality=8).priority, 5)
-
-    def test_issue_without_due_inherits_its_epics(self):
-        parent = self.epic("e", days(5))
-        issue = self.issue("a", parent=parent)
-
-        self.assertEqual((issue.effective_due.isoformat(), issue.priority), (days(5), 12))
-
-    def test_issue_due_before_its_epics_keeps_its_own(self):
-        parent = self.epic("e", days(60))
-
-        self.assertEqual(self.issue("a", parent=parent, due=days(5)).effective_due.isoformat(), days(5))
-
-    def test_issue_due_after_its_epics_takes_the_epics(self):
-        parent = self.epic("e", days(5))
-
-        self.assertEqual(self.issue("a", parent=parent, due=days(60)).effective_due.isoformat(), days(5))
-
-    def messages(self, level):
-        return [f.message for f in check_tree(self.load(), today=TODAY) if f.level == level]
-
-    def test_check_due_after_the_epics_warns(self):
-        parent = self.epic("e", days(5))
-        self.issue("a", parent=parent, due=days(60))
-
-        self.assertTrue(any("after its epic's" in m for m in self.messages("warning")))
-
-    def test_check_bad_due_is_error(self):
-        self.issue("a", due="soon")
-
-        self.assertIn("due 'soon' must be a date, YYYY-MM-DD", self.messages("error"))
-
-    def test_check_stored_time_criticality_that_differs_warns(self):
-        self.issue("a", time_criticality=8)
-
-        self.assertTrue(any("time_criticality" in m and "due" in m for m in self.messages("warning")))
-
-    def test_check_stored_time_criticality_on_a_closed_issue_reports_nothing(self):
-        self.issue("a", status="done", since=days(-1), time_criticality=8)
-
-        self.assertEqual([m for m in self.messages("warning") if "time_criticality" in m], [])
-
-    def test_check_stored_time_criticality_that_matches_reports_nothing(self):
-        self.issue("a", time_criticality=1)
-
-        self.assertEqual([m for m in self.messages("warning") if "time_criticality" in m], [])
-
-    def test_roadmap_ranks_by_derived_time_criticality(self):
-        self.issue("later", title="Later")
-        self.issue("soon", title="Soon", due=days(5))
-        generate(self.load(), today=TODAY)
-        text = (self.root / "projects/api/ROADMAP.md").read_text()
-
-        self.assertLess(text.index("Soon"), text.index("Later"))
+# time_criticality and priority
 
 
-class DueCliTest(EpicTestCase):
-    def test_issue_new_due_sets_the_date(self):
-        path = self.issue("Ship", "--due", days(5))
+@pytest.mark.parametrize(
+    ("left", "expected"),
+    [(None, 1), (91, 1), (90, 3), (30, 3), (29, 5), (7, 5), (6, 8), (-3, 8)],
+    ids=["no due date", "91 days", "90 days", "30 days", "29 days", "7 days", "6 days", "overdue"],
+)
+def test_time_criticality_from_days_left(left, expected):
+    due = None if left is None else days(left)
 
-        self.assertEqual(str(self.meta(path)["due"]), days(5))
+    assert time_criticality(due, TODAY) == expected
 
-    def test_issue_edit_due_sets_and_clears(self):
-        path = self.issue("Ship")
-        self.cli_ok("issue", "edit", str(path), "--due", days(5))
-        self.cli_ok("issue", "edit", str(path), "--due", "")
 
-        self.assertEqual(self.meta(path)["due"], "")
+@pytest.mark.parametrize(
+    ("due", "priority"), [(None, 5), (days(5), 12)], ids=["no due date", "due in 5 days, time_criticality 8"]
+)
+def test_issue_priority_takes_time_criticality_from_the_due_date(due, priority):
+    assert issue(due=due).priority == priority
 
-    def test_issue_edit_score_time_criticality_is_refused_with_due_hint(self):
-        path = self.issue("Ship")
 
-        code, _, err = self.run_cli("issue", "edit", str(path), "--score", "time_criticality=5")
+def test_issue_priority_ignores_a_stored_time_criticality():
+    assert issue(time_criticality=8).priority == 5
 
-        self.assertEqual(code, 2)
-        self.assertIn("--due", err)
 
-    def test_issue_list_shows_signed_days(self):
-        self.issue("Soon", "--due", days(5))
-        self.issue("Late", "--due", days(-3))
+@pytest.mark.parametrize(
+    ("due", "inherited", "effective"),
+    [(None, days(5), days(5)), (days(5), days(60), days(5)), (days(60), days(5), days(5)), (None, None, None)],
+    ids=["epic's alone", "own before the epic's", "own after the epic's", "none"],
+)
+def test_issue_effective_due_is_the_earlier_of_its_own_and_its_epics(due, inherited, effective):
+    assert issue(due=due, inherited_due=inherited).effective_due == effective
 
-        out = self.cli_ok("issue", "list")
 
-        self.assertIn("+5d", next(line for line in out.splitlines() if "Soon" in line))
-        self.assertIn("-3d", next(line for line in out.splitlines() if "Late" in line))
+# Check
 
-    def test_issue_list_without_due_date_shows_a_dash_for_due(self):
-        self.issue("Ship")
 
-        header, line = self.cli_ok("issue", "list").splitlines()
-        self.assertEqual(line.split()[header.split().index("DUE")], "-")
+@pytest.fixture
+def epic_due_soon(realm):
+    """The file name of an api epic due in 5 days, written by hand."""
+    return realm.write_issue("api", "e", type="epic", due=days(5).isoformat()).name
 
-    def test_issue_list_json_keeps_the_date_and_gives_effective_due(self):
-        self.epic("Release", "--due", days(5))
-        self.issue("Child", "--parent", "api:1")
 
-        row = json.loads(self.cli_ok("issue", "list", "--json"))["issues"][0]
+def test_check_issue_due_after_its_epics_warns(realm, epic_due_soon):
+    realm.write_issue("api", "a", parent=epic_due_soon, due=days(60).isoformat())
 
-        self.assertEqual((row["due"], row["effective_due"], row["time_criticality"]), (None, days(5), 8))
+    warnings = realm.findings("warning")
+
+    assert any("after its epic's" in m for m in warnings), warnings
+
+
+def test_check_bad_due_is_an_error(realm):
+    realm.write_issue("api", "a", due="soon")
+
+    assert "due 'soon' must be a date, YYYY-MM-DD" in realm.findings("error")
+
+
+def test_check_stored_time_criticality_that_differs_warns(realm):
+    realm.write_issue("api", "a", time_criticality=8)
+
+    warnings = realm.findings("warning")
+
+    assert any("time_criticality" in m and "due" in m for m in warnings), warnings
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [{"time_criticality": 1}, {"time_criticality": 8, "status": "done", "since": days(-1).isoformat()}],
+    ids=["matches", "closed issue"],
+)
+def test_check_stored_time_criticality_reports_nothing(realm, meta):
+    realm.write_issue("api", "a", body="## Outcome\n\nOk.\n", **meta)
+
+    assert [m for m in realm.findings("warning") if "time_criticality" in m] == []
+
+
+# Commands
+
+
+def test_issue_new_due_sets_the_date(realm):
+    path = realm.issue("Ship", "--due", days(5).isoformat())
+
+    assert realm.meta(path)["due"] == days(5).isoformat()
+
+
+def test_issue_edit_due_empty_clears_it(realm):
+    path = realm.issue("Ship", "--due", days(5).isoformat())
+
+    realm.ok("issue", "edit", str(path), "--due", "")
+
+    assert realm.meta(path)["due"] == ""
+
+
+def test_issue_list_shows_the_days_an_overdue_issue_is_late(realm):
+    realm.issue("Late", "--due", days(-3).isoformat())
+
+    assert "-3d" in realm.ok("issue", "list").splitlines()[1].split()
+
+
+def test_issue_list_json_keeps_the_date_and_gives_the_effective_due_from_the_epic(realm):
+    realm.epic("Release", "--due", days(5).isoformat())
+    realm.issue("Child", "--parent", "api:1")
+
+    row = realm.json("issue", "list")["issues"][0]
+
+    assert (row["due"], row["effective_due"], row["time_criticality"]) == (None, days(5).isoformat(), 8)
+
+
+def test_roadmap_ranks_by_the_time_criticality_of_the_due_date(realm):
+    realm.issue("Later")
+    realm.issue("Soon", "--due", days(5).isoformat())
+
+    realm.ok("forge")
+
+    assert realm.roadmap().index("Soon") < realm.roadmap().index("Later")

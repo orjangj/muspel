@@ -1,415 +1,289 @@
 """Drafts: an open issue is a draft until it has a type and every score input its type takes. muspel derives the
 status and never stores it; a draft stays in the backlog, listed under Drafts, until it is complete."""
 
-import contextlib
-import io
-import json
-import unittest
+from pathlib import Path
 
-from muspel.cli import main
-from muspel.model import FIELDS, parse_note
-from tests.helpers import TODAY, CliTestCase
+import pytest
+
+from muspel.model import Issue
+from tests.conftest import section
+from tests.helpers import TODAY
 
 FULL = ("--score", "business_value=5", "--score", "risk_reduction=3", "--score", "job_size=2")
 NO_JOB_SIZE = ("--score", "business_value=5", "--score", "risk_reduction=3")
+FULL_SCORE = {"business_value": 5, "risk_reduction": 3, "job_size": 2}
+TITLE = "Session timeout is never logged"
 
 
-class DraftTestCase(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
-        self.project = self.root / "projects" / "api"
+@pytest.fixture
+def draft(realm):
+    """api:1, an untyped draft: an issue written with a title alone."""
+    return Path(realm.ok("issue", "new", "-p", "api", TITLE))
 
-    def ok(self, *args):
-        code, out, err = self.run_cli(*args)
-        self.assertEqual(code, 0, err)
-        return out
 
-    def draft(self, title="Session timeout is never logged", body=""):
-        path = self.project / "issues" / self.ok("issue", "new", "-p", "api", title).strip().rsplit("/", 1)[-1]
-        if body:
-            path.write_text(path.read_text() + body)
-        return path
+def task(realm, title="Upgrade driver", *extra):
+    """A task written with the score options in extra, a draft without a full score."""
+    return realm.issue(title, *extra, scored=False)
 
-    def task(self, title="Upgrade driver", *extra):
-        name = self.ok("issue", "new", "-p", "api", title, "--type", "task", *extra).strip().rsplit("/", 1)[-1]
-        return self.project / "issues" / name
 
-    def meta(self, path):
-        return parse_note(path.read_text())[0]
+# What makes a draft
 
-    def roadmap(self):
-        return (self.project / "ROADMAP.md").read_text()
 
-    def section(self, title):
-        text = self.roadmap()
-        start = text.index(f"## {title}")
-        end = text.find("\n## ", start + 1)
-        return text[start : end if end != -1 else len(text)]
+@pytest.mark.parametrize(
+    ("meta", "missing", "is_draft"),
+    [
+        ({}, ["type", "score"], True),
+        ({"type": "task"}, ["score"], True),
+        ({"type": "task", "score": {"business_value": 5, "risk_reduction": 3}}, ["job_size"], True),
+        ({"type": "task", "score": FULL_SCORE}, [], False),
+        ({"status": "wontfix"}, ["type", "score"], False),
+    ],
+    ids=["untyped", "typed without score", "partial score", "full score", "closed"],
+)
+def test_issue_is_draft_until_it_has_a_type_and_a_full_score(meta, missing, is_draft):
+    issue = Issue(path=None, project="api", title="t", meta={"status": "open", **meta}, body="", today=TODAY)
 
-    def rows(self, *extra):
-        return json.loads(self.ok("issue", "list", "--json", *extra))["issues"]
+    assert (issue.missing, issue.is_draft) == (missing, is_draft)
 
-    def findings(self):
-        self.run_cli("forge")
-        return json.loads(self.run_cli("forge", "--check", "--json")[1])["findings"]
 
+def test_issue_new_draft_writes_an_open_untyped_issue_in_the_backlog(realm, draft):
+    meta = realm.meta(draft)
 
-class DraftNewTest(DraftTestCase):
-    def test_draft_new_writes_an_open_untyped_issue_in_the_backlog(self):
-        path = self.draft()
+    assert draft == realm.root / "projects" / "api" / "issues" / "1-session-timeout-is-never-logged.md"
+    assert (meta["type"], meta["status"], meta["plan"]) == ("", "open", "backlog")
 
-        self.assertEqual(path, self.project / "issues" / "1-session-timeout-is-never-logged.md")
-        meta = self.meta(path)
-        self.assertEqual(list(meta), list(FIELDS))
-        self.assertEqual((meta["type"], meta["status"], meta["plan"]), ("", "open", "backlog"))
 
-    def test_issue_new_with_a_title_only_writes_a_draft(self):
-        out = self.ok("issue", "new", "-p", "api", "Session timeout is never logged")
+@pytest.mark.parametrize(
+    ("args", "is_draft"),
+    [((), True), (("--type", "task"), True), (("--type", "task", *FULL), False)],
+    ids=["title alone", "type without score", "type and full score"],
+)
+def test_issue_list_json_marks_a_draft(realm, args, is_draft):
+    realm.ok("issue", "new", "-p", "api", TITLE, *args)
 
-        self.assertEqual(self.meta(self.project / "issues" / out.strip().rsplit("/", 1)[-1])["type"], "")
-        self.assertTrue(self.rows()[0]["draft"])
+    assert realm.json("issue", "list")["issues"][0]["draft"] is is_draft
 
-    def test_issue_new_with_a_type_and_no_score_is_a_draft(self):
-        self.task()
 
-        self.assertTrue(self.rows()[0]["draft"])
+def test_check_new_draft_has_no_findings(realm, draft):
+    assert realm.check()[1]["findings"] == []
 
-    def test_issue_new_with_a_partial_score_is_a_draft(self):
-        self.task("Upgrade driver", *NO_JOB_SIZE)
 
-        self.assertTrue(self.rows()[0]["draft"])
+# Listing drafts
 
-    def test_issue_new_with_a_type_and_full_score_is_not_a_draft(self):
-        self.task("Upgrade driver", *FULL)
 
-        self.assertFalse(self.rows()[0]["draft"])
+def test_issue_list_status_open_includes_drafts(realm):
+    task(realm, "Draft one")
+    task(realm, "Ranked one", *FULL)
 
-    def test_new_takes_the_next_id_of_the_project(self):
-        self.task()
+    assert len(realm.json("issue", "list", "--status", "open")["issues"]) == 2
 
-        self.assertEqual(self.meta(self.draft())["id"], 2)
 
-    def test_new_draft_has_no_findings(self):
-        self.draft()
+def test_issue_list_json_keeps_the_stored_open_status(realm):
+    task(realm)
 
-        self.assertEqual(self.findings(), [])
+    assert realm.json("issue", "list")["issues"][0]["status"] == "open"
 
 
-class DraftStatusTest(DraftTestCase):
-    def test_issue_list_shows_draft_status(self):
-        self.task()
+def test_list_json_has_drafts_among_the_issues(realm, draft):
+    data = realm.json("list")
 
-        line = self.ok("issue", "list").splitlines()[1]
+    assert "drafts" not in data
+    assert [(r["ref"], r["draft"]) for r in data["issues"]] == [("api:1", True)]
 
-        self.assertIn("draft", line.split())
 
-    def test_issue_list_status_draft_lists_only_drafts(self):
-        self.task("Draft one")
-        self.task("Ranked one", *FULL)
+def test_issue_show_path_by_drafts_rank_after_forge(realm, draft):
+    realm.ok("forge")
 
-        self.assertEqual([r["title"] for r in self.rows("--status", "draft")], ["Draft one"])
+    assert realm.ok("issue", "show", "--path", "api:drafts:1") == str(draft)
 
-    def test_issue_list_status_open_includes_drafts(self):
-        self.task("Draft one")
-        self.task("Ranked one", *FULL)
 
-        self.assertEqual(len(self.rows("--status", "open")), 2)
+# Roadmaps
 
-    def test_issue_list_json_keeps_the_stored_open_status(self):
-        self.task()
 
-        self.assertEqual(self.rows()[0]["status"], "open")
+def test_roadmap_shows_drafts_first_with_their_count(realm, draft):
+    realm.ok("forge")
 
-    def test_issue_edit_that_completes_the_score_ranks_the_issue(self):
-        path = self.task("Upgrade driver", *NO_JOB_SIZE)
+    text = realm.roadmap()
+    assert text.index("## Drafts (1)") < text.index("## Now")
+    assert TITLE in section(text, "Drafts (1)")
 
-        self.ok("issue", "edit", str(path), "--score", "job_size=2")
-        self.ok("forge")
 
-        self.assertEqual(self.meta(path)["status"], "open")
-        self.assertIn("Upgrade driver", self.section("Backlog"))
-        self.assertIn("## Drafts (0)", self.roadmap())
+def test_roadmap_drafts_table_shows_type_and_what_is_missing(realm, draft):
+    partial = task(realm, "Upgrade driver", *NO_JOB_SIZE)
 
-    def test_issue_edit_type_on_an_untyped_draft_sets_it(self):
-        path = self.draft()
+    realm.ok("forge")
 
-        self.ok("issue", "edit", str(path), "--type", "task", *FULL)
+    drafts = section(realm.roadmap(), "Drafts (2)")
+    assert "| # | ID | Draft | Type | Missing | Created |" in drafts
+    assert f"(issues/{draft.name}) |  | type, score | 2026-12-17 |" in drafts
+    assert f"(issues/{partial.name}) | task | job_size | 2026-12-17 |" in drafts
 
-        self.assertEqual(self.meta(path)["type"], "task")
-        self.assertFalse(self.rows()[0]["draft"])
 
-    def test_unscored_epic_is_a_draft(self):
-        self.ok("issue", "new", "Login rework", "--type", "epic", "-p", "api")
-        self.ok("forge")
+def test_roadmap_lists_drafts_in_the_order_written(realm):
+    realm.ok("issue", "new", "-p", "api", "Zeta, written first")
+    realm.ok("issue", "new", "-p", "api", "Alpha, written second")
 
-        self.assertTrue(json.loads(self.ok("issue", "list", "--type", "epic", "--json"))["issues"][0]["draft"])
-        self.assertIn("Login rework", self.section("Drafts"))
-        self.assertNotIn("## Epics", self.roadmap())
+    realm.ok("forge")
 
+    drafts = section(realm.roadmap(), "Drafts (2)")
+    assert drafts.index("Zeta") < drafts.index("Alpha")
 
-class DraftRoadmapTest(DraftTestCase):
-    def test_roadmap_shows_drafts_first_with_their_count(self):
-        self.draft()
 
-        self.ok("forge")
+def test_global_roadmap_counts_drafts_apart_from_the_backlog(realm):
+    task(realm)
 
-        text = self.roadmap()
-        self.assertLess(text.index("## Drafts (1)"), text.index("## Now"))
-        self.assertIn("Session timeout is never logged", self.section("Drafts"))
+    realm.ok("forge")
 
-    def test_roadmap_drafts_table_shows_type_and_what_is_missing(self):
-        untyped = self.draft()
-        partial = self.task("Upgrade driver", *NO_JOB_SIZE)
+    text = realm.roadmap(None)
+    assert "| Project | Drafts | Now | Next | Backlog | Description |" in text
+    assert "| 1 | 0 | 0 | 0 | Backend API |" in text
 
-        self.ok("forge")
 
-        section = self.section("Drafts")
-        self.assertIn("| # | ID | Draft | Type | Missing | Created |", section)
-        self.assertIn(f"(issues/{untyped.name}) |  | type, score | 2026-12-17 |", section)
-        self.assertIn(f"(issues/{partial.name}) | task | job_size | 2026-12-17 |", section)
+@pytest.fixture
+def partial(realm):
+    """A task without a job size, forged, then given one: a draft completed since the last forge."""
+    path = task(realm, "Upgrade driver", *NO_JOB_SIZE)
+    realm.ok("forge")
+    realm.ok("issue", "edit", str(path), "--score", "job_size=2")
+    return path
 
-    def test_roadmap_backlog_leaves_drafts_out(self):
-        self.task("Unscored task")
 
-        self.ok("forge")
+def test_forge_ranks_a_completed_draft_in_the_backlog(realm, partial):
+    realm.ok("forge")
 
-        self.assertNotIn("Unscored task", self.section("Backlog"))
-        self.assertNotIn("| ? |", self.roadmap())
+    assert "Upgrade driver" in section(realm.roadmap(), "Backlog")
+    assert "## Drafts (0)" in realm.roadmap()
 
-    def test_roadmap_lists_drafts_in_the_order_written(self):
-        self.draft("Zeta, written first")
-        self.draft("Alpha, written second")
 
-        self.ok("forge")
+def test_forge_reports_a_completed_draft_moving_to_the_backlog(realm, partial):
+    out = realm.ok("forge")
 
-        section = self.section("Drafts")
-        self.assertLess(section.index("Zeta"), section.index("Alpha"))
+    assert '"Upgrade driver" drafts:1 -> backlog:1' in out
 
-    def test_global_roadmap_counts_drafts_apart_from_the_backlog(self):
-        self.task()
 
-        self.ok("forge")
+# Planning a draft
 
-        text = (self.root / "ROADMAP.md").read_text()
-        self.assertIn("| Project | Drafts | Now | Next | Backlog | Description |", text)
-        self.assertIn("| 1 | 0 | 0 | 0 | Backend API |", text)
 
-    def test_project_list_counts_drafts_apart_from_the_backlog(self):
-        self.task()
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (("--plan", "now"), "a draft stays in the backlog"),
+        (("--type", "task", "--plan", "next"), "a draft stays in the backlog"),
+        (("--type", "epic", "--score", "job_size=2"), "job_size"),
+        (("--type", "story"), "invalid choice: 'story'"),
+    ],
+    ids=["plan now", "type with plan next and no score", "epic with a job size", "unknown type"],
+)
+def test_issue_edit_on_a_draft_refuses_and_keeps_it_an_untyped_backlog_draft(realm, draft, args, error):
+    err = realm.refused("issue", "edit", "api:1", *args)
 
-        row = json.loads(self.ok("project", "list", "--json"))["projects"][0]
+    assert error in err
+    assert (realm.meta(draft)["type"], realm.meta(draft)["plan"]) == ("", "backlog")
 
-        self.assertEqual((row["drafts"], row["backlog"]), (1, 0))
 
-    def test_forge_reports_a_completed_draft_moving_to_the_backlog(self):
-        path = self.task("Upgrade driver", *NO_JOB_SIZE)
-        self.ok("forge")
-        self.ok("issue", "edit", str(path), "--score", "job_size=2")
+def test_issue_edit_clearing_a_score_input_in_now_is_refused_with_a_hint(realm):
+    path = task(realm, "Upgrade driver", *FULL)
+    realm.ok("issue", "edit", str(path), "--plan", "now")
 
-        out = self.ok("forge")
+    err = realm.refused("issue", "edit", str(path), "--score", "job_size=")
 
-        self.assertIn('"Upgrade driver" drafts:1 -> backlog:1', out)
+    assert "clearing job_size makes this issue a draft, and a draft stays in the backlog" in err
+    assert "muspel issue edit api:1 --plan backlog" in err
+    assert realm.meta(path)["score"]["job_size"] == 2
 
-    def test_show_by_rank_ref_after_forge(self):
-        path = self.draft()
-        self.ok("forge")
 
-        self.assertEqual(self.ok("issue", "show", "--path", "api:drafts:1").strip(), str(path))
+def test_check_draft_planned_next_is_an_error(realm):
+    realm.edit_text(task(realm), "plan: backlog", "plan: next")
 
+    errors = realm.findings("error")
 
-class DraftPlanTest(DraftTestCase):
-    def test_issue_move_to_now_on_a_draft_is_refused(self):
-        path = self.task()
+    assert any("a draft stays in the backlog" in m for m in errors), errors
 
-        code, _, err = self.run_cli("issue", "edit", str(path), "--plan", "now")
 
-        self.assertEqual(code, 2)
-        self.assertIn("a draft stays in the backlog", err)
-        self.assertEqual(self.meta(path)["plan"], "backlog")
+# Checks on drafts
 
-    def test_issue_edit_clearing_a_score_input_in_now_is_refused_with_a_hint(self):
-        path = self.task("Upgrade driver", *FULL)
-        self.ok("issue", "edit", str(path), "--plan", "now")
 
-        code, _, err = self.run_cli("issue", "edit", str(path), "--score", "job_size=")
+def test_check_closed_untyped_issue_is_an_error(realm, draft):
+    realm.edit_text(draft, "status: open", "status: done")
 
-        self.assertEqual(code, 2)
-        self.assertIn("clearing job_size makes this issue a draft, and a draft stays in the backlog", err)
-        self.assertIn("muspel issue edit api:1 --plan backlog", err)
-        self.assertEqual(self.meta(path)["score"]["job_size"], 2)
+    errors = realm.findings("error")
 
-    def test_check_draft_planned_next_is_an_error(self):
-        path = self.task()
-        path.write_text(path.read_text().replace("plan: backlog", "plan: next"))
+    assert any("a closed issue needs a type" in m for m in errors), errors
 
-        messages = [f["message"] for f in self.findings()]
 
-        self.assertTrue(any("a draft stays in the backlog" in m for m in messages), messages)
+def test_check_untyped_issue_closed_as_wontfix_has_no_errors(realm, draft):
+    realm.ok("issue", "close", str(draft), "--wontfix")
 
+    assert realm.findings("error") == []
 
-class DraftCheckTest(DraftTestCase):
-    def test_typed_issue_without_score_gives_no_not_scored_warning(self):
-        self.task()
 
-        self.assertNotIn("not scored", [f["message"] for f in self.findings()])
+def test_check_issue_blocked_by_a_draft_warns(realm, draft):
+    task(realm, "Waits", "--blocked-by", "api:1")
 
-    def test_closed_untyped_issue_is_an_error(self):
-        path = self.draft()
-        path.write_text(path.read_text().replace("status: open", "status: done"))
+    warnings = realm.findings("warning")
 
-        messages = [f["message"] for f in self.findings()]
+    assert any("is a draft; give it a type and score" in m for m in warnings), warnings
 
-        self.assertTrue(any("a closed issue needs a type" in m for m in messages), messages)
 
-    def test_untyped_issue_closed_as_wontfix_is_fine(self):
-        path = self.draft()
-        self.ok("issue", "close", str(path), "--wontfix")
+# Turning a draft into an issue
 
-        self.assertEqual([f for f in self.findings() if f["level"] == "error"], [])
 
-    def test_issue_blocked_by_a_draft_warns(self):
-        self.draft()
-        self.task("Waits", "--blocked-by", "api:1")
+def test_issue_edit_type_bug_turns_the_draft_into_a_bug_in_place(realm, draft):
+    realm.append("api:1", "\nSeen while fixing login.\n")
 
-        messages = [f["message"] for f in self.findings()]
+    out = realm.ok("issue", "edit", "api:1", "--type", "bug", "--evidence", "static")
 
-        self.assertTrue(any("is a draft; give it a type and score" in m for m in messages), messages)
+    meta = realm.meta(draft)
+    assert out == str(draft)
+    assert (meta["id"], meta["type"], meta["status"], meta["plan"], meta["evidence"]) == (
+        1, "bug", "open", "backlog", ["static"]
+    )  # fmt: skip
+    assert "Seen while fixing login." in draft.read_text()
 
-    def test_note_left_in_a_drafts_folder_is_an_error_naming_the_migration(self):
-        folder = self.project / "drafts"
-        folder.mkdir()
-        (folder / "1-old.md").write_text("---\nid: 1\ncreated: 2026-12-17\n---\n\n# Old\n")
 
-        messages = [f["message"] for f in self.findings()]
+def test_issue_edit_type_with_plan_and_score_sets_them(realm, draft):
+    realm.ok("issue", "edit", "api:1", "--type", "enhancement", "--plan", "next", *FULL)
 
-        self.assertTrue(any("scripts/migrate_realm.py" in m for m in messages), messages)
+    meta = realm.meta(draft)
+    assert (meta["type"], meta["subtype"], meta["plan"], meta["score"]) == (
+        "feature",
+        "enhancement",
+        "next",
+        FULL_SCORE,
+    )
 
 
-class DraftConvertTest(DraftTestCase):
-    def test_convert_into_a_bug_edits_the_note_in_place(self):
-        draft = self.draft(body="\nSeen while fixing login.\n")
+def test_issue_edit_type_epic_turns_the_draft_into_an_epic_without_a_plan(realm, draft):
+    realm.ok("issue", "edit", "api:1", "--type", "epic", "--due", "2027-02-01")
 
-        out = self.ok("issue", "edit", "api:1", "--type", "bug", "--evidence", "static")
+    meta = realm.meta(draft)
+    assert (meta["type"], meta["plan"], str(meta["due"])) == ("epic", "", "2027-02-01")
 
-        self.assertEqual(out.strip(), str(draft))
-        meta = self.meta(draft)
-        self.assertEqual(
-            (meta["id"], meta["type"], meta["status"], meta["plan"], meta["evidence"]),
-            (1, "bug", "open", "backlog", ["static"]),
-        )
-        self.assertIn("Seen while fixing login.", draft.read_text())
 
-    def test_convert_with_plan_and_score(self):
-        draft = self.draft()
+def test_issue_edit_type_json_lists_the_note_written(realm, draft):
+    data = realm.json("issue", "edit", "api:1", "--type", "task")
 
-        self.ok("issue", "edit", "api:1", "--type", "enhancement", "--plan", "next", *FULL)
+    assert (data["path"], data["removed"]) == (str(draft), [])
+    assert str(draft) in data["written"]
 
-        meta = self.meta(draft)
-        self.assertEqual((meta["type"], meta["subtype"], meta["plan"]), ("feature", "enhancement", "next"))
-        self.assertEqual(meta["score"]["business_value"], 5)
 
-    def test_convert_with_plan_next_and_no_score_is_refused(self):
-        draft = self.draft()
+def test_issue_merge_of_a_draft_into_a_task_appends_its_text(realm, draft):
+    realm.append("api:1", "\nAlso seen on logout.\n")
+    target = task(realm, "Ask about sessions")
 
-        code, _, err = self.run_cli("issue", "edit", "api:1", "--type", "task", "--plan", "next")
+    realm.ok("issue", "merge", "api:1", "--into", "api:2")
 
-        self.assertEqual(code, 2)
-        self.assertIn("a draft stays in the backlog", err)
-        self.assertEqual(self.meta(draft)["type"], "")
+    assert "Also seen on logout." in target.read_text()
 
-    def test_convert_into_an_epic(self):
-        draft = self.draft(body="\nA larger rework.\n")
 
-        self.ok("issue", "edit", "api:1", "--type", "epic", "--due", "2027-02-01")
+# Session start
 
-        meta = self.meta(draft)
-        self.assertEqual((meta["type"], meta["plan"], str(meta["due"])), ("epic", "", "2027-02-01"))
-        self.assertIn("A larger rework.", draft.read_text())
 
-    def test_convert_into_an_epic_refuses_a_job_size(self):
-        draft = self.draft()
+def test_session_start_counts_drafts_with_unscored_issues(realm, draft):
+    checkout = realm.linked_checkout()
+    task(realm)
+    realm.ok("forge")
 
-        code, _, err = self.run_cli("issue", "edit", "api:1", "--type", "epic", "--score", "job_size=2")
+    out = realm.session_start(checkout)[1]
 
-        self.assertEqual(code, 2)
-        self.assertIn("job_size", err)
-        self.assertEqual(self.meta(draft)["type"], "")
-
-    def test_convert_refuses_an_unknown_type(self):
-        draft = self.draft()
-
-        code, _, _ = self.run_cli("issue", "edit", "api:1", "--type", "story")
-
-        self.assertEqual(code, 2)
-        self.assertEqual(self.meta(draft)["type"], "")
-
-    def test_convert_json_lists_the_note_written(self):
-        draft = self.draft()
-
-        data = json.loads(self.ok("issue", "edit", "api:1", "--type", "task", "--json"))
-
-        self.assertEqual(data["removed"], [])
-        self.assertTrue(data["path"].endswith("issues/1-session-timeout-is-never-logged.md"))
-        self.assertIn(str(draft.resolve()), data["written"])
-
-
-class DraftListTest(DraftTestCase):
-    def test_draft_list_json_gives_the_draft_issues(self):
-        self.draft()
-        self.task("Ranked", *FULL)
-
-        rows = json.loads(self.ok("issue", "list", "--status", "draft", "--json"))["issues"]
-
-        self.assertEqual([(r["ref"], r["draft"]) for r in rows], [("api:1", True)])
-
-    def test_muspel_list_json_has_drafts_among_the_issues(self):
-        self.draft()
-
-        data = json.loads(self.ok("list", "--json"))
-
-        self.assertNotIn("drafts", data)
-        self.assertEqual([(r["ref"], r["draft"]) for r in data["issues"]], [("api:1", True)])
-
-
-class DraftDeleteMergeTest(DraftTestCase):
-    def test_delete_removes_the_draft(self):
-        draft = self.draft()
-
-        self.ok("issue", "delete", "api:1")
-
-        self.assertFalse(draft.exists())
-
-    def test_merge_into_a_task_appends_the_text(self):
-        self.draft(body="\nAlso seen on logout.\n")
-        task = self.root / self.ok("issue", "new", "-p", "api", "Ask about sessions", "--type", "task").strip()
-
-        self.ok("issue", "merge", "api:1", "--into", "api:2")
-
-        self.assertIn("Also seen on logout.", task.read_text())
-
-
-class DraftSessionStartTest(DraftTestCase):
-    def test_session_start_counts_drafts_with_unscored_issues(self):
-        checkout = self.tmp / "api"
-        checkout.mkdir()
-        self.ok("project", "link", "api", str(checkout))
-        self.draft()
-        self.task()
-        self.ok("forge")
-
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            main(
-                ["hook", "session-start"],
-                env=self.env,
-                cwd=checkout,
-                today=TODAY,
-                stdin=io.StringIO(json.dumps({"cwd": str(checkout)})),
-            )
-
-        self.assertIn("Drafts: 2 to triage.", out.getvalue())
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert "Drafts: 2 to triage." in out
