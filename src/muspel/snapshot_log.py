@@ -57,7 +57,12 @@ def _snapshots(root, paths=(), since=None):
         "log",
         f"--format={RECORD}%H{FIELD}%cI{FIELD}%s{FIELD}%(trailers:key=Session,valueonly,separator=)",
     ]
-    args += ["--name-only", *([f"--since={since} 00:00:00"] if since else []), *(["--", *paths] if paths else [])]
+    args += [
+        "--name-only",
+        "--no-renames",
+        *([f"--since={since} 00:00:00"] if since else []),
+        *(["--", *paths] if paths else []),
+    ]
     result = []
     for record in snapshot._run(root, *args).stdout.split(RECORD)[1:]:
         head, _, names = record.partition("\n")

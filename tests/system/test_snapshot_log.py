@@ -54,6 +54,13 @@ def test_log_lists_the_snapshots_newest_first_with_the_notes_each_touched(logged
     assert sorted(merge["notes"]) == ["api:1", "api:3"]
 
 
+def test_log_entry_of_a_transfer_names_the_old_and_the_new_reference(logged):
+    entries = logged.realm.json("log")["entries"]
+
+    transfer = next(e for e in entries if e["subject"].startswith("issue transfer"))
+    assert sorted(transfer["notes"]) == ["api:2", "web:2"]
+
+
 def test_log_folds_forge_into_the_change_of_its_session(logged):
     lines = logged.realm.ok("log").splitlines()
 
