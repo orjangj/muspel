@@ -30,8 +30,7 @@ from muspel.ops import (
     SUBTYPE_TO_TYPE,
     Touched,
     apply_link,
-    close_epic,
-    close_issue,
+    close_note,
     delete_note,
     edit_epic,
     edit_issue,
@@ -48,8 +47,7 @@ from muspel.ops import (
     notes_json,
     plan_link,
     projects_json,
-    reopen_epic,
-    reopen_issue,
+    reopen_note,
     resolve_note,
     retitle,
     search_issues,
@@ -803,13 +801,12 @@ def _run_issue(args, tree, cwd, today, config_home, touched):
         _print_moved(tree, new, touched, args.json)
     else:
         note = resolve_note(tree, args.issue, cwd)
-        epic = isinstance(note, Epic)
         if args.action == "reopen":
-            (reopen_epic if epic else reopen_issue)(note, today)
+            reopen_note(note, today)
             _print_written(tree, touched, args.json, note.path)
             return 0
-        (close_epic if epic else close_issue)(note, today, wontfix=args.wontfix)
-        if epic:
+        close_note(note, today, wontfix=args.wontfix)
+        if isinstance(note, Epic):
             listed, key, line = (
                 [c for c in epic_children(note.path, tree.issues()) if c.is_open],
                 "open_children",

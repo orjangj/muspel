@@ -366,6 +366,24 @@ def test_issue_reopen_sets_open_and_since(realm, kind):
     assert (realm.meta(path)["status"], str(realm.meta(path)["since"])) == ("open", str(TODAY))
 
 
+@pytest.mark.parametrize("kind", ["issue", "epic"])
+def test_issue_reopen_of_an_open_note_fails(realm, kind):
+    path = getattr(realm, kind)("Open")
+
+    err = realm.refused("issue", "reopen", str(path))
+
+    assert "is already open" in err
+
+
+def test_issue_reopen_of_an_epic_leaves_it_unplanned(realm):
+    path = realm.epic("Again")
+    realm.ok("issue", "close", str(path))
+
+    realm.ok("issue", "reopen", str(path))
+
+    assert not realm.meta(path)["plan"]
+
+
 def test_issue_edit_plan_keeps_since(realm):
     path = realm.issue("Promote")
     realm.edit_text(path, f"since: {TODAY}", "since: 2026-01-01")

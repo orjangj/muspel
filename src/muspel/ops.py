@@ -709,20 +709,6 @@ def repair_links(tree, dry_run=False, touched=None):
     return repaired
 
 
-def close_epic(epic, today, wontfix=False):
-    if not epic.is_open:
-        raise MuspelError(f"{epic.path.name} is already {epic.status}")
-    set_fields(epic.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
-    if not wontfix:
-        _add_outcome(epic.path)
-
-
-def reopen_epic(epic, today):
-    if epic.is_open:
-        raise MuspelError(f"{epic.path.name} is already open")
-    set_fields(epic.path, {"status": "open", "since": today.isoformat()})
-
-
 def new_epic(tree, project, title, today, due="", scores=None):
     """scores: the epic's score inputs, by name."""
     from muspel.check import validate_epic
@@ -857,18 +843,20 @@ def _field_lines(key, value):
     return dump_frontmatter({key: value}).splitlines()[1:-1]
 
 
-def close_issue(issue, today, wontfix=False):
-    if not issue.is_open:
-        raise MuspelError(f"{issue.path.name} is already {issue.status}")
-    if not issue.meta.get("type") and not wontfix:
-        note = issue.ref or issue.path
+def close_note(note, today, wontfix=False):
+    """Close an issue or epic: done with an empty Outcome section, or wontfix. A note with no type closes only as
+    wontfix."""
+    if not note.is_open:
+        raise MuspelError(f"{note.path.name} is already {note.status}")
+    if not note.meta.get("type") and not wontfix:
+        name = note.ref or note.path
         raise MuspelError(
-            f"{issue.path.name} has no type; set one with `muspel issue edit {note} --type <type>` first, "
+            f"{note.path.name} has no type; set one with `muspel issue edit {name} --type <type>` first, "
             "or close it with --wontfix"
         )
-    set_fields(issue.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
+    set_fields(note.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
     if not wontfix:
-        _add_outcome(issue.path)
+        _add_outcome(note.path)
 
 
 def _add_outcome(path):
@@ -877,13 +865,14 @@ def _add_outcome(path):
         files.write_text(path, path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
 
 
-def reopen_issue(issue, today):
-    if issue.is_open:
-        raise MuspelError(f"{issue.path.name} is already open")
+def reopen_note(note, today):
+    """Reopen an issue or epic. An issue without a plan goes to the backlog; an epic is never planned."""
+    if note.is_open:
+        raise MuspelError(f"{note.path.name} is already open")
     updates = {"status": "open", "since": today.isoformat()}
-    if issue.plan not in ("now", "next", "backlog"):
+    if isinstance(note, Issue) and note.plan not in PLANS:
         updates["plan"] = "backlog"
-    set_fields(issue.path, updates)
+    set_fields(note.path, updates)
 
 
 def _relative(target, base_dir):
