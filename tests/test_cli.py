@@ -56,7 +56,16 @@ def test_realm_which_without_a_realm_exits_one_with_report(bare):
 
 @pytest.mark.parametrize(
     "args",
-    [("realm", "list"), ("realm", "add"), ("realm", "remove"), ("realm", "default"), ("burn",), ("number",)],
+    [
+        ("realm", "list"),
+        ("realm", "add"),
+        ("realm", "remove"),
+        ("realm", "default"),
+        ("burn",),
+        ("number",),
+        ("issue", "edit", "api:1", "--add-evidence", "observed"),
+        ("issue", "edit", "api:1", "--add-blocked-by", "api:2"),
+    ],
 )
 def test_removed_command_is_a_usage_error(realm, args):
     realm.refused(*args)

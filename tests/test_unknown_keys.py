@@ -103,6 +103,12 @@ class UnknownKeyTest(CliTestCase):
 
         self.assertNotIn("aliases", json.loads(out)["issues"][0])
 
+    def test_tracker_in_a_repos_item_is_an_unknown_key(self):
+        item = "repos:\n  - url: github.com/acme/api\n    tracker: self"
+        self.project_file.write_text(self.project_file.read_text().replace("repos: []", item, 1))
+
+        self.assertIn("repos item: unknown key 'tracker'", self.messages("warning"))
+
 
 if __name__ == "__main__":
     unittest.main()
