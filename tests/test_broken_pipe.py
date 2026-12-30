@@ -3,47 +3,34 @@
 import os
 import subprocess
 import sys
-import unittest
 from pathlib import Path
 
-from tests.helpers import CliTestCase
+import pytest
 
 SRC = str(Path(__file__).resolve().parent.parent / "src")
+CLOSED_PIPE = 1
 
 
-class BrokenPipeTest(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
-        for n in range(3):
-            self.assertEqual(self.run_cli("issue", "new", "-p", "api", f"Task {n}", "--type", "task")[0], 0)
-
-    def run_closed(self, *args):
-        """Run muspel with a stdout pipe that is closed before muspel writes to it; return (status, stderr)."""
-        env = {**os.environ, **self.env, "PYTHONPATH": SRC}
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "muspel", "--realm", str(self.root), *args],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env,
-        )
-        proc.stdout.close()
-        err = proc.stderr.read().decode()
-        proc.stderr.close()
-        return proc.wait(), err
-
-    def test_closed_stdout_prints_no_traceback(self):
-        status, err = self.run_closed("list", "--json")
-
-        self.assertEqual(err, "")
-        self.assertEqual(status, 1)
-
-    def test_closed_stdout_on_a_text_table_prints_no_traceback(self):
-        status, err = self.run_closed("issue", "list")
-
-        self.assertEqual(err, "")
-        self.assertEqual(status, 1)
+def run_closed(realm, *args):
+    """Run muspel with a stdout pipe that is closed before muspel writes to it; return (status, stderr)."""
+    env = {**os.environ, **realm.env, "PYTHONPATH": SRC}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "muspel", "--realm", str(realm.root), *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    proc.stdout.close()
+    err = proc.stderr.read().decode()
+    proc.stderr.close()
+    return proc.wait(), err
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("args", [("list", "--json"), ("issue", "list")], ids=["json", "text table"])
+def test_closed_stdout_exits_one_without_traceback(realm, args):
+    for n in range(3):
+        realm.issue(f"Task {n}")
+
+    status, err = run_closed(realm, *args)
+
+    assert (status, err) == (CLOSED_PIPE, "")

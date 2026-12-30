@@ -1,5 +1,8 @@
+"""Notes as text: frontmatter parsed and written back, and the fields an Issue reads from it."""
+
 import datetime
-import unittest
+
+import pytest
 
 from muspel.model import Issue, dump_frontmatter, parse_note
 
@@ -29,140 +32,150 @@ Reset links expire after one hour since 2.4.0.
 
 Run it.
 """
+TRACKER = "https://acme.atlassian.net/browse/API"
+REPOS = [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]
 
 
 def issue_with(**meta):
     return Issue(path=None, project="api", title="t", meta=meta, body="")
 
 
-class ParseNoteTest(unittest.TestCase):
-    def test_parse_note_full_frontmatter_returns_typed_values(self):
-        meta, title, body = parse_note(NOTE)
-
-        self.assertEqual(meta["projects"], ["api", "web"])
-        self.assertEqual(meta["score"]["job_size"], 2)
-        self.assertEqual(meta["since"], "2026-12-12")
-        self.assertEqual(title, "Password reset link never expires")
-        self.assertIn("Body text.", body)
-
-    def test_parse_note_score_block_returns_a_mapping(self):
-        meta, _, _ = parse_note("---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n# T\n")
-
-        self.assertEqual(meta["score"], {"business_value": 3, "job_size": 2})
-
-    def test_dump_frontmatter_mapping_writes_block_that_parses_back(self):
-        meta = {"plan": "now", "score": {"business_value": 3, "job_size": 2}}
-
-        text = dump_frontmatter(meta)
-
-        self.assertEqual(text, "---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n")
-        self.assertEqual(parse_note(text + "# T\n")[0], meta)
-
-    def test_parse_note_without_frontmatter_returns_none(self):
-        meta, title, _ = parse_note("# Just a note\n")
-
-        self.assertIsNone(meta)
-        self.assertEqual(title, "Just a note")
-
-    def test_parse_note_unclosed_frontmatter_reports_error(self):
-        meta, _, _ = parse_note("---\ntype: bug\n# Title\n")
-
-        self.assertIn("__error__", meta)
-
-    def test_parse_note_empty_list_returns_empty_list(self):
-        meta, _, _ = parse_note("---\nprojects: []\n---\n# T\n")
-
-        self.assertEqual(meta["projects"], [])
-
-    def test_parse_note_block_list_of_mappings_returns_dicts(self):
-        text = "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n  - url: gitlab.com/acme/web\n---\n# T\n"
-
-        meta, _, _ = parse_note(text)
-
-        self.assertEqual(
-            meta["repos"], [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]
-        )
-
-    def test_parse_note_block_list_of_scalars_returns_list(self):
-        meta, _, _ = parse_note("---\nprojects:\n  - api\n  - web\n---\n# T\n")
-
-        self.assertEqual(meta["projects"], ["api", "web"])
-
-    def test_parse_note_block_value_with_url_keeps_colon(self):
-        text = (
-            "---\nrepos:\n  - url: github.com/acme/api\n    tracker: https://acme.atlassian.net/browse/API\n---\n# T\n"
-        )
-
-        meta, _, _ = parse_note(text)
-
-        self.assertEqual(meta["repos"][0]["tracker"], "https://acme.atlassian.net/browse/API")
-
-    def test_parse_note_indented_line_under_key_with_value_reports_error(self):
-        meta, _, _ = parse_note("---\ntype: bug\n  - stray\n---\n# T\n")
-
-        self.assertIn("__error__", meta)
-
-    def test_parse_note_mapping_line_before_first_item_reports_error(self):
-        meta, _, _ = parse_note("---\nrepos:\n    tracker: self\n---\n# T\n")
-
-        self.assertIn("__error__", meta)
+# parse_note
 
 
-class DumpFrontmatterTest(unittest.TestCase):
-    def test_dump_frontmatter_round_trips_through_parse(self):
-        meta = {"type": "task", "projects": ["a", "b"], "job_size": 3, "upstream": ""}
+def test_parse_note_full_frontmatter_returns_typed_values():
+    meta, title, body = parse_note(NOTE)
 
-        parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
-
-        self.assertEqual(parsed, meta)
-
-    def test_dump_frontmatter_list_of_mappings_round_trips_through_parse(self):
-        meta = {"repos": [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]}
-
-        parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
-
-        self.assertEqual(parsed, meta)
-
-    def test_dump_frontmatter_list_of_mappings_writes_block(self):
-        text = dump_frontmatter({"repos": [{"url": "github.com/acme/api", "tracker": "self"}]})
-
-        self.assertEqual(text, "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n")
+    assert meta["projects"] == ["api", "web"]
+    assert meta["score"]["job_size"] == 2
+    assert meta["since"] == "2026-12-12"
+    assert title == "Password reset link never expires"
+    assert "Body text." in body
 
 
-class PriorityTest(unittest.TestCase):
-    def test_priority_missing_input_returns_none(self):
-        self.assertIsNone(issue_with(score={"business_value": 2, "job_size": 3}).priority)
+@pytest.mark.parametrize(
+    ("frontmatter", "key", "expected"),
+    [
+        ("plan: now\nscore:\n  business_value: 3\n  job_size: 2\n", "score", {"business_value": 3, "job_size": 2}),
+        ("projects: []\n", "projects", []),
+        ("projects:\n  - api\n  - web\n", "projects", ["api", "web"]),
+        ("repos:\n  - url: github.com/acme/api\n    tracker: self\n  - url: gitlab.com/acme/web\n", "repos", REPOS),
+        (
+            f"repos:\n  - url: github.com/acme/api\n    tracker: {TRACKER}\n",
+            "repos",
+            [{"url": "github.com/acme/api", "tracker": TRACKER}],
+        ),
+    ],
+    ids=[
+        "mapping",
+        "empty list",
+        "block list of scalars",
+        "block list of mappings",
+        "value with a url keeps its colon",
+    ],
+)
+def test_parse_note_block_value_reads_as_its_type(frontmatter, key, expected):
+    meta, _, _ = parse_note(f"---\n{frontmatter}---\n# T\n")
 
-    def test_sort_key_unscored_sorts_after_lowest_priority(self):
-        lowest = issue_with(score={"business_value": 1, "risk_reduction": 1, "job_size": 20})
-        unscored = issue_with()
-
-        self.assertLess(lowest.sort_key(), unscored.sort_key())
-
-
-class IssueFieldsTest(unittest.TestCase):
-    def test_since_valid_date_returns_date(self):
-        self.assertEqual(issue_with(since="2026-12-12").since, datetime.date(2026, 12, 12))
-
-    def test_since_invalid_date_returns_none(self):
-        self.assertIsNone(issue_with(since="soon").since)
-
-    def test_outcome_returns_section_text(self):
-        meta, title, body = parse_note(NOTE)
-
-        issue = Issue(path=None, project="api", title=title, meta=meta, body=body)
-
-        self.assertEqual(issue.outcome, "Reset links expire after one hour since 2.4.0.")
-
-    def test_outcome_missing_section_returns_empty(self):
-        self.assertEqual(issue_with().outcome, "")
-
-    def test_upstream_single_url_reads_as_one_item_list(self):
-        self.assertEqual(issue_with(upstream="https://x.org/1").upstream, ["https://x.org/1"])
-
-    def test_upstream_unset_is_empty_list(self):
-        self.assertEqual(issue_with(upstream="").upstream, [])
+    assert meta[key] == expected
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_parse_note_without_frontmatter_returns_none_and_the_title():
+    meta, title, _ = parse_note("# Just a note\n")
+
+    assert (meta, title) == (None, "Just a note")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "---\ntype: bug\n# Title\n",
+        "---\ntype: bug\n  - stray\n---\n# T\n",
+        "---\nrepos:\n    tracker: self\n---\n# T\n",
+    ],
+    ids=["unclosed", "indented line under a key with a value", "mapping line before the first item"],
+)
+def test_parse_note_malformed_frontmatter_reports_error(text):
+    meta, _, _ = parse_note(text)
+
+    assert "__error__" in meta
+
+
+# dump_frontmatter
+
+
+@pytest.mark.parametrize(
+    ("meta", "expected"),
+    [
+        (
+            {"plan": "now", "score": {"business_value": 3, "job_size": 2}},
+            "---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n",
+        ),
+        (
+            {"repos": [{"url": "github.com/acme/api", "tracker": "self"}]},
+            "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n",
+        ),
+    ],
+    ids=["mapping", "list of mappings"],
+)
+def test_dump_frontmatter_writes_a_block(meta, expected):
+    assert dump_frontmatter(meta) == expected
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        {"type": "task", "projects": ["a", "b"], "job_size": 3, "upstream": ""},
+        {"plan": "now", "score": {"business_value": 3, "job_size": 2}},
+        {"repos": REPOS},
+    ],
+    ids=["scalars and a list", "mapping", "list of mappings"],
+)
+def test_dump_frontmatter_round_trips_through_parse(meta):
+    parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
+
+    assert parsed == meta
+
+
+# Issue fields
+
+
+def test_priority_missing_input_returns_none():
+    assert issue_with(score={"business_value": 2, "job_size": 3}).priority is None
+
+
+def test_sort_key_unscored_sorts_after_lowest_priority():
+    lowest = issue_with(score={"business_value": 1, "risk_reduction": 1, "job_size": 20})
+    unscored = issue_with()
+
+    assert lowest.sort_key() < unscored.sort_key()
+
+
+@pytest.mark.parametrize(
+    ("since", "expected"),
+    [("2026-12-12", datetime.date(2026, 12, 12)), ("soon", None)],
+    ids=["valid", "invalid"],
+)
+def test_since_reads_a_date_or_none(since, expected):
+    assert issue_with(since=since).since == expected
+
+
+def test_outcome_returns_section_text():
+    meta, title, body = parse_note(NOTE)
+
+    issue = Issue(path=None, project="api", title=title, meta=meta, body=body)
+
+    assert issue.outcome == "Reset links expire after one hour since 2.4.0."
+
+
+def test_outcome_missing_section_returns_empty():
+    assert issue_with().outcome == ""
+
+
+@pytest.mark.parametrize(
+    ("upstream", "expected"),
+    [("https://x.org/1", ["https://x.org/1"]), ("", [])],
+    ids=["single url", "unset"],
+)
+def test_upstream_reads_as_a_list(upstream, expected):
+    assert issue_with(upstream=upstream).upstream == expected
