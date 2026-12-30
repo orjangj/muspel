@@ -14,7 +14,7 @@ from muspel.ops import (
     new_epic,
     new_issue,
     prune,
-    resolve_issue,
+    resolve_note,
     search_issues,
     set_fields,
     slugify,
@@ -462,7 +462,7 @@ def test_set_fields_empty_value_removes_the_old_block(realm):
 
 def edit(realm, path, **kwargs):
     tree = realm.tree
-    edit_issue(tree, resolve_issue(tree, str(path), realm.root), today=TODAY, **kwargs)
+    edit_issue(tree, resolve_note(tree, str(path), realm.root), today=TODAY, **kwargs)
     return realm.meta(path)
 
 
@@ -528,7 +528,7 @@ def linked(two):
 
 def transfer(realm, path, project, projects=None):
     tree = realm.tree
-    return transfer_issue(tree, resolve_issue(tree, str(path), realm.root), project, projects=projects)
+    return transfer_issue(tree, resolve_note(tree, str(path), realm.root), project, projects=projects)
 
 
 def api_note(realm, slug):

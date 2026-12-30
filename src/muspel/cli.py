@@ -50,7 +50,6 @@ from muspel.ops import (
     projects_json,
     reopen_epic,
     reopen_issue,
-    resolve_epic,
     resolve_note,
     retitle,
     search_issues,
@@ -365,7 +364,7 @@ def build_parser():
 
 
 def _epic_path(tree, arg, cwd):
-    return resolve_epic(tree, arg, cwd).path if arg else None
+    return resolve_note(tree, arg, cwd, kind=Epic).path if arg else None
 
 
 def _score(text):

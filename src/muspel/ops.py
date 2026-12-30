@@ -272,7 +272,7 @@ def new_issue(
         evidence=list(evidence),
         plan=plan,
         due=due or "",
-        parent=_field_value(tree, _parent_path(tree, parent, cwd or tree.root), folder) if parent else "",
+        parent=_field_value(tree, resolve_note(tree, parent, cwd or tree.root).path, folder) if parent else "",
         blocked_by=[_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by],
     )
     # a draft without a type has no template: its text is left to the writer
@@ -466,7 +466,7 @@ def issue_list_rows(tree, notes, project=None, plan=None, status=None, include_c
     return issue_rows(tree, issues, notes)
 
 
-REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog):\d+$")
+RANK_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog|epics|drafts):\d+$")
 
 
 def _with_status(notes, status, include_closed, by_path):
@@ -492,29 +492,6 @@ def notes_json(tree, project=None, status=None, include_closed=False, sort="rank
     return _dump(tree, sorted([*epics, *issues], key=lambda row: row["project"]), sort)
 
 
-def resolve_issue(tree, arg, cwd):
-    """An issue from a reference (`api:now:1`, `now:2`) or a note path, relative to cwd."""
-    if not REF.match(arg) and ID_REF.match(arg):
-        return _ref_of_kind(tree, arg, Issue, "an issue")
-    path = resolve_ref(tree, arg) if REF.match(arg) else (Path(cwd) / arg).resolve()
-    for issue in tree.issues():
-        if issue.path.resolve() == path:
-            return issue
-    raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
-
-
-def _note_path(tree, arg, cwd):
-    """The path of an issue note, from a reference or a path relative to cwd."""
-    if REF.match(arg):
-        return resolve_issue(tree, arg, cwd).path
-    if ID_REF.match(arg):
-        return _ref_note(tree, arg).path
-    path = (Path(cwd) / arg).resolve()
-    if not path.is_file():
-        raise MuspelError(f"'{arg}' is not a note in {tree.root}")
-    return path
-
-
 def _require_one_line(name, text):
     if not is_one_line(text):
         raise MuspelError(f"{name} must be one line without control characters: {text!r}")
@@ -522,7 +499,7 @@ def _require_one_line(name, text):
 
 def _blocker(tree, arg, base_dir, cwd):
     _require_one_line("blocked_by", arg)
-    return arg if "://" in arg else _field_value(tree, _note_path(tree, arg, cwd), base_dir)
+    return arg if "://" in arg else _field_value(tree, resolve_note(tree, arg, cwd).path, base_dir)
 
 
 def _field_value(tree, target, base_dir):
@@ -544,63 +521,20 @@ def _ref_of(tree, path):
     return next((ref for ref, p in tree.refs().items() if p == path), "")
 
 
-DRAFT_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?drafts:\d+$")
+KIND_NAMES = {None: "an issue note", Issue: "an issue note", Epic: "an epic note"}
 
 
-def resolve_draft(tree, arg, cwd):
-    """A draft, an issue or epic that is one, from a reference (`api:3`, `api:drafts:1`) or a note path, relative
-    to cwd."""
-    if not DRAFT_REF.match(arg) and ID_REF.match(arg):
-        note = _ref_note(tree, arg)
-        path = note.path.resolve() if note is not None else None
-    else:
-        path = resolve_ref(tree, arg) if DRAFT_REF.match(arg) else (Path(cwd) / arg).resolve()
-    for draft in tree.drafts():
-        if draft.path.resolve() == path:
-            return draft
-    raise MuspelError(f"'{arg}' is not a draft in {tree.root}: it has a type and a full score, or is closed")
-
-
-EPIC_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?epics:\d+$")
-
-
-def resolve_epic(tree, arg, cwd):
-    """An epic from a reference (`api:epics:1`, `epics:2`) or a note path, relative to cwd."""
-    if not EPIC_REF.match(arg) and ID_REF.match(arg):
-        return _ref_of_kind(tree, arg, Epic, "an epic")
-    path = resolve_ref(tree, arg) if EPIC_REF.match(arg) else (Path(cwd) / arg).resolve()
-    for epic in tree.epics():
-        if epic.path.resolve() == path:
-            return epic
-    raise MuspelError(f"'{arg}' is not an epic note in {tree.root}")
-
-
-def resolve_note(tree, arg, cwd):
+def resolve_note(tree, arg, cwd, kind=None):
     """An issue of any type, epics and drafts included, from an id (`api:3`), a rank (`api:now:1`, `now:2`,
-    `api:epics:1`, `api:drafts:1`) or a note path, relative to cwd."""
+    `api:epics:1`, `api:drafts:1`) or a note path, relative to cwd. kind: Issue or Epic, to accept only that kind."""
     if ID_REF.match(arg):
-        return _ref_note(tree, arg)
-    ranked = REF.match(arg) or EPIC_REF.match(arg) or DRAFT_REF.match(arg)
-    path = resolve_ref(tree, arg) if ranked else (Path(cwd) / arg).resolve()
-    for note in [*tree.issues(), *tree.epics()]:
-        if note.path.resolve() == path:
-            return note
-    raise MuspelError(f"'{arg}' is not an issue note in {tree.root}")
-
-
-def _parent_path(tree, arg, cwd):
-    """The note a `parent` names: an epic, or an issue (which check warns about for issues), from a reference or a
-    path relative to cwd."""
-    if EPIC_REF.match(arg):
-        return resolve_epic(tree, arg, cwd).path
-    if REF.match(arg):
-        return resolve_issue(tree, arg, cwd).path
-    if ID_REF.match(arg):
-        return _ref_note(tree, arg).path
-    path = (Path(cwd) / arg).resolve()
-    if any(n.path.resolve() == path for n in [*tree.epics(), *tree.issues()]):
-        return path
-    raise MuspelError(f"'{arg}' is not an epic or issue note in {tree.root}")
+        note = _ref_note(tree, arg)
+    else:
+        path = resolve_ref(tree, arg) if RANK_REF.match(arg) else (Path(cwd) / arg).resolve()
+        note = next((n for n in [*tree.issues(), *tree.epics()] if n.path.resolve() == path), None)
+    if note is None or (kind and not isinstance(note, kind)):
+        raise MuspelError(f"'{arg}' is not {KIND_NAMES[kind]} in {tree.root}")
+    return note
 
 
 def _new_note_path(folder, title, number):
@@ -650,13 +584,6 @@ def _ref_note(tree, arg):
         if note.id == int(number):
             return note
     raise MuspelError(f"no note {arg}")
-
-
-def _ref_of_kind(tree, arg, cls, kind):
-    note = _ref_note(tree, arg)
-    if not isinstance(note, cls):
-        raise MuspelError(f"{arg} is not {kind}")
-    return note
 
 
 @dataclass
@@ -996,7 +923,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
     if scores:
         updates["score"] = _score_block(model, issue.score, scores)
     if parent is not None:
-        target = _parent_path(tree, parent, cwd or tree.root)
+        target = resolve_note(tree, parent, cwd or tree.root).path
         if target == issue.path.resolve():
             raise MuspelError("an issue cannot be its own parent")
         updates["parent"] = _field_value(tree, target, issue.path.parent)
