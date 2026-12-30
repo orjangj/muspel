@@ -1,107 +1,65 @@
 """`check` warns about an open note that does not say what is true when it is done."""
 
-import datetime
-import unittest
+import pytest
 
-from muspel.check import check_tree
-from tests.helpers import TreeTestCase
-
-TODAY = datetime.date(2026, 12, 17)
 NO_DONE_WHEN = "no `## Done when`: say what is true when it is done"
 CHILDREN_ONLY = "`## Done when` only says every child is closed: say what is true at the end"
 NO_SYMPTOM = "`## Symptom` does not give the actual and the expected behaviour"
 NO_TRIGGER = "`## Trigger` is empty: give at least one step that reproduces the bug"
+TASK = {}
 BUG = {"type": "bug", "subtype": "", "evidence": ["static"]}
+EPIC = {"type": "epic"}
 SYMPTOM = "## Symptom\n\n- Observed: the export hangs.\n- Expected: the export finishes.\n\n"
 TRIGGER = "## Trigger\n\n1. Run `api export` on an empty table.\n"
-DATED = "---\nid: 1\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Note\n\n"
 
 
-class OutcomeCheckTest(TreeTestCase):
-    def setUp(self):
-        super().setUp()
-        self.add("api")
+@pytest.mark.parametrize(
+    ("meta", "body"),
+    [
+        (TASK, "## Done when\n\nAn export of 1 GB takes under a minute.\n"),
+        ({"status": "done", "plan": "", **TASK}, "## Outcome\n\nShipped.\n"),
+        (BUG, SYMPTOM + TRIGGER),
+        (BUG, "## Symptom\n\n**Actual:** the export hangs.\n**Expected:** it finishes.\n\n" + TRIGGER),
+        (EPIC, "## Done when\n\n1.0 is tagged and every child is closed.\n"),
+    ],
+    ids=[
+        "task with done when",
+        "closed task without done when",
+        "bug with symptom and trigger, without done when",
+        "bug with actual instead of observed",
+        "epic with an outcome besides its children",
+    ],
+)
+def test_check_note_with_an_outcome_reports_nothing(realm, meta, body):
+    realm.write_issue("api", "x", body=body, outcome=False, **meta)
 
-    def warnings(self):
-        return [f.message for f in check_tree(self.tree, today=TODAY) if f.level == "warning"]
-
-    def write_epic(self, body):
-        """An epic: an issue of type epic, in issues/."""
-        path = self.root / "projects" / "api" / "issues" / "1-note.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(DATED.replace("id: 1\n", "id: 1\ntype: epic\n") + body)
-
-    def test_task_without_done_when_warns(self):
-        self.write_issue("api", "x", body="## Goal\n\nFaster exports.\n", outcome=False)
-
-        self.assertIn(NO_DONE_WHEN, self.warnings())
-
-    def test_task_with_empty_done_when_warns(self):
-        self.write_issue("api", "x", body="## Done when\n\n## Steps\n\n1. Do it.\n")
-
-        self.assertIn(NO_DONE_WHEN, self.warnings())
-
-    def test_task_with_done_when_reports_nothing(self):
-        self.write_issue("api", "x", body="## Done when\n\nAn export of 1 GB takes under a minute.\n")
-
-        self.assertEqual(self.warnings(), [])
-
-    def test_closed_task_without_done_when_reports_nothing(self):
-        self.write_issue("api", "x", status="done", plan="", body="## Outcome\n\nShipped.\n")
-
-        self.assertNotIn(NO_DONE_WHEN, self.warnings())
-
-    def test_bug_with_actual_expected_and_trigger_reports_nothing(self):
-        self.write_issue("api", "x", body=SYMPTOM + TRIGGER, **BUG)
-
-        self.assertEqual(self.warnings(), [])
-
-    def test_bug_with_actual_instead_of_observed_reports_nothing(self):
-        symptom = "## Symptom\n\n**Actual:** the export hangs.\n**Expected:** it finishes.\n\n"
-        self.write_issue("api", "x", body=symptom + TRIGGER, **BUG)
-
-        self.assertEqual(self.warnings(), [])
-
-    def test_bug_without_expected_behaviour_warns(self):
-        self.write_issue("api", "x", body="## Symptom\n\n- Observed: the export hangs.\n\n" + TRIGGER, **BUG)
-
-        self.assertIn(NO_SYMPTOM, self.warnings())
-
-    def test_bug_without_trigger_warns(self):
-        self.write_issue("api", "x", body=SYMPTOM, **BUG)
-
-        self.assertIn(NO_TRIGGER, self.warnings())
-
-    def test_bug_needs_no_done_when(self):
-        self.write_issue("api", "x", body=SYMPTOM + TRIGGER, **BUG)
-
-        self.assertNotIn(NO_DONE_WHEN, self.warnings())
-
-    def test_epic_without_done_when_warns(self):
-        self.write_epic("## Goal\n\nRelease 1.0.\n")
-
-        self.assertIn(NO_DONE_WHEN, self.warnings())
-
-    def test_epic_done_when_every_child_closed_warns(self):
-        self.write_epic("## Done when\n\nEvery child is closed.\n")
-
-        self.assertIn(CHILDREN_ONLY, self.warnings())
-
-    def test_epic_done_when_all_issues_done_warns(self):
-        self.write_epic("## Done when\n\nAll child issues are done\n")
-
-        self.assertIn(CHILDREN_ONLY, self.warnings())
-
-    def test_epic_done_when_every_child_filed_or_closed_warns(self):
-        self.write_epic("## Done when\n\nEvery child is filed or closed.\n")
-
-        self.assertIn(CHILDREN_ONLY, self.warnings())
-
-    def test_epic_with_an_outcome_reports_nothing(self):
-        self.write_epic("## Done when\n\n1.0 is tagged and every child is closed.\n")
-
-        self.assertEqual(self.warnings(), [])
+    assert realm.findings("warning") == []
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(
+    ("meta", "body", "warning"),
+    [
+        (TASK, "## Goal\n\nFaster exports.\n", NO_DONE_WHEN),
+        (TASK, "## Done when\n\n## Steps\n\n1. Do it.\n", NO_DONE_WHEN),
+        (BUG, "## Symptom\n\n- Observed: the export hangs.\n\n" + TRIGGER, NO_SYMPTOM),
+        (BUG, SYMPTOM, NO_TRIGGER),
+        (EPIC, "## Goal\n\nRelease 1.0.\n", NO_DONE_WHEN),
+        (EPIC, "## Done when\n\nEvery child is closed.\n", CHILDREN_ONLY),
+        (EPIC, "## Done when\n\nAll child issues are done\n", CHILDREN_ONLY),
+        (EPIC, "## Done when\n\nEvery child is filed or closed.\n", CHILDREN_ONLY),
+    ],
+    ids=[
+        "task without done when",
+        "task with empty done when",
+        "bug without expected behaviour",
+        "bug without trigger",
+        "epic without done when",
+        "epic done when every child is closed",
+        "epic done when all issues are done",
+        "epic done when every child is filed or closed",
+    ],
+)
+def test_check_open_note_without_an_outcome_is_a_warning(realm, meta, body, warning):
+    realm.write_issue("api", "x", body=body, outcome=False, **meta)
+
+    assert warning in realm.findings("warning")

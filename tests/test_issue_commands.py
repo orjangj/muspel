@@ -19,8 +19,14 @@ def draft(realm):
 
 @pytest.mark.parametrize(
     ("args", "choice"),
-    [(("epic", "list"), "epic"), (("draft", "list"), "draft"), (("todo", "list"), "todo"), (("issue", "move"), "move")],
-    ids=["epic", "draft", "todo", "issue move"],
+    [
+        (("epic", "list"), "epic"),
+        (("draft", "list"), "draft"),
+        (("todo", "list"), "todo"),
+        (("issue", "move"), "move"),
+        (("trial",), "trial"),
+    ],
+    ids=["epic", "draft", "todo", "issue move", "trial"],
 )
 def test_removed_command_is_an_invalid_choice(realm, args, choice):
     assert f"invalid choice: '{choice}'" in realm.refused(*args)

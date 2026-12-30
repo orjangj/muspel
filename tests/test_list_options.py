@@ -67,3 +67,13 @@ def test_issue_edit_remove_value_not_in_the_list_is_a_usage_error_naming_the_val
     err = task.refused("issue", "edit", "api:1", "--remove", "--upstream", PR)
 
     assert ISSUE in err
+
+
+def test_issue_edit_remove_drops_a_blocker_given_by_ref(task):
+    task.issue("Upgrade the driver")
+    task.issue("Pin the client")
+    task.ok("issue", "edit", "api:1", "--blocked-by", "api:2", "--blocked-by", "api:3")
+
+    task.ok("issue", "edit", "api:1", "--remove", "--blocked-by", "api:2")
+
+    assert row(task)["blocked_by"] == ["api:3"]
