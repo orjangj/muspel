@@ -530,6 +530,14 @@ class CommandSurfaceTest(CliTestCase):
     def close(self, path, *extra):
         return self.run_cli("issue", "close", str(path), *extra)
 
+    def test_second_command_in_one_process_keeps_none_of_the_first_ones_options(self):
+        self.run_cli("issue", "list", "-p", "web", "--json")
+
+        code, out, _ = self.run_cli("issue", "list")
+
+        self.assertEqual(code, 0)
+        self.assertFalse(out.lstrip().startswith("{"))
+
     def test_new_project_option_after_title_writes_note(self):
         path = self.new("Option last")
 

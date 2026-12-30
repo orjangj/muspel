@@ -2,6 +2,7 @@
 
 import argparse
 import datetime
+import functools
 import json
 import os
 import shlex
@@ -133,6 +134,8 @@ AT_HELP = "a snapshot: its id or a prefix of one, or a date YYYY-MM-DD for the l
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
 
+# Built once per process: a run of muspel parses one command line, and tests call `main` thousands of times.
+@functools.cache
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="muspel", description="Local-first issue tracking in markdown, with ranked roadmaps."
