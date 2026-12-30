@@ -5,6 +5,7 @@ unstaged. Only the paths a snapshot commits are brought in line with the new HEA
 """
 
 import os
+import random
 import re
 import subprocess
 import tempfile
@@ -229,8 +230,10 @@ def advance(root, tree, parent, message):
     return sha
 
 
-# How often a snapshot is rebuilt on a newer HEAD when other sessions keep committing first.
-ATTEMPTS = 5
+# How often a snapshot is rebuilt on a newer HEAD when other sessions keep committing first, and the longest wait
+# before a new attempt. The wait is random, so two sessions that collide do not collide again in step.
+ATTEMPTS = 30
+RETRY_WAIT = 0.05
 # The shared index is locked while another git command writes it; wait this long between tries.
 LOCK_WAIT = 0.05
 
@@ -286,6 +289,7 @@ def commit(root, paths, message):
         except Moved:
             if attempt == ATTEMPTS - 1:
                 raise
+            time.sleep(random.uniform(0, RETRY_WAIT))
             continue
         _sync_index(root, added)
         return sha

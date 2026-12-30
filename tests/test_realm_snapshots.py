@@ -231,6 +231,27 @@ class CommitTest(GitTestCase):
         self.assertEqual(self.commits(self.root), ["add a", "other session", "realm init"])
         self.assertEqual(git(self.root, "ls-tree", "--name-only", "HEAD", "a.md", "b.md"), "a.md\nb.md")
 
+    def test_commit_while_other_sessions_commit_first_ten_times_still_commits(self):
+        (self.root / "a.md").write_text("a\n")
+        real_head = snapshot._head
+        others, inside = [], []
+
+        def head_then_other_session(root):
+            """Each attempt of ours reads HEAD, then another session commits before ours can."""
+            parent = real_head(root)
+            if len(others) < SESSIONS_FIRST and not inside:
+                others.append(root)
+                inside.append(root)
+                (root / f"other{len(others)}.md").write_text("other\n")
+                snapshot.commit(root, [f"other{len(others)}.md"], "other session")
+                inside.pop()
+            return parent
+
+        with mock.patch.object(snapshot, "_head", head_then_other_session), mock.patch.object(snapshot.time, "sleep"):
+            sha = snapshot.commit(self.root, ["a.md"], "add a")
+
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", sha), "a.md")
+
     def test_commit_skips_an_ignored_path(self):
         (self.root / ".gitignore").write_text("*.png\n")
         (self.root / "a.md").write_text("a\n")
@@ -279,6 +300,7 @@ class CommitTest(GitTestCase):
 
 
 COMMITS_PER_WRITER = 10
+SESSIONS_FIRST = 10
 
 
 if __name__ == "__main__":
