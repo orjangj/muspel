@@ -327,10 +327,7 @@ def _check_new_score(tree, project, title, path, meta, body, today, scores):
         issue = Issue(path=path, project=project, title=title, meta=meta_with, body=body, model=tree.config.model)
         return validate_issue(issue, tree, today)[0]
 
-    before = set(errors(""))
-    added = [e for e in errors(_score_block(tree.config.model, {}, scores)) if e not in before]
-    if added:
-        raise MuspelError("; ".join(added))
+    _refuse_added(errors(""), errors(_score_block(tree.config.model, {}, scores)))
 
 
 @dataclass
@@ -720,9 +717,7 @@ def new_epic(tree, project, title, today, due="", scores=None):
     meta = new_meta(
         id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "", score=score
     )
-    errors = validate_epic(Epic(path=path, project=project, title=title, meta=meta, body="", today=today))
-    if errors:
-        raise MuspelError("; ".join(errors))
+    _refuse_added((), validate_epic(Epic(path=path, project=project, title=title, meta=meta, body="", today=today)))
     folder.mkdir(parents=True, exist_ok=True)
     body = "## Goal\n\n## Done when"
     files.write_text(path, f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
@@ -741,9 +736,7 @@ def edit_epic(epic, due=None, scores=None):
         updates["score"] = _score_block(epic.model, epic.score, scores)
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
-    added = [e for e in validate_epic(replace(epic, meta={**epic.meta, **updates})) if e not in validate_epic(epic)]
-    if added:
-        raise MuspelError("; ".join(added))
+    _refuse_added(validate_epic(epic), validate_epic(replace(epic, meta={**epic.meta, **updates})))
     set_fields(epic.path, updates)
 
 
@@ -804,16 +797,22 @@ def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
     )
     if scores or due is not None:
         epic = Epic(path=issue.path, project=issue.project, title=issue.title, meta=meta, body="", today=today)
-        before = set(validate_epic(epic))
+        before = validate_epic(epic)
         meta |= {"score": _score_block(TYPES[EPIC].model, {}, scores or {})} | ({"due": due} if due is not None else {})
-        added = [e for e in validate_epic(replace(epic, meta=meta)) if e not in before]
-        if added:
-            raise MuspelError("; ".join(added))
+        _refuse_added(before, validate_epic(replace(epic, meta=meta)))
     _, rest = split_frontmatter(issue.path.read_text())
     files.write_text(issue.path, dump_frontmatter(meta) + rest)
     if touched is not None:
         touched.write(issue.path)
     return issue.path
+
+
+def _refuse_added(before, after):
+    """Refuse a change, naming the errors it adds: those in after that before does not hold. Errors a note already
+    had do not block an edit that leaves them."""
+    added = [e for e in after if e not in before]
+    if added:
+        raise MuspelError("; ".join(added))
 
 
 def set_fields(path, updates):
@@ -918,7 +917,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
         updates["parent"] = _field_value(tree, target, issue.path.parent)
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
-    before = set(validate_issue(issue, tree, today)[0])
+    before = validate_issue(issue, tree, today)[0]
     meta = {**issue.meta, **updates}
     changed = replace(issue, meta=meta, errors=[], warnings=[])
     if changed.is_draft and not issue.is_draft and changed.plan != "backlog":
@@ -927,9 +926,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
             f"clearing {cleared} makes this issue a draft, and a draft stays in the backlog; "
             f"move it there first: `muspel issue edit {issue.ref or issue.path.name} --plan backlog`"
         )
-    added = [e for e in validate_issue(changed, tree, today)[0] if e not in before]
-    if added:
-        raise MuspelError("; ".join(added))
+    _refuse_added(before, validate_issue(changed, tree, today)[0])
     set_fields(issue.path, updates)
 
 
