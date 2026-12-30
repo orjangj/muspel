@@ -4,8 +4,7 @@ import json
 from muspel.check import check_tree
 from muspel.render import generate
 from muspel.tree import BEGIN, END
-from tests.helpers import TreeTestCase
-from tests.test_epics import EpicTestCase
+from tests.helpers import EpicTestCase, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 HIGH = {"business_value": 8, "risk_reduction": 8, "job_size": 1}  # priority 17

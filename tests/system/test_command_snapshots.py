@@ -6,7 +6,8 @@ from unittest import mock
 
 import pytest
 
-from tests.system.conftest import TASK_SCORE, Realm, snapshot_realm
+from tests.helpers import TASK_SCORE
+from tests.system.conftest import snapshot_realm
 
 
 def test_each_writing_command_leaves_nothing_uncommitted(tmp_path):
@@ -224,11 +225,8 @@ def test_forge_check_commits_nothing(edited):
 
 
 @pytest.fixture
-def plain(tmp_path):
-    realm = Realm(tmp_path)
-    realm.ok("realm", "init", "--no-snapshots", str(realm.root))
-    realm.ok("project", "add", "api", "Backend API")
-    return realm
+def plain(bare):
+    return bare.init("--no-snapshots")
 
 
 def test_forge_json_in_a_realm_without_snapshots_gives_null_snapshots(plain):

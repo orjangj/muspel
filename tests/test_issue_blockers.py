@@ -6,8 +6,7 @@ from pathlib import Path
 from muspel.check import check_tree
 from muspel.model import parse_note
 from muspel.render import generate
-from tests.helpers import TreeTestCase
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 

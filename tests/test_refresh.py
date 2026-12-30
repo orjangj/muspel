@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from muspel.model import parse_note
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 PR = "https://github.com/acme/api/pull/7"
 ISSUE = "https://github.com/acme/api/issues/12"

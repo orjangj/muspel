@@ -4,7 +4,7 @@ A note left in a todos folder is an error until the realm is migrated."""
 import json
 import unittest
 
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase
 
 OLD_TODO = "---\nid: 4\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\n---\n\n# Renew cert\n"
 
@@ -40,14 +40,14 @@ class NoTodosTest(CliTestCase):
         self.assertTrue(any("scripts/migrate_realm.py" in m for m in messages), messages)
 
     def test_roadmap_has_no_todos_section(self):
-        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", *SCORED)
+        self.ok("issue", "new", "-p", "api", "Renew cert", "--type", "task", *TASK_SCORE)
 
         self.ok("forge")
 
         self.assertNotIn("## Todos", (self.project / "ROADMAP.md").read_text())
 
     def test_a_small_job_is_a_task(self):
-        args = ("issue", "new", "-p", "api", "Renew cert", "--type", "task", "--due", "2027-01-10", *SCORED)
+        args = ("issue", "new", "-p", "api", "Renew cert", "--type", "task", "--due", "2027-01-10", *TASK_SCORE)
         path = self.ok(*args).strip()
 
         row = json.loads(self.ok("issue", "list", "--json"))["issues"][0]

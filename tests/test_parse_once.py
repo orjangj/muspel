@@ -5,7 +5,7 @@ from unittest import mock
 
 import muspel.tree
 from muspel.tree import Tree
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 
 class ParseOnceTest(CliTestCase):

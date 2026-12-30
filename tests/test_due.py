@@ -5,8 +5,7 @@ from muspel.check import check_tree
 from muspel.render import generate
 from muspel.scoring import time_criticality
 from muspel.tree import Tree
-from tests.helpers import TreeTestCase
-from tests.test_epics import EpicTestCase
+from tests.helpers import EpicTestCase, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 

@@ -5,7 +5,7 @@ import json
 import unittest
 
 from muspel.render import JSON_VERSION
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 COMMANDS = [
     ("list", "--all"),

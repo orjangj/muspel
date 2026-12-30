@@ -6,7 +6,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 SRC = str(Path(__file__).resolve().parent.parent / "src")
 

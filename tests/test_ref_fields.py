@@ -7,8 +7,7 @@ import unittest
 from muspel.check import check_tree
 from muspel.model import parse_note
 from muspel.render import JSON_VERSION
-from tests.helpers import TreeTestCase
-from tests.test_cli import SCORED, TODAY, CliTestCase
+from tests.helpers import TASK_SCORE, TODAY, CliTestCase, TreeTestCase
 
 
 def meta(path):
@@ -68,7 +67,7 @@ class RefsCliTestCase(CliTestCase):
         self.epic = self.root / self.ok("issue", "new", "-p", "api", "Faster checkout", "--type", "epic").strip()
 
     def new(self, project, title, *args):
-        return self.root / self.ok("issue", "new", "-p", project, title, "--type", "task", *SCORED, *args).strip()
+        return self.root / self.ok("issue", "new", "-p", project, title, "--type", "task", *TASK_SCORE, *args).strip()
 
     def ok(self, *args):
         code, out, err = self.run_cli(*args)

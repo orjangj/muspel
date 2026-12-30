@@ -4,7 +4,7 @@ import json
 import unittest
 from datetime import timedelta
 
-from tests.test_cli import SCORED, TODAY, CliTestCase
+from tests.helpers import TASK_SCORE, TODAY, CliTestCase
 
 DUE = (TODAY + timedelta(days=45)).isoformat()
 EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
@@ -15,11 +15,11 @@ class OneListTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.ok("project", "add", "web", "Web shop")
-        self.ok("issue", "new", "Web task", "--type", "task", "-p", "web", *SCORED)
+        self.ok("issue", "new", "Web task", "--type", "task", "-p", "web", *TASK_SCORE)
         self.ok("issue", "new", "Rework", "--type", "epic", "-p", "api", "--due", DUE, *EPIC_SCORE)
-        self.ok("issue", "new", "Child", "--type", "task", "-p", "api", "--parent", "api:1", *SCORED)
+        self.ok("issue", "new", "Child", "--type", "task", "-p", "api", "--parent", "api:1", *TASK_SCORE)
         self.ok("issue", "edit", "api:2", "--plan", "now")
-        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *SCORED)
+        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *TASK_SCORE)
         self.ok("issue", "new", "Idea", "-p", "api")
 
     def ok(self, *args):

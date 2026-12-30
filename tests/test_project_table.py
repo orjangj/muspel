@@ -2,7 +2,7 @@
 
 import unittest
 
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase
 
 HEADER = ["PROJECT", "NOW", "NEXT", "BACKLOG", "DRAFTS", "REPOS", "DESCRIPTION"]
 
@@ -28,7 +28,7 @@ class ProjectTableTest(CliTestCase):
         self.assertEqual(header.split(), HEADER)
 
     def test_project_list_counts_issues_per_section_and_drafts_last(self):
-        self.ok("issue", "new", "Retry webhooks", "--type", "task", "-p", "api", *SCORED)
+        self.ok("issue", "new", "Retry webhooks", "--type", "task", "-p", "api", *TASK_SCORE)
         self.ok("issue", "new", "Idea", "-p", "api")
 
         _, rows = self.table()

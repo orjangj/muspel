@@ -2,7 +2,7 @@ import json
 import re
 import unittest
 
-from tests.test_epics import EpicTestCase
+from tests.helpers import EpicTestCase
 
 
 def cells(text):

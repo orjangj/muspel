@@ -5,8 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.system.conftest import Realm
-
 NO_SNAPSHOTS = "this realm keeps no snapshots; run `muspel realm init` to start them"
 
 
@@ -137,10 +135,8 @@ def test_restore_refuses_a_merged_note(copy):
         ("issue", "diff", "api:1"),
     ],
 )
-def test_snapshot_commands_in_a_realm_without_snapshots_refuse(tmp_path, args):
-    realm = Realm(tmp_path)
-    realm.ok("realm", "init", "--no-snapshots", str(realm.root))
-    realm.ok("project", "add", "api", "Backend API")
-    realm.ok("issue", "new", "First", "-p", "api")
+def test_snapshot_commands_in_a_realm_without_snapshots_refuse(bare, args):
+    realm = bare.init("--no-snapshots")
+    realm.issue("First")
 
     assert NO_SNAPSHOTS in realm.refused(*args)

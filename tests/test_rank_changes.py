@@ -3,8 +3,7 @@ import json
 import unittest
 
 from muspel.render import generate
-from tests.helpers import TreeTestCase
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 
@@ -105,11 +104,11 @@ class GenerateCliMovesTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.run_cli("issue", "new", "First", "--type", "task", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "First", "--type", "task", "-p", "api", *TASK_SCORE)
         self.run_cli("forge")
 
     def test_generate_prints_moves_after_updated_files(self):
-        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *TASK_SCORE)
 
         _, out, _ = self.run_cli("forge")
 
@@ -124,7 +123,7 @@ class GenerateCliMovesTest(CliTestCase):
         )
 
     def test_generate_json_lists_files_and_moves(self):
-        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *TASK_SCORE)
 
         _, out, _ = self.run_cli("forge", "--json")
 
@@ -168,7 +167,7 @@ class GenerateCliMovesTest(CliTestCase):
         self.assertEqual(moves, ['api: "Second" backlog:2 -> removed'])
 
     def test_merge_leaves_generated_roadmaps_to_forge(self):
-        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *SCORED)
+        self.run_cli("issue", "new", "Second", "--type", "task", "-p", "api", *TASK_SCORE)
         self.run_cli("forge")
 
         _, out, _ = self.run_cli("issue", "merge", "api:2", "--into", "api:1", "--json")

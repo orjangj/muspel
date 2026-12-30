@@ -8,7 +8,7 @@ import pytest
 
 from muspel import snapshot
 from muspel.errors import MuspelError
-from tests.system.conftest import Realm, git
+from tests.conftest import git
 
 IDENTITY = {"user.name": "Ada Example", "user.email": "ada@example.com"}
 # Enough rounds that the two writers' commits interleave, and more sessions committing first than the five
@@ -23,12 +23,6 @@ def make_repo(path):
     for key, value in IDENTITY.items():
         git(path, "config", key, value)
     return path
-
-
-@pytest.fixture
-def bare(tmp_path):
-    """A folder with no realm yet."""
-    return Realm(tmp_path)
 
 
 def init(realm, *flags):

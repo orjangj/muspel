@@ -3,7 +3,7 @@
 import unittest
 from datetime import timedelta
 
-from tests.test_cli import SCORED, TODAY, CliTestCase
+from tests.helpers import TASK_SCORE, TODAY, CliTestCase
 
 DUE = (TODAY + timedelta(days=45)).isoformat()
 EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
@@ -17,9 +17,9 @@ class ListTableTest(CliTestCase):
         super().setUp()
         self.setup_tree()
         self.ok("issue", "new", "Rework", "--type", "epic", "-p", "api", "--due", DUE, *EPIC_SCORE)
-        self.ok("issue", "new", "Child", "--type", "task", "-p", "api", "--parent", "api:1", *SCORED)
+        self.ok("issue", "new", "Child", "--type", "task", "-p", "api", "--parent", "api:1", *TASK_SCORE)
         self.ok("issue", "edit", "api:2", "--plan", "now")
-        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *SCORED)
+        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *TASK_SCORE)
 
     def ok(self, *args):
         code, out, err = self.run_cli(*args)
@@ -89,8 +89,8 @@ class UpstreamColumnTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.ok("issue", "new", "Fix cart", "--type", "task", "-p", "api", *SCORED)
-        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *SCORED)
+        self.ok("issue", "new", "Fix cart", "--type", "task", "-p", "api", *TASK_SCORE)
+        self.ok("issue", "new", "Later", "--type", "task", "-p", "api", *TASK_SCORE)
 
     ok = ListTableTest.ok
     table = ListTableTest.table

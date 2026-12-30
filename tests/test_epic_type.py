@@ -7,7 +7,7 @@ from pathlib import Path
 from muspel.check import check_tree
 from muspel.model import FIELDS, parse_note
 from muspel.tree import Tree
-from tests.test_epics import EpicTestCase
+from tests.helpers import EpicTestCase
 
 TODAY = datetime.date(2026, 12, 23)
 

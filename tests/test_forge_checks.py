@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 BAD_NOTE = "---\nid: 9\ntype: story\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: backlog\n---\n# Bad\n"
 SUMMARY_ONE_WARNING = "1 issues, 0 errors, 1 warnings"  # no Done when

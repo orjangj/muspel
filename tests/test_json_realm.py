@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 
 class JsonRealmTest(CliTestCase):

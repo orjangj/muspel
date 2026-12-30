@@ -33,7 +33,8 @@ copied from a real realm.
 
 muspel itself uses the standard library only. Development tools are fine as dev dependencies: they are the `dev`
 group in `pyproject.toml`, pinned and locked in `uv.lock`. The tests run with pytest; tests written in `unittest`
-style move to pytest style area by area.
+style move to pytest style area by area. Pytest-style tests use the `Realm` of `tests/conftest.py` (fixtures
+`bare` and `realm`) and add a helper there, not in the test file, when another file needs it too.
 
 Tests that run real git or drive muspel through a realm are system tests, in `tests/system`; they share the
 realms each module builds. The rules those commands apply are unit tests that need no git. Mocking git does not

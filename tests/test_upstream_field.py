@@ -1,6 +1,6 @@
 import unittest
 
-from tests.test_epics import EpicTestCase
+from tests.helpers import EpicTestCase
 
 PR = "https://github.com/acme/api/pull/7"
 JIRA = "https://acme.atlassian.net/browse/API-18"

@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 
 class CloseUnblocksTest(CliTestCase):

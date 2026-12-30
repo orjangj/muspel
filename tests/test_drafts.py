@@ -8,7 +8,7 @@ import unittest
 
 from muspel.cli import main
 from muspel.model import FIELDS, parse_note
-from tests.test_cli import TODAY, CliTestCase
+from tests.helpers import TODAY, CliTestCase
 
 FULL = ("--score", "business_value=5", "--score", "risk_reduction=3", "--score", "job_size=2")
 NO_JOB_SIZE = ("--score", "business_value=5", "--score", "risk_reduction=3")

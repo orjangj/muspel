@@ -6,8 +6,7 @@ from muspel.check import check_tree
 from muspel.model import dump_frontmatter, parse_note
 from muspel.ops import new_epic, new_issue, number_notes, transfer_issue
 from muspel.render import generate
-from tests.helpers import DEFAULT_META, DONE_WHEN, TreeTestCase
-from tests.test_cli import CliTestCase
+from tests.helpers import DEFAULT_META, DONE_WHEN, CliTestCase, TreeTestCase
 
 TODAY = datetime.date(2026, 12, 17)
 

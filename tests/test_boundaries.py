@@ -2,7 +2,7 @@
 
 import unittest
 
-from tests.test_cli import CliTestCase
+from tests.helpers import CliTestCase
 
 CHECKOUT = "projects/shared/boundaries/checkout.md"
 END_USERS = "projects/shared/participants/end-users.md"

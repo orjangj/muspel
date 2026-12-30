@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from muspel.model import parse_note
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase
 
 EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
 
@@ -40,7 +40,7 @@ class GroupsTest(IssueCommandsTestCase):
                 self.assertIn(f"invalid choice: '{group}'", self.fails(group, "list"))
 
     def test_issue_move_is_gone(self):
-        self.new("Gate", "--type", "task", *SCORED)
+        self.new("Gate", "--type", "task", *TASK_SCORE)
 
         self.assertIn("invalid choice: 'move'", self.fails("issue", "move", "api:1", "now"))
 
@@ -54,7 +54,7 @@ class NewEpicTest(IssueCommandsTestCase):
         self.assertIn("## Goal\n\n## Done when\n", path.read_text())
 
     def test_issue_new_epic_with_a_blocker_is_refused(self):
-        self.new("Gate", "--type", "task", *SCORED)
+        self.new("Gate", "--type", "task", *TASK_SCORE)
 
         err = self.fails("issue", "new", "-p", "api", "Rework", "--type", "epic", "--blocked-by", "api:1")
 
@@ -63,7 +63,7 @@ class NewEpicTest(IssueCommandsTestCase):
 
 class EditPlanTest(IssueCommandsTestCase):
     def test_issue_edit_plan_moves_the_issue(self):
-        path = self.new("Gate", "--type", "task", *SCORED)
+        path = self.new("Gate", "--type", "task", *TASK_SCORE)
 
         self.ok("issue", "edit", "api:1", "--plan", "now")
 
@@ -75,13 +75,13 @@ class EditPlanTest(IssueCommandsTestCase):
         self.assertIn("a draft stays in the backlog", self.fails("issue", "edit", "api:1", "--plan", "now"))
 
     def test_issue_edit_plan_on_a_closed_issue_is_refused(self):
-        self.new("Gate", "--type", "task", *SCORED)
+        self.new("Gate", "--type", "task", *TASK_SCORE)
         self.ok("issue", "close", "api:1")
 
         self.assertIn("reopen it first", self.fails("issue", "edit", "api:1", "--plan", "now"))
 
     def test_clearing_a_score_points_at_edit_plan(self):
-        self.new("Gate", "--type", "task", *SCORED)
+        self.new("Gate", "--type", "task", *TASK_SCORE)
         self.ok("issue", "edit", "api:1", "--plan", "now")
 
         err = self.fails("issue", "edit", "api:1", "--score", "job_size=")
@@ -93,7 +93,7 @@ class EditTypeTest(IssueCommandsTestCase):
     def test_issue_edit_type_on_a_draft_ranks_it_with_plan_and_score(self):
         path = self.new("Idea")
 
-        self.ok("issue", "edit", "api:1", "--type", "task", "--plan", "next", *SCORED)
+        self.ok("issue", "edit", "api:1", "--type", "task", "--plan", "next", *TASK_SCORE)
 
         meta = self.meta(path)
         self.assertEqual((meta["type"], meta["plan"]), ("task", "next"))
@@ -143,7 +143,7 @@ class EditTypeTest(IssueCommandsTestCase):
         self.assertIn("assumed", err)
 
     def test_issue_edit_type_epic_makes_the_issue_an_epic_in_place(self):
-        path = self.new("Sensor bugs", "--type", "task", *SCORED)
+        path = self.new("Sensor bugs", "--type", "task", *TASK_SCORE)
 
         self.ok("issue", "edit", "api:1", "--type", "epic", *EPIC_SCORE)
 
@@ -201,7 +201,7 @@ class AnyNoteTest(IssueCommandsTestCase):
 
     def test_issue_close_on_an_epic_lists_its_open_children(self):
         self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.new("Child", "--type", "task", "--parent", "api:1", *SCORED)
+        self.new("Child", "--type", "task", "--parent", "api:1", *TASK_SCORE)
 
         out = self.ok("issue", "close", "api:1")
 
@@ -266,7 +266,7 @@ class ListTest(IssueCommandsTestCase):
     def setUp(self):
         super().setUp()
         self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.new("Child", "--type", "task", "--parent", "api:1", *SCORED)
+        self.new("Child", "--type", "task", "--parent", "api:1", *TASK_SCORE)
         self.new("Idea")
 
     def test_issue_list_type_epic_lists_epics_with_progress(self):

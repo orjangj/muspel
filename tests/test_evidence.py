@@ -4,7 +4,7 @@ import json
 import subprocess
 import unittest
 
-from tests.test_cli import TODAY, CliTestCase
+from tests.helpers import TODAY, CliTestCase
 
 
 class TransferEvidenceTest(CliTestCase):

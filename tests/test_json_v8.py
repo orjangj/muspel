@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase
 
 ISSUE = "https://github.com/acme/api/issues/41"
 PR = "https://github.com/acme/api/pull/57"
@@ -14,7 +14,7 @@ class V8TestCase(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.task = self.new("Retry failed webhooks", "--type", "task", *SCORED)
+        self.task = self.new("Retry failed webhooks", "--type", "task", *TASK_SCORE)
 
     def new(self, *args):
         code, out, err = self.run_cli("issue", "new", "-p", "api", *args)
@@ -99,7 +99,7 @@ class UpstreamListTest(V8TestCase):
         self.assertIn("--append", err)
 
     def test_append_applies_to_every_list_option_in_the_call(self):
-        self.new("Upgrade the driver", "--type", "task", *SCORED)
+        self.new("Upgrade the driver", "--type", "task", *TASK_SCORE)
         self.ok("issue", "edit", "api:1", "--upstream", ISSUE)
 
         self.ok("issue", "edit", "api:1", "--append", "--upstream", PR, "--blocked-by", "api:2")
@@ -108,8 +108,8 @@ class UpstreamListTest(V8TestCase):
         self.assertEqual((row["upstream"], len(row["blocked_by"])), ([ISSUE, PR], 1))
 
     def test_remove_a_blocker_by_ref(self):
-        self.new("Upgrade the driver", "--type", "task", *SCORED)
-        self.new("Pin the client", "--type", "task", *SCORED)
+        self.new("Upgrade the driver", "--type", "task", *TASK_SCORE)
+        self.new("Pin the client", "--type", "task", *TASK_SCORE)
         self.ok("issue", "edit", "api:1", "--blocked-by", "api:2", "--blocked-by", "api:3")
 
         self.ok("issue", "edit", "api:1", "--remove", "--blocked-by", "api:2")

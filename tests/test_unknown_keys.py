@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tests.test_cli import SCORED, CliTestCase
+from tests.helpers import TASK_SCORE, CliTestCase
 
 EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
 
@@ -12,7 +12,7 @@ class UnknownKeyTest(CliTestCase):
     def setUp(self):
         super().setUp()
         self.setup_tree()
-        self.issue = self.new("Retry failed webhooks", "--type", "task", *SCORED)
+        self.issue = self.new("Retry failed webhooks", "--type", "task", *TASK_SCORE)
         self.project_file = self.root / "projects" / "api" / "PROJECT.md"
 
     def new(self, *args):

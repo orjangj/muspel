@@ -7,7 +7,7 @@ import subprocess
 import unittest
 
 from muspel.cli import main
-from tests.test_cli import TODAY
+from tests.helpers import TODAY
 from tests.test_graph import GraphTestCase
 
 API_LIB = "github.com/acme/lib"

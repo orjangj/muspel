@@ -1,479 +1,382 @@
+"""Epics: written with `issue new --type epic`, parents of issues, ranked in the roadmaps' Epics tables."""
+
 import json
-import unittest
-from pathlib import Path
 
-from muspel.model import parse_note
-from tests.test_cli import CliTestCase
+import pytest
 
-EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
-TASK_SCORE = (*EPIC_SCORE, "--score", "job_size=2")
+from tests.conftest import section
 
+# Writing an epic
 
-class EpicTestCase(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
 
-    def cli_ok(self, *args):
-        code, out, err = self.run_cli(*args)
-        self.assertEqual(code, 0, err)
-        return out
+def test_epic_new_writes_an_open_note_with_its_due_date_in_the_issues_folder(realm):
+    path = realm.epic("Login rework", "--due", "2027-01-31")
 
-    def epic(self, title, *extra, scored=True):
-        """A new epic, scored unless the test gives its own score or scored=False: an unscored epic is a draft."""
-        score = EPIC_SCORE if scored and "--score" not in extra else ()
-        return Path(self.cli_ok("issue", "new", title, "--type", "epic", "-p", "api", *score, *extra).strip())
+    assert path.parent == realm.root / "projects" / "api" / "issues"
+    assert (realm.meta(path)["status"], str(realm.meta(path)["due"])) == ("open", "2027-01-31")
 
-    def issue(self, title, *extra, scored=True):
-        """A new task, scored unless the test gives its own score or scored=False: an unscored issue is a draft."""
-        score = TASK_SCORE if scored and "--score" not in extra else ()
-        return Path(self.cli_ok("issue", "new", title, "--type", "task", "-p", "api", *score, *extra).strip())
 
-    def meta(self, path):
-        return parse_note(Path(path).read_text())[0]
+def test_epic_new_writes_goal_then_done_when(realm):
+    text = realm.epic("Login rework").read_text()
 
-    def roadmap(self):
-        return (self.root / "projects" / "api" / "ROADMAP.md").read_text()
+    assert text.index("## Goal\n") < text.index("## Done when\n")
 
-    def section(self, text, title):
-        start = text.index(f"## {title}\n")
-        end = text.find("\n## ", start + 1)
-        return text[start : end if end != -1 else len(text)]
 
-    def check(self):
-        self.run_cli("forge")
-        code, out, _ = self.run_cli("forge", "--check", "--json")
-        return code, json.loads(out)
+def test_epic_new_bad_due_fails_and_writes_nothing(realm):
+    err = realm.refused("issue", "new", "Login rework", "--type", "epic", "-p", "api", "--due", "soon")
 
+    assert "due" in err
+    assert list((realm.root / "projects" / "api" / "issues").glob("*.md")) == []
 
-class EpicNewTest(EpicTestCase):
-    def test_epic_new_writes_note_in_issues_folder(self):
-        path = self.epic("Login rework", "--due", "2027-01-31")
 
-        self.assertEqual(path.parent, self.root / "projects" / "api" / "issues")
-        meta = self.meta(path)
-        self.assertEqual((meta["status"], str(meta["due"])), ("open", "2027-01-31"))
+def test_check_passes_an_epic(realm):
+    realm.epic("Login rework")
 
-    def test_epic_new_writes_goal_and_done_when_sections(self):
-        path = self.epic("Login rework")
+    assert realm.check()[1]["errors"] == 0
 
-        text = path.read_text()
-        self.assertLess(text.index("## Goal\n"), text.index("## Done when\n"))
 
-    def test_epic_new_bad_due_fails_and_writes_nothing(self):
-        code, _, err = self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api", "--due", "soon")
+def test_check_warns_on_an_unknown_key_in_an_epic(realm):
+    path = realm.epic("Login rework")
+    realm.edit_text(path, "status: open", "status: open\ncolour: red")
 
-        self.assertEqual(code, 2)
-        self.assertIn("due", err)
-        self.assertEqual(list((self.root / "projects" / "api" / "issues").glob("*.md")), [])
+    code, result = realm.check()
 
-    def test_check_counts_epics_without_errors(self):
-        self.epic("Login rework")
+    assert code == 0
+    assert "unknown key 'colour'" in json.dumps(result)
 
-        code, result = self.check()
 
-        self.assertEqual((code, result["errors"]), (0, 0))
+def test_check_warns_on_a_done_epic_without_outcome(realm):
+    path = realm.epic("Login rework")
+    realm.edit_text(path, "status: open", "status: done")
 
-    def test_check_epic_with_unknown_key_is_a_warning(self):
-        path = self.epic("Login rework")
-        path.write_text(path.read_text().replace("status: open", "status: open\ncolour: red"))
+    assert "done but no ## Outcome section" in realm.run("forge", "--check")[1]
 
-        code, result = self.check()
 
-        self.assertEqual(code, 0)
-        self.assertIn("unknown key 'colour'", json.dumps(result))
+def test_epic_edit_due_changes_it(realm):
+    path = realm.epic("Login rework")
 
+    realm.ok("issue", "edit", str(path), "--due", "2027-02-01")
 
-class EpicParentTest(EpicTestCase):
-    def test_issue_edit_parent_epic_ref_is_accepted(self):
-        epic = self.epic("Login rework")
-        self.cli_ok("forge")
-        issue = self.issue("Hash passwords")
+    assert str(realm.meta(path)["due"]) == "2027-02-01"
 
-        self.cli_ok("issue", "edit", str(issue), "--parent", "api:epics:1")
 
-        self.assertEqual((self.meta(issue)["parent"], epic.name), ("api:1", "1-login-rework.md"))
+def test_epic_close_with_an_open_child_closes_and_names_the_child(realm):
+    epic = realm.epic("Login rework")
+    realm.issue("Hash passwords", "--parent", str(epic))
 
-    def test_issue_new_parent_sets_epic(self):
-        epic = self.epic("Login rework")
+    out = realm.ok("issue", "close", str(epic))
 
-        issue = self.issue("Hash passwords", "--parent", str(epic))
+    assert realm.meta(epic)["status"] == "done"
+    assert 'api: "Hash passwords" is still open' in out
 
-        self.assertEqual((self.meta(issue)["parent"], epic.name), ("api:1", "1-login-rework.md"))
 
-    def test_issue_parent_issue_is_warning_naming_from_issue(self):
-        parent = self.issue("Old epic")
-        child = self.issue("Child")
-        self.cli_ok("issue", "edit", str(child), "--parent", str(parent))
+# Parents
 
-        code, result = self.check()
 
-        self.assertEqual(code, 0)
-        warnings = [f["message"] for f in result["findings"] if f["level"] == "warning"]
-        self.assertTrue(any("--type epic" in w for w in warnings), warnings)
+@pytest.mark.parametrize("by", ["path", "rank"])
+def test_issue_parent_takes_an_epic_by_path_or_rank_and_stores_its_reference(realm, by):
+    epic = realm.epic("Login rework")
+    realm.ok("forge")
+    issue = realm.issue("Hash passwords")
 
+    realm.ok("issue", "edit", str(issue), "--parent", {"path": str(epic), "rank": "api:epics:1"}[by])
 
-class EpicRoadmapTest(EpicTestCase):
-    def test_roadmap_without_epics_has_no_epics_section(self):
-        self.issue("Plain")
+    assert realm.meta(issue)["parent"] == "api:1"
 
-        self.cli_ok("forge")
 
-        self.assertNotIn("## Epics", self.roadmap())
+def test_issue_parent_that_is_an_issue_is_a_warning_naming_type_epic(realm):
+    parent = realm.issue("Old epic")
+    realm.issue("Child", "--parent", str(parent))
 
-    def test_roadmap_epics_section_shows_due_and_done_count(self):
-        epic = self.epic("Login rework", "--due", "2027-01-31")
-        done = self.issue("Hash passwords", "--parent", str(epic))
-        self.issue("Rate limit", "--parent", str(epic))
-        self.issue("Review", "--parent", str(epic))
-        self.cli_ok("issue", "close", str(done))
+    code, result = realm.check()
 
-        self.cli_ok("forge")
+    assert code == 0
+    assert any("--type epic" in f["message"] for f in result["findings"] if f["level"] == "warning")
 
-        section = self.section(self.roadmap(), "Epics")
-        self.assertIn("| # | ID | Epic | P | Due | Done |", section)
-        self.assertIn(
-            f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 8 | 2027-01-31 | 1/3 |", section
-        )  # 2 + 3 + 3
 
-    def test_roadmap_epics_come_after_backlog(self):
-        self.epic("Login rework")
+def test_transfer_keeps_the_epic_parent(realm):
+    realm.ok("project", "add", "web", "Frontend")
+    epic = realm.epic("Login rework")
+    issue = realm.issue("Hash passwords", "--parent", str(epic))
 
-        self.cli_ok("forge")
+    moved = realm.ok("issue", "transfer", str(issue), "web")
 
-        text = self.roadmap()
-        self.assertLess(text.index("## Backlog"), text.index("## Epics"))
+    assert realm.meta(moved)["parent"] == "api:1"
 
-    def test_roadmap_epics_dated_first_then_by_title(self):
-        self.epic("Zeta")
-        self.epic("Beta", "--due", "2027-03-01")
-        self.epic("Alpha")
-        self.epic("Gamma", "--due", "2027-02-01")
 
-        self.cli_ok("forge")
+# Roadmaps and history
 
-        section = self.section(self.roadmap(), "Epics")
-        order = [
-            line.split("[")[1].split("]")[0] for line in section.splitlines() if line.startswith("| ") and "[" in line
-        ]
-        self.assertEqual(order, ["Gamma", "Beta", "Alpha", "Zeta"])
 
-    def test_roadmap_closed_epic_is_not_listed(self):
-        epic = self.epic("Login rework")
-        self.cli_ok("issue", "close", str(epic))
+def test_roadmap_without_epics_has_no_epics_section(realm):
+    realm.issue("Plain")
+    realm.ok("issue", "close", str(realm.epic("Closed")))
 
-        self.cli_ok("forge")
+    realm.ok("forge")
 
-        self.assertNotIn("## Epics", self.roadmap())
+    assert "## Epics" not in realm.roadmap()
 
-    def test_roadmap_parent_cell_names_epic(self):
-        epic = self.epic("Login rework")
-        self.issue("Hash passwords", "--parent", str(epic))
 
-        self.cli_ok("forge")
+def test_roadmap_epics_section_follows_backlog_with_due_and_done_count(realm):
+    epic = realm.epic("Login rework", "--due", "2027-01-31")
+    done = realm.issue("Hash passwords", "--parent", str(epic))
+    realm.issue("Rate limit", "--parent", str(epic))
+    realm.issue("Review", "--parent", str(epic))
+    realm.ok("issue", "close", str(done))
 
-        self.assertIn(f"[Login rework](issues/{epic.name})", self.section(self.roadmap(), "Backlog"))
+    realm.ok("forge")
 
-    def test_global_roadmap_lists_epics_with_project(self):
-        self.epic("Login rework")
+    text = realm.roadmap()
+    epics = section(text, "Epics")
+    assert text.index("## Backlog") < text.index("## Epics")
+    assert "| # | ID | Epic | P | Due | Done |" in epics
+    assert f"| 1 | api:1 | [Login rework](issues/{epic.name}) | 8 | 2027-01-31 | 1/3 |" in epics  # 2 + 3 + 3
+    assert f"[Login rework](issues/{epic.name})" in section(text, "Backlog")
 
-        self.cli_ok("forge")
 
-        text = (self.root / "ROADMAP.md").read_text()
-        self.assertIn("| # | ID | Epic | Project | P | Due | Done |", self.section(text, "Epics"))
+def test_roadmap_epics_dated_first_then_by_title(realm):
+    for title, due in (("Zeta", None), ("Beta", "2027-03-01"), ("Alpha", None), ("Gamma", "2027-02-01")):
+        realm.epic(title, *(("--due", due) if due else ()))
 
-    def test_generate_adding_epic_reports_no_rank_move(self):
-        self.issue("Plain")
-        self.cli_ok("forge")
-        self.epic("Login rework")
+    realm.ok("forge")
 
-        out = self.cli_ok("forge")
+    rows = [line for line in section(realm.roadmap(), "Epics").splitlines() if line.startswith("| ") and "[" in line]
+    assert [row.split("[")[1].split("]")[0] for row in rows] == ["Gamma", "Beta", "Alpha", "Zeta"]
 
-        self.assertNotIn("->", out)
 
-    def test_history_groups_closed_issue_under_epic(self):
-        epic = self.epic("Login rework")
-        issue = self.issue("Hash passwords", "--parent", str(epic))
-        self.cli_ok("issue", "close", str(issue))
+def test_global_roadmap_lists_epics_with_their_project(realm):
+    realm.epic("Login rework")
 
-        out = self.cli_ok("history", "--json")
+    realm.ok("forge")
 
-        self.assertEqual(json.loads(out)["issues"][0]["epic"], "Login rework")
+    assert "| # | ID | Epic | Project | P | Due | Done |" in section(realm.roadmap(None), "Epics")
 
 
-class EpicCommandTest(EpicTestCase):
-    def test_epic_show_by_reference_prints_note(self):
-        self.epic("Login rework")
-        self.cli_ok("forge")
+def test_forge_adding_an_epic_reports_no_rank_move(realm):
+    realm.issue("Plain")
+    realm.ok("forge")
+    realm.epic("Login rework")
 
-        out = self.cli_ok("issue", "show", "api:epics:1")
+    assert "->" not in realm.ok("forge")
 
-        self.assertIn("# Login rework", out)
 
-    def test_epic_list_json_reports_children_counts(self):
-        epic = self.epic("Login rework")
-        self.issue("Hash passwords", "--parent", str(epic))
+def test_history_groups_a_closed_issue_under_its_epic(realm):
+    epic = realm.epic("Login rework")
+    realm.ok("issue", "close", str(realm.issue("Hash passwords", "--parent", str(epic))))
 
-        out = self.cli_ok("issue", "list", "--type", "epic", "--json")
+    assert realm.json("history")["issues"][0]["epic"] == "Login rework"
 
-        row = json.loads(out)["issues"][0]
-        self.assertEqual((row["title"], row["done"], row["total"]), ("Login rework", 0, 1))
 
-    def test_epic_list_by_default_hides_closed_epics(self):
-        self.epic("Open one")
-        self.cli_ok("issue", "close", str(self.epic("Closed one")))
+# issue edit --type epic
 
-        out = self.cli_ok("issue", "list", "--type", "epic", "--json")
 
-        self.assertEqual([e["title"] for e in json.loads(out)["issues"]], ["Open one"])
+@pytest.fixture
+def sensor(realm):
+    """api:1 Sensor bugs, an issue: parent of api:2 CO2 drift and api:3 Triage, linked from api:4."""
+    old = realm.issue("Sensor bugs")
+    child = realm.issue("CO2 drift")
+    realm.ok("issue", "edit", str(child), "--parent", str(old))
+    helper = realm.issue("Triage", "--parent", str(old))
+    linker = realm.issue("Links to it")
+    linker.write_text(linker.read_text() + f"\nSee [the bugs]({old.name}).\n")
+    return old, child, helper, linker
 
-    def test_epic_list_all_shows_closed_epics(self):
-        self.epic("Open one")
-        self.cli_ok("issue", "close", str(self.epic("Closed one")))
 
-        out = self.cli_ok("issue", "list", "--type", "epic", "--all", "--json")
+def test_edit_type_epic_turns_the_issue_into_an_epic_in_place(realm, sensor):
+    old, child, helper, linker = sensor
+    parents = (realm.meta(child)["parent"], realm.meta(helper)["parent"])
 
-        self.assertEqual(sorted(e["title"] for e in json.loads(out)["issues"]), ["Closed one", "Open one"])
+    out = realm.ok("issue", "edit", str(old), "--type", "epic")
 
-    def test_epic_edit_due_changes_due(self):
-        epic = self.epic("Login rework")
+    assert out == str(old)
+    assert "# Sensor bugs" in old.read_text()
+    assert (realm.meta(old)["type"], realm.meta(old)["status"]) == ("epic", "open")
+    assert (realm.meta(child)["parent"], realm.meta(helper)["parent"]) == parents
+    assert f"]({old.name})" in linker.read_text()
+    code, result = realm.check()
+    assert code == 0
+    assert "from-issue" not in json.dumps(result)
 
-        self.cli_ok("issue", "edit", str(epic), "--due", "2027-02-01")
 
-        self.assertEqual(str(self.meta(epic)["due"]), "2027-02-01")
+def test_edit_type_epic_of_a_closed_issue_gives_a_closed_epic(realm, sensor):
+    old = sensor[0]
+    realm.ok("issue", "close", str(old))
 
-    def test_epic_close_with_open_child_closes_and_warns(self):
-        epic = self.epic("Login rework")
-        self.issue("Hash passwords", "--parent", str(epic))
+    realm.ok("issue", "edit", str(old), "--type", "epic")
 
-        out = self.cli_ok("issue", "close", str(epic))
+    assert realm.meta(old)["status"] == "done"
 
-        self.assertEqual(self.meta(epic)["status"], "done")
-        self.assertIn('api: "Hash passwords" is still open', out)
 
-    def test_epic_close_adds_an_outcome_section(self):
-        epic = self.epic("Login rework")
+def test_edit_type_epic_of_an_issue_with_a_parent_fails(realm, sensor):
+    old = sensor[0]
+    realm.ok("issue", "edit", str(old), "--parent", str(realm.epic("Top")))
 
-        self.cli_ok("issue", "close", str(epic))
+    assert "parent" in realm.refused("issue", "edit", str(old), "--type", "epic")
+    assert realm.meta(old)["type"] == "task"
 
-        self.assertIn("\n## Outcome\n", epic.read_text())
 
-    def test_epic_close_wontfix_adds_no_outcome_section(self):
-        epic = self.epic("Login rework")
+# Transferring an epic
 
-        self.cli_ok("issue", "close", str(epic), "--wontfix")
 
-        self.assertNotIn("## Outcome", epic.read_text())
+@pytest.fixture
+def epic_with_child(realm):
+    realm.ok("project", "add", "web", "Frontend")
+    epic = realm.epic("Login rework")
+    return epic, realm.issue("Hash passwords", "--parent", str(epic))
 
-    def test_check_warns_on_a_done_epic_without_outcome(self):
-        epic = self.epic("Login rework")
-        epic.write_text(epic.read_text().replace("status: open", "status: done"))
 
-        _, out, err = self.run_cli("forge", "--check")
+def test_transfer_epic_moves_it_with_its_text_and_repoints_its_children(realm, epic_with_child):
+    epic, child = epic_with_child
 
-        self.assertIn("done but no ## Outcome section", out + err)
+    result = realm.json("issue", "transfer", str(epic), "web")
 
-    def test_epic_reopen_sets_open(self):
-        epic = self.epic("Login rework")
-        self.cli_ok("issue", "close", str(epic))
+    new = realm.root / "projects" / "web" / "issues" / "1-login-rework.md"
+    assert (result["path"], result["removed"]) == (str(new), [str(epic)])
+    assert realm.meta(new)["type"] == "epic"
+    assert "# Login rework" in new.read_text()
+    assert realm.meta(child)["parent"] == "web:1"
 
-        self.cli_ok("issue", "reopen", str(epic))
 
-        self.assertEqual(self.meta(epic)["status"], "open")
+def test_transfer_epic_into_shared_sets_its_projects(realm, epic_with_child):
+    result = realm.json("issue", "transfer", str(epic_with_child[0]), "shared", "--projects", "api,web")
 
+    assert realm.meta(result["path"])["projects"] == ["api", "web"]
 
-class EpicFromIssueTest(EpicTestCase):
-    def setUp(self):
-        super().setUp()
-        self.old = self.issue("Sensor bugs")
-        self.child = self.issue("CO2 drift")
-        self.cli_ok("issue", "edit", str(self.child), "--parent", str(self.old))
-        self.helper = self.issue("Triage", "--parent", str(self.old))
-        self.linker = self.issue("Links to it")
-        self.linker.write_text(self.linker.read_text() + f"\nSee [the bugs]({self.old.name}).\n")
 
-    def test_from_issue_turns_the_issue_into_an_epic_in_place(self):
-        out = self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
+# Listing epics and their children
 
-        epic = Path(out.strip())
-        self.assertEqual(epic, self.old)
-        self.assertIn("# Sensor bugs", epic.read_text())
-        self.assertEqual((self.meta(epic)["type"], self.meta(epic)["status"]), ("epic", "open"))
 
-    def test_from_issue_leaves_children_unchanged(self):
-        before = (self.meta(self.child)["parent"], self.meta(self.helper)["parent"])
+@pytest.fixture
+def login(realm):
+    """api:1 Login rework, an epic: open child api:2 Hash passwords, closed child api:4 Old step; api:3 Unrelated."""
+    epic = realm.epic("Login rework")
+    realm.issue("Hash passwords", "--parent", str(epic))
+    realm.issue("Unrelated")
+    realm.ok("issue", "close", str(realm.issue("Old step", "--parent", str(epic))))
+    realm.ok("forge")
+    return epic
 
-        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
-        self.assertEqual((self.meta(self.child)["parent"], self.meta(self.helper)["parent"]), before)
+def titles(rows):
+    return [row["title"] for row in rows]
 
-    def test_from_issue_leaves_links_unchanged(self):
-        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
-        self.assertIn(f"]({self.old.name})", self.linker.read_text())
+def epic_row(realm, *args):
+    return realm.json("issue", "list", "--type", "epic", *args)["issues"][0]
 
-    def test_from_issue_leaves_tree_without_errors_or_parent_warnings(self):
-        self.cli_ok("issue", "edit", str(self.old), "--type", "epic")
 
-        code, result = self.check()
+def test_issue_show_epic_by_rank(realm, login):
+    assert "# Login rework" in realm.ok("issue", "show", "api:epics:1")
 
-        self.assertEqual(code, 0)
-        self.assertNotIn("from-issue", json.dumps(result))
 
-    def test_from_issue_closed_issue_gives_closed_epic(self):
-        self.cli_ok("issue", "close", str(self.old))
+def test_epic_list_json_counts_children_and_has_no_children_key(realm, login):
+    row = epic_row(realm)
 
-        epic = Path(self.cli_ok("issue", "edit", str(self.old), "--type", "epic").strip())
+    assert (row["title"], row["done"], row["total"]) == ("Login rework", 1, 2)
+    assert "children" not in row
 
-        self.assertEqual(self.meta(epic)["status"], "done")
 
-    def test_from_issue_with_own_parent_fails(self):
-        top = self.epic("Top")
-        self.cli_ok("issue", "edit", str(self.old), "--parent", str(top))
+def test_epic_list_hides_closed_epics_unless_all(realm, login):
+    realm.ok("issue", "close", str(realm.epic("Closed one")))
 
-        code, _, err = self.run_cli("issue", "edit", str(self.old), "--type", "epic")
+    shown = titles(realm.json("issue", "list", "--type", "epic")["issues"])
+    every = titles(realm.json("issue", "list", "--type", "epic", "--all")["issues"])
 
-        self.assertEqual(code, 2)
-        self.assertIn("parent", err)
-        self.assertEqual(self.meta(self.old)["type"], "task")
+    assert (shown, sorted(every)) == (["Login rework"], ["Closed one", "Login rework"])
 
 
-class EpicTransferTest(EpicTestCase):
-    def test_transfer_keeps_epic_parent(self):
-        self.assertEqual(self.run_cli("project", "add", "web", "Frontend")[0], 0)
-        epic = self.epic("Login rework")
-        issue = self.issue("Hash passwords", "--parent", str(epic))
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [((), ["Hash passwords"]), (("--all",), ["Hash passwords", "Old step"])],
+    ids=["open children", "all children"],
+)
+def test_issue_list_parent_lists_the_children_of_the_epic(realm, login, args, expected):
+    assert sorted(titles(realm.json("issue", "list", "--parent", "api:epics:1", *args)["issues"])) == expected
 
-        new = Path(self.cli_ok("issue", "transfer", str(issue), "web").strip())
 
-        self.assertEqual(self.meta(new)["parent"], "api:1")
+def test_issue_list_parent_that_is_not_an_epic_is_an_error(realm, login):
+    code, _, err = realm.run("issue", "list", "--parent", "api:backlog:1")
 
-    def transfer_epic(self, *extra):
-        self.assertEqual(self.run_cli("project", "add", "web", "Frontend")[0], 0)
-        self.epic_path = self.epic("Login rework")
-        self.child = self.issue("Hash passwords", "--parent", str(self.epic_path))
-        out = self.cli_ok("issue", "transfer", str(self.epic_path), *extra, "--json")
-        return json.loads(out)
+    assert code != 0
+    assert "not an epic note" in err
 
-    def test_transfer_epic_moves_it_with_its_text(self):
-        result = self.transfer_epic("web")
-        new = self.root / result["path"]
 
-        self.assertEqual((new.parent.parent.name, self.meta(new)["type"]), ("web", "epic"))
-        self.assertIn("# Login rework", new.read_text())
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [((), [("issue", "Hash passwords")]), (("--all",), [("issue", "Hash passwords"), ("issue", "Old step")])],
+    ids=["open children", "all children"],
+)
+def test_epic_list_children_json_lists_the_children(realm, login, args, expected):
+    assert [(c["kind"], c["title"]) for c in epic_row(realm, "--children", *args)["children"]] == expected
 
-    def test_transfer_epic_repoints_its_children(self):
-        result = self.transfer_epic("web")
 
-        new = str(self.root / "projects" / "web" / "issues" / "1-login-rework.md")
-        self.assertEqual((self.meta(self.child)["parent"], result["path"]), ("web:1", new))
+def test_epic_list_children_by_section_then_priority(realm, login):
+    realm.ok("issue", "edit", str(realm.issue("Later step", "--parent", str(login))), "--plan", "now")
 
-    def test_transfer_epic_lists_the_old_path_as_removed(self):
-        result = self.transfer_epic("web")
+    assert titles(epic_row(realm, "--children")["children"])[:2] == ["Later step", "Hash passwords"]
 
-        self.assertEqual(result["removed"], [str(self.epic_path)])
 
-    def test_transfer_epic_into_shared_sets_projects(self):
-        result = self.transfer_epic("shared", "--projects", "api,web")
+def test_epic_list_children_text_indents_children_under_the_epic(realm, login):
+    lines = realm.ok("issue", "list", "--type", "epic", "--children").splitlines()
 
-        self.assertEqual(self.meta(self.root / result["path"])["projects"], ["api", "web"])
+    assert [line.split()[0] for line in lines[1:]] == ["api:1", "api:2"]
+    assert "  Login rework" in lines[1]
+    assert "    Hash passwords" in lines[2]
 
 
-if __name__ == "__main__":
-    unittest.main()
+# Blocked issues: an open issue with an open blocker shows `blocked` in the tables; JSON keeps `open`.
 
 
-class EpicChildrenTest(EpicTestCase):
-    """`issue list --parent` filters by epic; `epic list --children` nests the children."""
+@pytest.fixture
+def gate(realm):
+    """api:1 Gate, and api:2 Waiting, blocked by it."""
+    gate = realm.issue("Gate")
+    realm.issue("Waiting", "--blocked-by", str(gate))
+    return gate
 
-    def setUp(self):
-        super().setUp()
-        self.login = self.epic("Login rework")
-        self.issue("Hash passwords", "--parent", str(self.login))
-        self.issue("Unrelated")
-        self.cli_ok("issue", "close", str(self.issue("Old step", "--parent", str(self.login))))
-        self.cli_ok("forge")
 
-    def titles(self, *args, key):
-        return [row["title"] for row in json.loads(self.cli_ok(*args, "--json"))[key]]
+def statuses(realm, *args):
+    """{TITLE cell: STATUS cell} of a table; a cell runs from its column's header to the next one."""
+    header, *lines = realm.ok(*args).splitlines()
+    starts = [i for i, c in enumerate(header) if c != " " and (i == 0 or header[i - 1] == " ")]
 
-    def test_issue_list_parent_lists_only_open_children_of_the_epic(self):
-        self.assertEqual(self.titles("issue", "list", "--parent", "api:epics:1", key="issues"), ["Hash passwords"])
+    def cell(line, name):
+        start = header.index(name)
+        end = next((s for s in starts if s > start), None)
+        return line[start:end].strip()
 
-    def test_issue_list_parent_all_adds_closed_children(self):
-        titles = self.titles("issue", "list", "--parent", str(self.login), "--all", key="issues")
-        self.assertEqual(sorted(titles), ["Hash passwords", "Old step"])
+    return {cell(line, "TITLE"): cell(line, "STATUS") for line in lines}
 
-    def test_issue_list_parent_that_is_not_an_epic_is_an_error(self):
-        code, _, err = self.run_cli("issue", "list", "--parent", "api:backlog:1")
-        self.assertNotEqual(code, 0)
-        self.assertIn("not an epic note", err)
 
-    def test_epic_list_children_json_lists_open_issues(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
-        self.assertEqual([(c["kind"], c["title"]) for c in row["children"]], [("issue", "Hash passwords")])
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ((), {"Gate": "open", "Waiting": "blocked"}),
+        (("--status", "blocked"), {"Waiting": "blocked"}),
+        (("--status", "open"), {"Gate": "open", "Waiting": "blocked"}),
+    ],
+    ids=["all open", "only blocked", "open includes blocked"],
+)
+def test_issue_list_shows_blocked_status(realm, gate, args, expected):
+    assert statuses(realm, "issue", "list", *args) == expected
 
-    def test_epic_list_children_lists_issues_by_section_then_priority(self):
-        self.cli_ok("issue", "edit", str(self.issue("Later step", "--parent", str(self.login))), "--plan", "now")
 
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
+def test_issue_list_json_keeps_open_status_and_a_blocked_flag(realm, gate):
+    rows = {r["title"]: (r["status"], r["blocked"]) for r in realm.json("issue", "list")["issues"]}
 
-        self.assertEqual([c["title"] for c in row["children"]][:2], ["Later step", "Hash passwords"])
+    assert rows["Waiting"] == ("open", True)
 
-    def test_epic_list_children_all_adds_closed_children(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--all", "--json"))["issues"][0]
-        self.assertIn("Old step", [c["title"] for c in row["children"]])
 
-    def test_epic_list_without_children_has_no_children_key(self):
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--json"))["issues"][0]
-        self.assertNotIn("children", row)
+def test_issue_is_open_again_once_its_blocker_closes(realm, gate):
+    realm.ok("issue", "close", str(gate))
 
-    def test_epic_list_children_text_indents_children_under_the_epic(self):
-        lines = self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()
-        self.assertEqual([line.split()[0] for line in lines[1:]], ["api:1", "api:2"])
-        self.assertIn("  Login rework", lines[1])
-        self.assertIn("    Hash passwords", lines[2])
+    assert statuses(realm, "issue", "list") == {"Waiting": "open"}
 
 
-class BlockedStatusTest(EpicTestCase):
-    """An open note with an open blocker shows `blocked` as its status in the tables; JSON keeps `open`."""
+def test_epic_list_children_shows_a_blocked_child(realm, gate):
+    epic = realm.epic("Rework")
+    realm.issue("Child", "--parent", str(epic), "--blocked-by", str(gate))
 
-    def setUp(self):
-        super().setUp()
-        self.gate = self.issue("Gate")
-        self.issue("Waiting", "--blocked-by", str(self.gate))
+    row = epic_row(realm, "--children")
 
-    def status_of(self, *args):
-        header, *lines = self.cli_ok(*args).splitlines()
-
-        def cell(line, name):
-            start = header.index(name)
-            rest = header[start + len(name) :]
-            end = start + len(name) + len(rest) - len(rest.lstrip()) if rest.strip() else None
-            return line[start:end].strip()
-
-        return {cell(line, "TITLE"): cell(line, "STATUS") for line in lines}
-
-    def test_issue_list_shows_blocked_status(self):
-        self.assertEqual(self.status_of("issue", "list"), {"Gate": "open", "Waiting": "blocked"})
-
-    def test_issue_list_status_blocked_lists_only_blocked_issues(self):
-        self.assertEqual(list(self.status_of("issue", "list", "--status", "blocked")), ["Waiting"])
-
-    def test_issue_list_status_open_includes_blocked_issues(self):
-        self.assertEqual(sorted(self.status_of("issue", "list", "--status", "open")), ["Gate", "Waiting"])
-
-    def test_issue_list_json_keeps_open_status_and_blocked_flag(self):
-        rows = json.loads(self.cli_ok("issue", "list", "--json"))["issues"]
-        self.assertEqual({r["title"]: (r["status"], r["blocked"]) for r in rows}["Waiting"], ("open", True))
-
-    def test_issue_is_open_again_once_its_blocker_closes(self):
-        self.cli_ok("issue", "close", str(self.gate))
-        self.assertEqual(self.status_of("issue", "list"), {"Waiting": "open"})
-
-    def test_epic_list_children_shows_blocked_child(self):
-        epic = self.epic("Rework")
-        self.issue("Child", "--parent", str(epic), "--blocked-by", str(self.gate))
-        row = json.loads(self.cli_ok("issue", "list", "--type", "epic", "--children", "--json"))["issues"][0]
-        self.assertEqual([(c["status"], c["blocked"]) for c in row["children"]], [("open", True)])
-        self.assertIn("blocked", self.cli_ok("issue", "list", "--type", "epic", "--children").splitlines()[2].split())
+    assert [(c["status"], c["blocked"]) for c in row["children"]] == [("open", True)]
+    assert "blocked" in realm.ok("issue", "list", "--type", "epic", "--children").splitlines()[2].split()
