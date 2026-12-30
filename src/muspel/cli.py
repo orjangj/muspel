@@ -71,6 +71,7 @@ from muspel.render import (
 from muspel.repo import checkout_repo
 from muspel.restore import restore as restore_note
 from muspel.restore import show_at
+from muspel.snapshot_log import check_since, note_diff, note_log, realm_log
 from muspel.tree import (
     PROJECT_FILE,
     MuspelError,
@@ -127,6 +128,7 @@ ISSUE_HELP = (
 NEW_TYPES = [*RANKED_TYPES, *SUBTYPE_TO_TYPE, EPIC]
 PARENT_HELP = "the epic: an id (<project>:<id>), a rank (<project>:epics:<n>) or a note path"
 BLOCKER_HELP = "an issue it waits for (a reference or a path) or a URL; repeatable"
+LOG_ALL_HELP = "show each snapshot; a run of the same change by one session is one entry by default"
 AT_HELP = "a snapshot: its id or a prefix of one, or a date YYYY-MM-DD for the last snapshot of that day"
 PROJECT_HELP = "the project (default: the project of the current checkout)"
 
@@ -177,6 +179,11 @@ def build_parser():
         "--fetch", action="store_true", help="first read the state of linked issues and pull requests through gh or twg"
     )
     p.add_argument("-m", "--message", help="why the notes changed; it goes in the body of the snapshots forge takes")
+    p.add_argument("--json", action="store_true")
+    p = command(top, "log", "list the realm's snapshots, newest first, folding runs of small ones")
+    p.add_argument("-p", "--project", help="only snapshots that touched this project")
+    p.add_argument("--since", metavar="YYYY-MM-DD")
+    p.add_argument("--all", action="store_true", help=LOG_ALL_HELP)
     p.add_argument("--json", action="store_true")
     p = command(top, "history", "closed issues, as markdown or JSON")
     p.add_argument("-p", "--project")
@@ -322,6 +329,13 @@ def build_parser():
         "--into", required=True, metavar="ISSUE", help="the issue that stays: of the same type, or any for a draft"
     )
     p.add_argument("--json", action="store_true", help="print the path and every file written and removed")
+    p = command(sub, "log", "list the snapshots that touched a note, through retitles, transfers and merges")
+    p.add_argument("issue", help=ISSUE_HELP + "; a reference for a deleted note")
+    p.add_argument("--all", action="store_true", help=LOG_ALL_HELP)
+    p.add_argument("--json", action="store_true")
+    p = command(sub, "diff", "show a note's change: its last one, or every one since a snapshot")
+    p.add_argument("issue", help=ISSUE_HELP)
+    p.add_argument("--since", metavar="WHEN", help=AT_HELP)
     p = command(
         sub,
         "restore",
@@ -762,6 +776,10 @@ def _run_issue(args, tree, cwd, today, config_home, touched):
         for arg in args.issues:
             path = resolve_note(tree, arg, cwd).path
             print(path if args.path else f"{path}\n\n{path.read_text()}")
+    elif args.action == "log":
+        _print_log(tree, note_log(tree, args.issue, cwd, every=args.all), args.json)
+    elif args.action == "diff":
+        print(note_diff(tree, args.issue, args.since, cwd), end="")
     elif args.action == "restore":
         _print_written(tree, touched, args.json, restore_note(tree, args.issue, args.at, cwd))
     elif args.action == "list":
@@ -873,6 +891,14 @@ def _take(root, snapshots, take):
         return
     if sha:
         snapshots.append({"commit": sha, "subject": snapshot.subject(root, sha)})
+
+
+def _print_log(tree, entries, as_json):
+    if as_json:
+        print(json.dumps({**json_header(tree.root), "entries": [e.to_json() for e in entries]}, indent=2))
+    else:
+        for entry in entries:
+            print(entry.line())
 
 
 def _command_name(args):
@@ -990,6 +1016,9 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
             return 1
         if args.check:
             return 1 if result.changed or result.deleted or result.numbered or result.repaired else 0
+    elif args.command == "log":
+        entries = realm_log(tree, project=args.project, since=check_since(args.since), every=args.all)
+        _print_log(tree, entries, args.json)
     elif args.command == "history":
         if args.project:
             tree.require_project(args.project)

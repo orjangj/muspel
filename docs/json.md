@@ -449,6 +449,12 @@ $ muspel project list --json
 
 ## Reports
 
+`muspel log --json` and `muspel issue log --json` give `entries`, newest first. Each entry is a snapshot or a run
+of them folded together: `commit` is the newest snapshot's id, `commits` every id in the entry, newest first,
+`first` and `last` the times of the oldest and newest, `subject` the message's first line, `session` the Claude
+Code session or `null`, and `notes` the references of the notes the entry touched. With `--all` each entry holds
+one snapshot.
+
 `muspel history` gives the closed issues, newest first. `since` and `until` are the dates asked for, or `null`.
 Issues closed as won't fix are left out unless `--wontfix` is given.
 

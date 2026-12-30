@@ -103,6 +103,26 @@ fails, such as on a detached HEAD, is a warning; the command's own work is done.
 
 muspel's own commits never squash or amend; they stay small. Each adds less than a tenth of a second to a command.
 
+### Log
+
+`muspel log` lists the realm's snapshots, newest first; `-p api` keeps those that touched project api, and
+`--since 2026-12-01` those from that date on. `muspel issue log api:12` lists those that touched one note. It
+follows the note through a new title, a transfer to another project, and notes merged into it.
+
+Snapshots stay small, so the log folds a run of them: consecutive snapshots with the same subject by the same
+session, each less than 15 minutes after the one before, show as one line. An agent that changes the plan of
+`api:12` at 10:02, 10:05 and 10:11 shows as:
+
+```text
+4be635f  2026-12-28 10:02-10:11  issue edit: api:12  (3 snapshots)
+```
+
+`--all` shows each snapshot. The id at the start of a line is that of its newest snapshot, and `issue show --at`
+and `issue restore --at` take it.
+
+`muspel issue diff api:12` shows the note's last change; `--since <when>` shows every change from that snapshot
+or date to the note as it is now, edits not yet in a snapshot included.
+
 ### Earlier text
 
 `muspel issue show api:12 --at <when>` prints a note as a snapshot held it. `<when>` is a snapshot id, or a prefix
@@ -738,6 +758,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
 | `muspel forge [--check \| --fetch] [--prune] [--strict] [-m <why>] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. In a realm with snapshots it first commits edits made outside muspel, then its own files, with `-m` in their body. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
+| `muspel log [-p P] [--since] [--all] [--json]` | Lists the realm's snapshots, folding runs of small ones. See [Log](#log) |
 | `muspel graph consumers\|providers <participant> [--depth N] [--json]` | Lists what a change in a participant reaches, or what the participant relies on, with the path to each; `--boundary NAME` starts at a boundary instead. See [Boundaries](#boundaries) |
 | `muspel project add <name> <description> [--repo PATH]` | Adds a project |
 | `muspel project edit <name> --description <text>` | Changes a project's description; its repos stay |
@@ -748,6 +769,8 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel issue new <title> [--type T] [-p P] [--due] [--parent EPIC] [--blocked-by NOTE\|URL]… [--score NAME=VALUE]…` | Writes a new note; without a type or a full score it is a draft. `--type` takes a type or subtype; `--type epic` writes an epic, whose score takes `business_value` and `risk_reduction` |
 | `muspel issue show [--path] [--at <when>] <issue>…` | Prints notes of any type; with `--at`, as a snapshot held them. See [Snapshots](#snapshots) |
 | `muspel issue restore <issue> [--at <when>] [--json]` | Writes back a note's text from a snapshot. See [Snapshots](#snapshots) |
+| `muspel issue log <issue> [--all] [--json]` | Lists the snapshots that touched a note. See [Log](#log) |
+| `muspel issue diff <issue> [--since <when>]` | Shows a note's last change, or every change since a snapshot |
 | `muspel issue list [-p P] [--plan] [--status\|--all] [--sort KEY] [--parent EPIC] [--type T]… [--paths] [--json]` | Lists open issues in the `muspel list` table, epics left out; on a terminal, long titles are cut to fit. `--all` adds done and wontfix issues, `--status` picks one status, `--parent` keeps an epic's issues, `--type bug` (or `feature`, `task`, a subtype; repeatable) keeps one type, `--paths` adds each note's path |
 | `muspel issue list --type epic [-p P] [--status\|--all] [--sort KEY] [--children] [--json]` | Lists open epics in the `muspel list` table, per project, then by priority, then due date. `--children` lists each epic's issues below it, titles indented |
 | `muspel issue search <text> [--json]` | Finds issues by title or body |
