@@ -289,3 +289,34 @@ class ForgeNumbersTest(NoteIdTestCase):
         moves = generate(self.tree, today=TODAY).moves
 
         self.assertEqual((moves, path.exists()), ([], False))
+
+
+class TransferLinkLabelTest(CliTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_tree()
+        self.run_cli("project", "add", "web", "Frontend")
+        moved = Path(self.run_cli("issue", "new", "Slow page", "-p", "api")[1].strip())
+        self.linker = Path(self.run_cli("issue", "new", "Links to it", "-p", "api")[1].strip())
+        self.link = f"({moved.name})"
+
+    def transfer_and_read_linker(self, text):
+        self.linker.write_text(self.linker.read_text() + text)
+        code, _, err = self.run_cli("issue", "transfer", "api:1", "web")
+        self.assertEqual(code, 0, err)
+        return self.linker.read_text()
+
+    def test_issue_transfer_relabels_a_link_labelled_with_the_old_reference(self):
+        text = self.transfer_and_read_linker(f"\nSee [api:1]{self.link}.\n")
+
+        self.assertIn("See [web:1](../../web/issues/1-slow-page.md).", text)
+
+    def test_issue_transfer_keeps_a_link_label_that_is_not_the_reference(self):
+        text = self.transfer_and_read_linker(f"\nSee [the slow page]{self.link}.\n")
+
+        self.assertIn("See [the slow page](../../web/issues/1-slow-page.md).", text)
+
+    def test_issue_transfer_keeps_a_label_naming_another_reference(self):
+        text = self.transfer_and_read_linker(f"\nSee [api:2]{self.link}.\n")
+
+        self.assertIn("See [api:2](../../web/issues/1-slow-page.md).", text)

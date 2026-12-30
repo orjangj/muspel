@@ -1045,6 +1045,21 @@ def _rewrite_links(text, source_dir, mapping):
     return LINK.sub(swap, text)
 
 
+LABELLED_LINK = re.compile(r"\[([^\]]*)\]\(([^)#\s]+)")
+
+
+def _relabel(text, source_dir, target, old_ref, ref):
+    """Rename the label of each link to target that reads old_ref, the note's reference before a transfer, to ref."""
+
+    def swap(match):
+        label, link = match.groups()
+        if label != old_ref or "://" in link or (source_dir / link).resolve() != target:
+            return match.group(0)
+        return f"[{ref}]({link}"
+
+    return LABELLED_LINK.sub(swap, text)
+
+
 def _move_note(tree, old, new, touched=None, ref=None):
     """Move the note at old to new: rewrite links to it across the tree, repoint parent and blocked_by fields that
     name it (see _repoint), and rewrite its own relative links for its new folder. Frontmatter paths of the moved
@@ -1073,12 +1088,15 @@ def _repoint(tree, old, new, touched, ref=None, generated=True):
     that does not change is left as it is; a note with no id is named by its path. generated: also rewrite the
     generated ROADMAP.md and HISTORY.md, so `forge` reads a moved note's old row as its own; a merge passes False,
     so the old row keeps naming the merged note."""
-    ref = ref or _ref_of(tree, new) or _ref_of(tree, old)
+    old_ref = _ref_of(tree, old)
+    ref = ref or _ref_of(tree, new) or old_ref
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old or (not generated and md.name in GENERATED):
             continue
         text = md.read_text()
         rewritten = _rewrite_links(text, md.parent, {old: new})
+        if old_ref and ref and old_ref != ref:
+            rewritten = _relabel(rewritten, md.parent, new, old_ref, ref)
         if rewritten != text:
             files.write_text(md, rewritten)
             touched.write(md)

@@ -808,7 +808,9 @@ chat, a message or a commit.
 
 muspel gives a new note the project's next number. The counter is `next_id` in the project's `PROJECT.md`, so a
 number stays taken after its note is deleted. A note moved to another project with `muspel issue transfer` gets a
-new number there.
+new number there. Links to it get the new path, and a link whose text is the old reference, such as `[api:3](…)`,
+gets the new one: `[web:1](…)`. A reference written in plain text is left alone, since `api:3` in prose may name
+something else.
 
 A note written by hand has no number yet, and `muspel forge --check` warns about it. The next `muspel forge` gives it one,
 in the order such notes were created, starts its file name with it and repoints the links to it:
