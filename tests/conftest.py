@@ -20,6 +20,10 @@ from muspel.model import parse_note
 from muspel.tree import Tree
 from tests.helpers import EPIC_SCORE, TASK_SCORE, TODAY, write_issue
 
+API_REPO = "github.com/acme/api"
+END_USERS = "projects/shared/participants/end-users.md"
+UI = "projects/shared/boundaries/ui.md"
+
 
 def git(path, *args):
     return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, check=True).stdout.strip()
@@ -140,6 +144,33 @@ class Realm:
 
         return write_issue(self.root, next_id, project, slug, title, body, outcome, **meta)
 
+    # Boundaries and participants, written by hand.
+
+    def write(self, path, text):
+        """The file at path in the realm, written by hand with text."""
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+
+    def project(self, name, *repos, uses=()):
+        """Project name, added if new, its PROJECT.md listing repos and, under `uses`, the repos it uses."""
+        if not (self.root / "projects" / name).is_dir():
+            self.ok("project", "add", name, f"The {name}")
+        repo_lines = "".join(f"  - url: {repo}\n" for repo in repos)
+        uses_line = f"uses: [{', '.join(uses)}]\n" if uses else ""
+        self.write(f"projects/{name}/PROJECT.md", f"---\ndescription: The {name}\nrepos:\n{repo_lines}{uses_line}---\n")
+
+    def boundary(self, path, **fields):
+        """A boundary file at path with fields as its frontmatter: class service unless given, a None field left
+        out, a list written as `[a, b]`."""
+        fields = {"class": "service", **fields}
+        lines = [
+            f"{key}: {'[' + ', '.join(value) + ']' if isinstance(value, list) else value}"
+            for key, value in fields.items()
+            if value is not None
+        ]
+        self.write(path, "---\n" + "\n".join(lines) + "\n---\n\n# A boundary\n")
+
     # Reading the realm.
 
     @property
@@ -215,3 +246,21 @@ def bare(tmp_path):
 def realm(bare):
     """A realm without snapshots, with project api."""
     return bare.init("--no-snapshots")
+
+
+@pytest.fixture
+def participants(realm):
+    """A realm whose projects api and web list their repos, with the shared participant end-users."""
+    realm.project("api", API_REPO)
+    realm.project("web", "github.com/acme/web")
+    realm.write(END_USERS, "# End users\n\nPeople who use the shop.\n")
+    return realm
+
+
+@pytest.fixture
+def graph(participants):
+    """participants, plus project shop: web and shop use api's repo, and web provides the ui boundary to end-users."""
+    participants.project("web", "github.com/acme/web", uses=[API_REPO])
+    participants.project("shop", "github.com/acme/shop", uses=[API_REPO])
+    participants.boundary(UI, **{"class": "ui", "providers": ["web"], "consumers": ["end-users"]})
+    return participants
