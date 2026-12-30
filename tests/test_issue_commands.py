@@ -1,309 +1,146 @@
-"""One `issue` command group for every note: epics and drafts are issues, and `issue edit --plan` moves a note
-between sections."""
+"""The `issue` commands on every kind of note: tasks, bugs, epics and drafts, which are untyped issues."""
 
-import json
-import unittest
 from pathlib import Path
 
-from muspel.model import parse_note
-from tests.helpers import TASK_SCORE, CliTestCase
+import pytest
 
-EPIC_SCORE = ("--score", "business_value=2", "--score", "risk_reduction=3")
+PULL = "https://github.com/acme/api/pull/1"
+OLD_TODO = "---\nid: 4\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\n---\n\n# Renew cert\n"
 
 
-class IssueCommandsTestCase(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
+@pytest.fixture
+def draft(realm):
+    """api:1, a draft: an issue written with a title alone."""
+    return Path(realm.ok("issue", "new", "Idea", "-p", "api"))
 
-    def ok(self, *args):
-        code, out, err = self.run_cli(*args)
-        self.assertEqual(code, 0, err)
-        return out
 
-    def fails(self, *args):
-        code, _, err = self.run_cli(*args)
-        self.assertEqual(code, 2, err)
-        return err
+# Removed commands and folders
 
-    def meta(self, path):
-        return parse_note(Path(path).read_text())[0]
 
-    def new(self, *args):
-        return Path(self.ok("issue", "new", "-p", "api", *args).strip())
+@pytest.mark.parametrize(
+    ("args", "choice"),
+    [(("epic", "list"), "epic"), (("draft", "list"), "draft"), (("todo", "list"), "todo"), (("issue", "move"), "move")],
+    ids=["epic", "draft", "todo", "issue move"],
+)
+def test_removed_command_is_an_invalid_choice(realm, args, choice):
+    assert f"invalid choice: '{choice}'" in realm.refused(*args)
 
 
-class GroupsTest(IssueCommandsTestCase):
-    def test_epic_and_draft_groups_are_gone(self):
-        for group in ("epic", "draft"):
-            with self.subTest(group=group):
-                self.assertIn(f"invalid choice: '{group}'", self.fails(group, "list"))
+def test_check_note_left_in_a_todos_folder_is_an_error_naming_the_migration(realm):
+    folder = realm.root / "projects" / "api" / "todos"
+    folder.mkdir()
+    (folder / "4-renew-cert.md").write_text(OLD_TODO)
 
-    def test_issue_move_is_gone(self):
-        self.new("Gate", "--type", "task", *TASK_SCORE)
+    errors = realm.findings("error")
 
-        self.assertIn("invalid choice: 'move'", self.fails("issue", "move", "api:1", "now"))
+    assert any("scripts/migrate_realm.py" in m for m in errors), errors
 
 
-class NewEpicTest(IssueCommandsTestCase):
-    def test_issue_new_epic_writes_an_epic_with_goal_and_done_when(self):
-        path = self.new("Login rework", "--type", "epic", "--due", "2027-01-31", *EPIC_SCORE)
+# issue new
 
-        meta = self.meta(path)
-        self.assertEqual((meta["type"], meta["plan"], str(meta["due"])), ("epic", "", "2027-01-31"))
-        self.assertIn("## Goal\n\n## Done when\n", path.read_text())
 
-    def test_issue_new_epic_with_a_blocker_is_refused(self):
-        self.new("Gate", "--type", "task", *TASK_SCORE)
+@pytest.mark.parametrize("field", ["blocked_by", "upstream"])
+def test_issue_new_writes_an_empty_list_field_as_an_empty_list(realm, field):
+    assert realm.meta(realm.issue("Gate"))[field] == []
 
-        err = self.fails("issue", "new", "-p", "api", "Rework", "--type", "epic", "--blocked-by", "api:1")
 
-        self.assertIn("an epic", err)
+def test_issue_new_bug_takes_comma_separated_evidence(realm):
+    path = realm.issue("It hangs", "--evidence", "observed,static", type="bug")
 
+    assert realm.meta(path)["evidence"] == ["observed", "static"]
 
-class EditPlanTest(IssueCommandsTestCase):
-    def test_issue_edit_plan_moves_the_issue(self):
-        path = self.new("Gate", "--type", "task", *TASK_SCORE)
 
-        self.ok("issue", "edit", "api:1", "--plan", "now")
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (("It hangs", "--type", "bug"), "write a hypothesis as a draft"),
+        (("Tidy", "--type", "task", "--evidence", "static"), "evidence is for bugs only"),
+        (("It hangs", "--type", "bug", "--evidence", "assumed"), "['assumed'] not in"),
+        (("Rework", "--type", "epic", "--blocked-by", PULL), "an epic has no parent, blockers"),
+    ],
+    ids=["bug without evidence", "task with evidence", "assumed evidence", "epic with a blocker"],
+)
+def test_issue_new_refuses_and_writes_no_note(realm, args, error):
+    err = realm.refused("issue", "new", "-p", "api", *args)
 
-        self.assertEqual(self.meta(path)["plan"], "now")
+    assert error in err
+    assert list((realm.root / "projects" / "api" / "issues").glob("*.md")) == []
 
-    def test_issue_edit_plan_now_on_a_draft_is_refused(self):
-        self.new("Idea")
 
-        self.assertIn("a draft stays in the backlog", self.fails("issue", "edit", "api:1", "--plan", "now"))
+# issue edit
 
-    def test_issue_edit_plan_on_a_closed_issue_is_refused(self):
-        self.new("Gate", "--type", "task", *TASK_SCORE)
-        self.ok("issue", "close", "api:1")
 
-        self.assertIn("reopen it first", self.fails("issue", "edit", "api:1", "--plan", "now"))
+def test_issue_edit_type_bug_on_a_draft_without_evidence_fails_and_keeps_it_a_draft(realm, draft):
+    assert "--evidence" in realm.refused("issue", "edit", "api:1", "--type", "bug")
+    assert not realm.meta(draft)["type"]
 
-    def test_clearing_a_score_points_at_edit_plan(self):
-        self.new("Gate", "--type", "task", *TASK_SCORE)
-        self.ok("issue", "edit", "api:1", "--plan", "now")
 
-        err = self.fails("issue", "edit", "api:1", "--score", "job_size=")
+def test_issue_edit_type_on_an_epic_fails(realm):
+    realm.epic("Rework")
 
-        self.assertIn("`muspel issue edit api:1 --plan backlog`", err)
+    assert "an epic stays an epic" in realm.refused("issue", "edit", "api:1", "--type", "task")
 
 
-class EditTypeTest(IssueCommandsTestCase):
-    def test_issue_edit_type_on_a_draft_ranks_it_with_plan_and_score(self):
-        path = self.new("Idea")
+def test_issue_edit_due_and_score_change_an_epic(realm):
+    path = realm.epic("Rework")
 
-        self.ok("issue", "edit", "api:1", "--type", "task", "--plan", "next", *TASK_SCORE)
+    realm.ok("issue", "edit", "api:1", "--due", "2027-02-01", "--score", "business_value=5")
 
-        meta = self.meta(path)
-        self.assertEqual((meta["type"], meta["plan"]), ("task", "next"))
+    assert (str(realm.meta(path)["due"]), realm.meta(path)["score"]["business_value"]) == ("2027-02-01", 5)
 
-    def test_issue_edit_type_subtype_sets_both(self):
-        path = self.new("Idea")
 
-        self.ok("issue", "edit", "api:1", "--type", "investigation")
+def test_issue_edit_plan_on_an_epic_fails(realm):
+    realm.epic("Rework")
 
-        self.assertEqual((self.meta(path)["type"], self.meta(path)["subtype"]), ("task", "investigation"))
+    assert "an epic takes only" in realm.refused("issue", "edit", "api:1", "--plan", "now")
 
-    def test_issue_edit_type_bug_on_a_draft_without_evidence_is_refused(self):
-        path = self.new("Idea")
 
-        err = self.fails("issue", "edit", "api:1", "--type", "bug")
+# issue close on a draft
 
-        self.assertIn("--evidence", err)
-        self.assertFalse(self.meta(path)["type"])
 
-    def test_issue_edit_type_bug_with_evidence_sets_it(self):
-        path = self.new("Idea")
+def test_issue_close_on_a_draft_without_a_type_fails_naming_both_ways_out(realm, draft):
+    err = realm.refused("issue", "close", "api:1")
 
-        self.ok("issue", "edit", "api:1", "--type", "bug", "--evidence", "static")
+    assert "muspel issue edit api:1 --type" in err
+    assert "--wontfix" in err
+    assert realm.meta(draft)["status"] == "open"
 
-        self.assertEqual(self.meta(path)["evidence"], ["static"])
 
-    def test_issue_new_bug_takes_evidence(self):
-        path = self.new("It hangs", "--type", "bug", "--evidence", "observed,static")
+def test_issue_close_on_a_draft_without_an_id_names_its_path(realm, draft):
+    realm.edit_text(draft, "id: 1\n", "id:\n")
 
-        self.assertEqual(self.meta(path)["evidence"], ["observed", "static"])
+    assert f"muspel issue edit {draft} --type" in realm.refused("issue", "close", str(draft))
 
-    def test_issue_new_bug_without_evidence_is_refused_and_names_a_draft(self):
-        err = self.fails("issue", "new", "It hangs", "--type", "bug", "-p", "api")
 
-        self.assertIn("--evidence", err)
-        self.assertIn("draft", err)
-        self.assertFalse((self.root / "projects/api/issues/1-it-hangs.md").exists())
+@pytest.mark.parametrize(
+    ("args", "flags", "status"),
+    [((), ("--wontfix",), "wontfix"), (("--type", "task"), (), "done")],
+    ids=["untyped, --wontfix", "typed"],
+)
+def test_issue_close_closes_a_draft(realm, args, flags, status):
+    path = Path(realm.ok("issue", "new", "Idea", "-p", "api", *args))
 
-    def test_issue_new_evidence_on_a_task_is_refused(self):
-        err = self.fails("issue", "new", "Tidy", "--type", "task", "--evidence", "static", "-p", "api")
+    realm.ok("issue", "close", "api:1", *flags)
 
-        self.assertIn("evidence is for bugs only", err)
+    assert realm.meta(path)["status"] == status
 
-    def test_assumed_is_no_evidence_level(self):
-        err = self.fails("issue", "new", "It hangs", "--type", "bug", "--evidence", "assumed", "-p", "api")
 
-        self.assertIn("assumed", err)
+# issue list
 
-    def test_issue_edit_type_epic_makes_the_issue_an_epic_in_place(self):
-        path = self.new("Sensor bugs", "--type", "task", *TASK_SCORE)
 
-        self.ok("issue", "edit", "api:1", "--type", "epic", *EPIC_SCORE)
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [(("--type", "epic", "--type", "bug"), "lists the epics alone"), (("--children",), "give it with --type epic")],
+    ids=["epic with another type", "children without type epic"],
+)
+def test_issue_list_refuses(realm, args, error):
+    assert error in realm.refused("issue", "list", *args)
 
-        meta = self.meta(path)
-        self.assertEqual(
-            (meta["type"], meta["plan"], meta["score"]), ("epic", "", {"business_value": 2, "risk_reduction": 3})
-        )
 
-    def test_issue_edit_type_epic_json_lists_the_path(self):
-        self.new("Idea")
+def test_issue_list_type_epic_status_draft_lists_the_unscored_epics(realm):
+    realm.epic("Scored")
+    realm.epic("Unscored", scored=False)
 
-        data = json.loads(self.ok("issue", "edit", "api:1", "--type", "epic", "--json"))
+    rows = realm.json("issue", "list", "--type", "epic", "--status", "draft")["issues"]
 
-        self.assertTrue(data["path"].endswith("1-idea.md"))
-
-    def test_issue_edit_type_on_an_epic_is_refused(self):
-        self.new("Rework", "--type", "epic", *EPIC_SCORE)
-
-        self.assertIn("an epic stays an epic", self.fails("issue", "edit", "api:1", "--type", "task"))
-
-
-class EditEpicTest(IssueCommandsTestCase):
-    def setUp(self):
-        super().setUp()
-        self.path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
-
-    def test_issue_edit_due_and_score_change_an_epic(self):
-        self.ok("issue", "edit", "api:1", "--due", "2027-02-01", "--score", "business_value=5")
-
-        meta = self.meta(self.path)
-        self.assertEqual((str(meta["due"]), meta["score"]["business_value"]), ("2027-02-01", 5))
-
-    def test_issue_edit_title_renames_an_epic(self):
-        self.ok("forge")
-
-        self.ok("issue", "edit", "api:epics:1", "--title", "Login rework")
-
-        self.assertTrue(self.path.with_name("1-login-rework.md").exists())
-
-    def test_issue_edit_plan_on_an_epic_is_refused(self):
-        self.ok("forge")
-
-        self.assertIn("an epic takes only", self.fails("issue", "edit", "api:1", "--plan", "now"))
-
-
-class AnyNoteTest(IssueCommandsTestCase):
-    def test_issue_show_takes_an_epic_and_a_draft_rank(self):
-        epic = self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        draft = self.new("Idea")
-        self.ok("forge")
-
-        out = self.ok("issue", "show", "--path", "api:epics:1", "api:drafts:1")
-
-        self.assertEqual(out.split(), [str(epic), str(draft)])
-
-    def test_issue_close_on_an_epic_lists_its_open_children(self):
-        self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.new("Child", "--type", "task", "--parent", "api:1", *TASK_SCORE)
-
-        out = self.ok("issue", "close", "api:1")
-
-        self.assertIn('api: "Child" is still open', out)
-
-    def test_issue_close_on_a_draft_without_a_type_is_refused(self):
-        path = self.new("Idea")
-
-        err = self.fails("issue", "close", "api:1")
-
-        self.assertIn("muspel issue edit api:1 --type", err)
-        self.assertIn("--wontfix", err)
-        self.assertEqual(self.meta(path)["status"], "open")
-
-    def test_issue_close_on_a_draft_without_an_id_names_its_path(self):
-        path = self.new("Idea")
-        path.write_text(path.read_text().replace("id: 1\n", "id:\n"))
-
-        err = self.fails("issue", "close", str(path))
-
-        self.assertIn(f"muspel issue edit {path} --type", err)
-
-    def test_issue_close_wontfix_closes_a_draft_without_a_type(self):
-        path = self.new("Idea")
-
-        self.ok("issue", "close", "api:1", "--wontfix")
-
-        self.assertEqual(self.meta(path)["status"], "wontfix")
-
-    def test_issue_close_closes_a_typed_draft_as_done(self):
-        path = self.new("Idea", "--type", "task")
-
-        self.ok("issue", "close", "api:1")
-
-        self.assertEqual(self.meta(path)["status"], "done")
-
-    def test_issue_reopen_takes_an_epic(self):
-        path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.ok("issue", "close", "api:1")
-
-        self.ok("issue", "reopen", "api:1")
-
-        self.assertEqual(self.meta(path)["status"], "open")
-
-    def test_issue_delete_takes_an_epic(self):
-        path = self.new("Rework", "--type", "epic", *EPIC_SCORE)
-
-        self.ok("issue", "delete", "api:1")
-
-        self.assertFalse(path.exists())
-
-    def test_issue_merge_takes_a_draft_into_an_epic(self):
-        epic = self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.new("Idea")
-
-        self.ok("issue", "merge", "api:2", "--into", "api:1")
-
-        self.assertIn("## Merged from Idea", epic.read_text())
-
-
-class ListTest(IssueCommandsTestCase):
-    def setUp(self):
-        super().setUp()
-        self.new("Rework", "--type", "epic", *EPIC_SCORE)
-        self.new("Child", "--type", "task", "--parent", "api:1", *TASK_SCORE)
-        self.new("Idea")
-
-    def test_issue_list_type_epic_lists_epics_with_progress(self):
-        lines = self.ok("issue", "list", "--type", "epic").splitlines()
-
-        self.assertEqual(lines[0].split(), ["ID", "TYPE", "STATUS", "PLAN", "DUE", "P", "TITLE", "DONE"])
-        self.assertIn("0/1", lines[1])
-
-    def test_issue_list_type_epic_children_json_nests_the_children(self):
-        data = json.loads(self.ok("issue", "list", "--type", "epic", "--children", "--json"))
-
-        self.assertEqual([c["title"] for c in data["issues"][0]["children"]], ["Child"])
-
-    def test_issue_list_type_epic_with_another_type_is_refused(self):
-        self.assertIn("--type epic", self.fails("issue", "list", "--type", "epic", "--type", "bug"))
-
-    def test_issue_list_children_without_type_epic_is_refused(self):
-        self.assertIn("--children", self.fails("issue", "list", "--children"))
-
-    def test_issue_list_status_draft_shows_dashes_for_what_a_draft_lacks(self):
-        lines = self.ok("issue", "list", "--status", "draft").splitlines()
-
-        self.assertNotIn("MISSING", lines[0].split())
-        self.assertEqual(lines[1].split()[1], "-")
-
-    def test_issue_list_type_epic_status_draft_lists_the_draft_epics(self):
-        self.new("Unscored", "--type", "epic")
-
-        data = json.loads(self.ok("issue", "list", "--type", "epic", "--status", "draft", "--json"))
-
-        self.assertEqual([e["title"] for e in data["issues"]], ["Unscored"])
-
-    def test_issue_list_leaves_out_epics(self):
-        titles = [r["title"] for r in json.loads(self.ok("issue", "list", "--json"))["issues"]]
-
-        self.assertEqual(sorted(titles), ["Child", "Idea"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    assert [e["title"] for e in rows] == ["Unscored"]

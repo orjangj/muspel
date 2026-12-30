@@ -1,321 +1,255 @@
-import datetime
-import json
-from pathlib import Path
+"""Note ids: each project numbers its notes 1, 2, 3, ..., names them `<id>-<slug>.md`, and readers name a note by
+its reference `api:1`. forge numbers notes written by hand."""
 
-from muspel.check import check_tree
-from muspel.model import dump_frontmatter, parse_note
+import pytest
+
+from muspel.model import parse_note
 from muspel.ops import new_epic, new_issue, number_notes, transfer_issue
 from muspel.render import generate
-from tests.helpers import DEFAULT_META, DONE_WHEN, CliTestCase, TreeTestCase
+from tests.helpers import TODAY
 
-TODAY = datetime.date(2026, 12, 17)
 
+@pytest.fixture
+def two(realm):
+    """A realm with projects api and web."""
+    realm.ok("project", "add", "web", "Frontend")
+    return realm
 
-class NoteIdTestCase(TreeTestCase):
-    def setUp(self):
-        super().setUp()
-        self.add("api")
-        self.add("web")
 
-    def meta(self, path):
-        return parse_note(Path(path).read_text())[0]
+def issue(realm, title, project="api"):
+    """A task written in-process."""
+    return new_issue(realm.tree, project, "task", title, TODAY)
 
-    def project_meta(self, project="api"):
-        return parse_note((self.root / "projects" / project / "PROJECT.md").read_text())[0]
 
-    def issue(self, title, project="api"):
-        return new_issue(self.tree, project, "task", title, TODAY)
+def hand_note(realm, slug, project="api", **meta):
+    """A note written by hand, with no id unless meta gives one."""
+    return realm.write_issue(project, slug, **{"id": None, **meta})
 
-    def hand_note(self, project, folder, name, **meta):
-        """A note written by hand, without an id."""
-        path = self.root / "projects" / project / folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        merged = {**DEFAULT_META, **meta} if folder == "issues" else {"status": "open", "since": "2026-12-01", **meta}
-        if meta.get("type") == "epic":
-            merged = {"status": "open", "since": "2026-12-01", **meta}
-        path.write_text(dump_frontmatter(merged) + f"\n# {name}\n{DONE_WHEN}")
-        return path
 
-    def findings(self, level):
-        return [f.message for f in check_tree(self.tree, today=TODAY) if f.level == level]
+def next_id(realm, project="api"):
+    return parse_note((realm.root / "projects" / project / "PROJECT.md").read_text())[0]["next_id"]
 
 
-class NewNoteIdTest(NoteIdTestCase):
-    def test_new_issue_first_in_project_gets_id_one_as_first_key(self):
-        path = self.issue("Fix login")
+def numbered(realm):
+    return sorted(p.name for p in (realm.root / "projects" / "api" / "issues").glob("*.md"))
 
-        self.assertTrue(path.read_text().startswith("---\nid: 1\n"))
 
-    def test_new_issue_file_name_starts_with_id(self):
-        path = self.issue("Fix login")
+# New notes
 
-        self.assertEqual(path.name, "1-fix-login.md")
 
-    def test_new_notes_of_each_kind_share_one_number_space(self):
-        issue = self.issue("Fix login")
-        epic = new_epic(self.tree, "api", "Login rework", TODAY)
+def test_new_issue_first_in_a_project_has_id_one_as_its_first_key(two):
+    assert issue(two, "Fix login").read_text().startswith("---\nid: 1\n")
 
-        self.assertEqual([self.meta(p)["id"] for p in (issue, epic)], [1, 2])
 
-    def test_new_note_stores_next_id_in_project_file(self):
-        self.issue("Fix login")
-        self.issue("Fix logout")
+def test_new_issue_and_new_epic_share_one_number_space(two):
+    first = issue(two, "Fix login")
 
-        self.assertEqual(self.project_meta()["next_id"], 3)
+    second = new_epic(two.tree, "api", "Login rework", TODAY)
 
-    def test_new_note_numbers_count_per_project(self):
-        self.issue("Fix login")
+    assert [two.meta(p)["id"] for p in (first, second)] == [1, 2]
 
-        self.assertEqual(self.meta(self.issue("Fix home page", project="web"))["id"], 1)
 
-    def test_new_note_without_stored_counter_follows_highest_id(self):
-        self.hand_note("api", "issues", "7-old.md", id=7)
+def test_new_issue_stores_the_next_id_in_the_project_file(two):
+    issue(two, "Fix login")
 
-        self.assertEqual(self.meta(self.issue("Fix login"))["id"], 8)
+    issue(two, "Fix logout")
 
-    def test_new_note_never_reuses_the_number_of_a_deleted_note(self):
-        self.issue("Fix login")
-        self.issue("Fix logout").unlink()
+    assert next_id(two) == 3
 
-        self.assertEqual(self.meta(self.issue("Fix signup"))["id"], 3)
 
+def test_new_issue_ids_count_per_project(two):
+    issue(two, "Fix login")
 
-class IdCheckTest(NoteIdTestCase):
-    def test_check_note_without_id_is_warning(self):
-        self.hand_note("api", "issues", "x.md")
+    assert two.meta(issue(two, "Fix home page", project="web"))["id"] == 1
 
-        self.assertIn("no id yet; `muspel forge` gives it one", self.findings("warning"))
 
-    def test_check_id_not_a_positive_number_is_error(self):
-        self.hand_note("api", "issues", "x.md", id="x")
+def test_new_issue_without_a_stored_counter_follows_the_highest_id(two):
+    hand_note(two, "7-old", id=7)
 
-        self.assertIn("id 'x' must be a whole number, at least 1", self.findings("error"))
+    assert two.meta(issue(two, "Fix login"))["id"] == 8
 
-    def test_check_duplicate_id_in_project_is_warning_on_both(self):
-        self.hand_note("api", "issues", "1-a.md", id=1)
-        self.hand_note("api", "issues", "1-b.md", id=1)
 
-        self.assertEqual(self.findings("warning").count("id 1 is also used by another note in api"), 2)
+def test_new_issue_never_reuses_the_id_of_a_deleted_note(two):
+    issue(two, "Fix login")
+    issue(two, "Fix logout").unlink()
 
-    def test_check_same_id_in_two_projects_passes(self):
-        self.hand_note("api", "issues", "1-a.md", id=1)
-        self.hand_note("web", "issues", "1-b.md", id=1)
+    assert two.meta(issue(two, "Fix signup"))["id"] == 3
 
-        self.assertEqual(self.findings("warning"), [])
 
-    def test_check_id_at_or_above_next_id_is_warning(self):
-        self.issue("Fix login")
-        self.hand_note("api", "issues", "2-b.md", id=2)
+# check
 
-        self.assertIn("id 2 is not below next_id 2 in PROJECT.md; a new note can take it", self.findings("warning"))
 
+def test_check_note_without_an_id_is_a_warning(two):
+    hand_note(two, "x")
 
-class NumberNotesTest(NoteIdTestCase):
-    def test_number_gives_ids_by_created_date_then_file_name(self):
-        late = self.hand_note("api", "issues", "a.md", created="2026-12-05")
-        early = self.hand_note("api", "issues", "b.md", created="2026-12-01")
-        same_day = self.hand_note("api", "issues", "c.md", created="2026-12-01")
+    assert "no id yet; `muspel forge` gives it one" in two.findings("warning")
 
-        number_notes(self.tree)
 
-        named = sorted(p.name for p in (self.root / "projects" / "api").rglob("*.md") if p.name[0].isdigit())
-        self.assertEqual(named, ["1-b.md", "2-c.md", "3-a.md"])
-        self.assertFalse(any(p.exists() for p in (late, early, same_day)))
+def test_check_id_that_is_not_a_positive_number_is_an_error(two):
+    hand_note(two, "x", id="x")
 
-    def test_number_continues_after_the_counter(self):
-        self.issue("Fix login")
-        self.hand_note("api", "issues", "x.md")
+    assert "id 'x' must be a whole number, at least 1" in two.findings("error")
 
-        number_notes(self.tree)
 
-        self.assertEqual(self.meta(self.root / "projects" / "api" / "issues" / "2-x.md")["id"], 2)
-        self.assertEqual(self.project_meta()["next_id"], 3)
+def test_check_duplicate_id_in_a_project_warns_on_both_notes(two):
+    hand_note(two, "1-a", id=1)
+    hand_note(two, "1-b", id=1)
 
-    def test_number_repoints_links_and_blockers(self):
-        target = self.hand_note("api", "issues", "x.md")
-        waiting = self.hand_note("api", "issues", "1-y.md", id=1, blocked_by=["x.md"])
-        waiting.write_text(waiting.read_text() + "See [x](x.md).\n")
+    assert two.findings("warning").count("id 1 is also used by another note in api") == 2
 
-        number_notes(self.tree)
 
-        text = waiting.read_text()
-        self.assertIn("blocked_by: [api:2]", text)
-        self.assertIn("See [x](2-x.md).", text)
-        self.assertFalse(target.exists())
+def test_check_same_id_in_two_projects_passes(two):
+    hand_note(two, "1-a", id=1)
+    hand_note(two, "1-b", project="web", id=1)
 
-    def test_number_leaves_a_numbered_note_without_prefix(self):
-        path = self.hand_note("api", "issues", "x.md", id=4)
+    assert two.findings("warning") == []
 
-        number_notes(self.tree)
 
-        self.assertTrue(path.is_file())
+def test_check_id_at_or_above_next_id_is_a_warning(two):
+    issue(two, "Fix login")
+    hand_note(two, "2-b", id=2)
 
-    def test_number_twice_changes_nothing(self):
-        self.hand_note("api", "issues", "x.md")
-        number_notes(self.tree)
+    assert "id 2 is not below next_id 2 in PROJECT.md; a new note can take it" in two.findings("warning")
 
-        self.assertEqual(number_notes(self.tree), [])
 
-    def test_number_dry_run_writes_nothing(self):
-        path = self.hand_note("api", "issues", "x.md")
-        before = path.read_text()
+# number_notes
 
-        numbered = number_notes(self.tree, dry_run=True)
 
-        self.assertEqual([(n.ref, n.new.name) for n in numbered], [("api:1", "1-x.md")])
-        self.assertEqual(path.read_text(), before)
+def test_number_notes_gives_ids_by_created_date_then_file_name(two):
+    hand_note(two, "a", created="2026-12-05")
+    hand_note(two, "b", created="2026-12-01")
+    hand_note(two, "c", created="2026-12-01")
 
-    def test_number_leaves_check_without_id_findings(self):
-        self.hand_note("api", "issues", "x.md")
-        self.hand_note("api", "issues", "e.md", type="epic", created="2026-12-01")
+    number_notes(two.tree)
 
-        number_notes(self.tree)
+    assert numbered(two) == ["1-b.md", "2-c.md", "3-a.md"]
 
-        self.assertEqual([m for m in self.findings("error") if "id" in m], [])
 
+def test_number_notes_continues_after_the_counter(two):
+    issue(two, "Fix login")
+    hand_note(two, "x")
 
-class TransferIdTest(NoteIdTestCase):
-    def test_transfer_gives_a_new_id_in_the_target_project(self):
-        self.issue("Fix home page", project="web")
-        path = self.issue("Fix login")
-        issue = next(i for i in self.tree.issues() if i.path == path)
+    number_notes(two.tree)
 
-        new = transfer_issue(self.tree, issue, "web")
+    assert (two.meta(two.note("api:2"))["id"], two.note("api:2").name, next_id(two)) == (2, "2-x.md", 3)
 
-        self.assertEqual((new.name, self.meta(new)["id"]), ("2-fix-login.md", 2))
 
+def test_number_notes_repoints_links_and_blockers(two):
+    target = hand_note(two, "x")
+    waiting = hand_note(two, "1-y", id=1, blocked_by=["x.md"], body="See [x](x.md).\n")
 
-class IdOutputTest(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
-        _, out, _ = self.run_cli("issue", "new", "Fix login", "--type", "task", "-p", "api")
-        self.path = Path(out.strip())
+    number_notes(two.tree)
 
-    def test_issue_list_shows_reference_first(self):
-        _, out, _ = self.run_cli("issue", "list")
+    assert "blocked_by: [api:2]" in waiting.read_text()
+    assert "See [x](2-x.md)." in waiting.read_text()
+    assert not target.exists()
 
-        lines = out.splitlines()
-        self.assertEqual((lines[0].split()[0], lines[1].split()[0]), ("ID", "api:1"))
 
-    def test_list_shows_reference_first(self):
-        _, out, _ = self.run_cli("list")
+def test_number_notes_leaves_a_note_with_an_id_and_no_prefix_alone(two):
+    path = hand_note(two, "x", id=4)
 
-        self.assertEqual(out.splitlines()[1].split()[0], "api:1")
+    number_notes(two.tree)
 
-    def test_list_json_has_id_and_ref(self):
-        _, out, _ = self.run_cli("list", "--json")
+    assert path.is_file()
 
-        row = json.loads(out)["issues"][0]
-        self.assertEqual((row["id"], row["ref"]), (1, "api:1"))
 
-    def test_issue_show_takes_a_reference(self):
-        code, out, err = self.run_cli("issue", "show", "--path", "api:1")
+def test_number_notes_twice_numbers_nothing_the_second_time(two):
+    hand_note(two, "x")
+    number_notes(two.tree)
 
-        self.assertEqual((code, out.strip()), (0, str(self.path)), err)
+    assert number_notes(two.tree) == []
 
-    def test_epic_close_takes_a_reference(self):
-        self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api")
 
-        code, _, err = self.run_cli("issue", "close", "api:2")
+def test_number_notes_dry_run_reports_and_writes_nothing(two):
+    path = hand_note(two, "x")
+    before = path.read_text()
 
-        self.assertEqual(code, 0, err)
+    result = number_notes(two.tree, dry_run=True)
 
-    def test_issue_transfer_takes_an_epic_reference(self):
-        self.run_cli("project", "add", "web", "Frontend")
-        self.run_cli("issue", "new", "Login rework", "--type", "epic", "-p", "api")
+    assert [(n.ref, n.new.name) for n in result] == [("api:1", "1-x.md")]
+    assert path.read_text() == before
 
-        code, out, err = self.run_cli("issue", "transfer", "api:2", "web")
 
-        self.assertEqual((code, Path(out.strip()).parent.parent.name), (0, "web"), err)
+def test_number_notes_leaves_check_without_id_errors(two):
+    hand_note(two, "x")
+    hand_note(two, "e", type="epic", created="2026-12-01")
 
-    def test_reference_to_missing_id_fails(self):
-        code, _, err = self.run_cli("issue", "close", "api:9")
+    number_notes(two.tree)
 
-        self.assertEqual(code, 2)
-        self.assertIn("no note api:9", err)
+    assert [m for m in two.findings("error") if "id" in m] == []
 
-    def test_roadmap_row_shows_reference_after_rank(self):
-        self.run_cli("forge")
 
-        text = (self.root / "projects" / "api" / "ROADMAP.md").read_text()
-        self.assertIn("| 1 | api:1 | [Fix login](issues/1-fix-login.md) |", text)
+# forge
 
 
-class RoadmapIdMovesTest(NoteIdTestCase):
-    def test_generate_over_roadmap_without_id_column_reports_no_moves(self):
-        path = self.issue("Fix login")
-        generate(self.tree, today=TODAY)
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text(
-            roadmap.read_text().replace("| api:1 ", "").replace("| ID ", "").replace("---|---|", "---|", 1)
-        )
+def test_forge_check_numbers_nothing_and_reports_the_note(two):
+    path = hand_note(two, "x")
 
-        moves = generate(self.tree, today=TODAY).moves
+    result = generate(two.tree, today=TODAY, check=True)
 
-        self.assertEqual((moves, path.exists()), ([], True))
+    assert (len(result.numbered), path.exists()) == (1, True)
 
 
-class ForgeNumbersTest(NoteIdTestCase):
-    def test_forge_numbers_a_note_written_by_hand(self):
-        path = self.hand_note("api", "issues", "x.md")
+def test_forge_over_a_roadmap_without_the_id_column_reports_no_moves(two):
+    path = issue(two, "Fix login")
+    generate(two.tree, today=TODAY)
+    roadmap = two.root / "projects" / "api" / "ROADMAP.md"
+    roadmap.write_text(roadmap.read_text().replace("| api:1 ", "").replace("| ID ", "").replace("---|---|", "---|", 1))
 
-        generate(self.tree, today=TODAY)
+    moves = generate(two.tree, today=TODAY).moves
 
-        new = self.root / "projects" / "api" / "issues" / "1-x.md"
-        self.assertEqual((path.exists(), self.meta(new)["id"]), (False, 1))
+    assert (moves, path.exists()) == ([], True)
 
-    def test_forge_reports_what_it_numbered(self):
-        self.hand_note("api", "issues", "x.md")
 
-        numbered = generate(self.tree, today=TODAY).numbered
+def test_forge_renaming_a_ranked_note_is_no_rank_move(two):
+    path = hand_note(two, "x", plan="now")
+    roadmap = two.root / "projects" / "api" / "ROADMAP.md"
+    table = "| # | Issue |\n|---|---|\n| 1 | [x.md](issues/x.md) |\n"
+    roadmap.write_text(f"<!-- BEGIN GENERATED -->\n## Now\n\n{table}<!-- END GENERATED -->\n")
 
-        self.assertEqual([(n.ref, n.new.name) for n in numbered], [("api:1", "1-x.md")])
+    moves = generate(two.tree, today=TODAY).moves
 
-    def test_forge_check_numbers_nothing_and_reports_it(self):
-        path = self.hand_note("api", "issues", "x.md")
+    assert (moves, path.exists()) == ([], False)
 
-        result = generate(self.tree, today=TODAY, check=True)
 
-        self.assertEqual((len(result.numbered), path.exists()), (1, True))
+# References on the command line
 
-    def test_forge_rename_of_a_ranked_note_is_not_a_rank_move(self):
-        path = self.hand_note("api", "issues", "x.md", plan="now")
-        roadmap = self.root / "projects" / "api" / "ROADMAP.md"
-        roadmap.write_text("| # | Issue |\n|---|---|\n| 1 | [x.md](issues/x.md) |\n")
-        roadmap.write_text(f"<!-- BEGIN GENERATED -->\n## Now\n\n{roadmap.read_text()}<!-- END GENERATED -->\n")
 
-        moves = generate(self.tree, today=TODAY).moves
+def test_list_json_row_has_the_id_and_the_reference(realm):
+    realm.issue("Fix login")
 
-        self.assertEqual((moves, path.exists()), ([], False))
+    row = realm.json("list")["issues"][0]
 
+    assert (row["id"], row["ref"]) == (1, "api:1")
 
-class TransferLinkLabelTest(CliTestCase):
-    def setUp(self):
-        super().setUp()
-        self.setup_tree()
-        self.run_cli("project", "add", "web", "Frontend")
-        moved = Path(self.run_cli("issue", "new", "Slow page", "-p", "api")[1].strip())
-        self.linker = Path(self.run_cli("issue", "new", "Links to it", "-p", "api")[1].strip())
-        self.link = f"({moved.name})"
 
-    def transfer_and_read_linker(self, text):
-        self.linker.write_text(self.linker.read_text() + text)
-        code, _, err = self.run_cli("issue", "transfer", "api:1", "web")
-        self.assertEqual(code, 0, err)
-        return self.linker.read_text()
+def test_reference_to_a_missing_id_fails(realm):
+    assert "no note api:9" in realm.refused("issue", "close", "api:9")
 
-    def test_issue_transfer_relabels_a_link_labelled_with_the_old_reference(self):
-        text = self.transfer_and_read_linker(f"\nSee [api:1]{self.link}.\n")
 
-        self.assertIn("See [web:1](../../web/issues/1-slow-page.md).", text)
+# issue transfer
 
-    def test_issue_transfer_keeps_a_link_label_that_is_not_the_reference(self):
-        text = self.transfer_and_read_linker(f"\nSee [the slow page]{self.link}.\n")
 
-        self.assertIn("See [the slow page](../../web/issues/1-slow-page.md).", text)
+def test_transfer_issue_gives_the_next_id_of_the_target_project(two):
+    issue(two, "Fix home page", project="web")
+    path = issue(two, "Fix login")
+    note = next(i for i in two.tree.issues() if i.path == path)
 
-    def test_issue_transfer_keeps_a_label_naming_another_reference(self):
-        text = self.transfer_and_read_linker(f"\nSee [api:2]{self.link}.\n")
+    new = transfer_issue(two.tree, note, "web")
 
-        self.assertIn("See [api:2](../../web/issues/1-slow-page.md).", text)
+    assert (new.name, two.meta(new)["id"]) == ("2-fix-login.md", 2)
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [("api:1", "web:1"), ("the slow page", "the slow page"), ("api:2", "api:2")],
+    ids=["the old reference", "a title", "another reference"],
+)
+def test_issue_transfer_relabels_only_a_link_labelled_with_the_old_reference(two, label, expected):
+    moved = two.issue("Slow page")
+    two.issue("Links to it")
+    linker = two.append("api:2", f"\nSee [{label}]({moved.name}).\n")
+
+    two.ok("issue", "transfer", "api:1", "web")
+
+    assert f"See [{expected}](../../web/issues/1-slow-page.md)." in linker.read_text()

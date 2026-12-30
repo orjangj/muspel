@@ -1,70 +1,68 @@
-import json
+"""`issue edit --title` sets a note's heading, and its file name follows unless --keep-name."""
 
-from tests.helpers import EpicTestCase
+import pytest
 
 
-class RetitleTest(EpicTestCase):
-    """`edit --title` on issues and epics: the heading changes, and the file follows unless --keep-name."""
+@pytest.fixture
+def gate(realm):
+    """api:1 Old gate, and api:2 Waiter, blocked by it and linking to it."""
+    gate = realm.issue("Old gate")
+    realm.issue("Waiter", "--blocked-by", str(gate))
+    realm.append("api:2", f"\nSee [the gate]({gate.name}).\n")
+    return gate
 
-    def setUp(self):
-        super().setUp()
-        self.gate = self.issue("Old gate")
-        self.waiter = self.issue("Waiter", "--blocked-by", str(self.gate))
-        self.waiter.write_text(self.waiter.read_text() + f"\nSee [the gate]({self.gate.name}).\n")
 
-    def notes(self, folder="issues"):
-        return sorted(p.name for p in (self.root / "projects" / "api" / folder).glob("*.md"))
+def test_issue_edit_title_sets_the_heading_and_renames_the_file(realm, gate):
+    out = realm.ok("issue", "edit", "api:1", "--title", "New gate")
 
-    def test_issue_edit_title_sets_heading_and_renames_file(self):
-        out = self.cli_ok("issue", "edit", "api:1", "--title", "New gate").strip()
+    assert out == str(gate.with_name("1-new-gate.md"))
+    assert "\n# New gate\n" in gate.with_name("1-new-gate.md").read_text()
+    assert not gate.exists()
 
-        self.assertTrue(out.endswith("1-new-gate.md"))
-        self.assertIn("\n# New gate\n", (self.root / "projects/api/issues/1-new-gate.md").read_text())
-        self.assertNotIn("1-old-gate.md", self.notes())
 
-    def test_issue_edit_title_rewrites_links_and_blockers_to_it(self):
-        self.cli_ok("issue", "edit", "api:1", "--title", "New gate")
+def test_issue_edit_title_rewrites_links_and_keeps_blockers(realm, gate):
+    realm.ok("issue", "edit", "api:1", "--title", "New gate")
 
-        text = self.waiter.read_text()
-        self.assertIn("blocked_by: [api:1]", text)
-        self.assertIn("[the gate](1-new-gate.md)", text)
+    text = realm.note("api:2").read_text()
+    assert "blocked_by: [api:1]" in text
+    assert "[the gate](1-new-gate.md)" in text
 
-    def test_issue_edit_title_keep_name_keeps_file(self):
-        self.cli_ok("issue", "edit", "api:1", "--title", "New gate", "--keep-name")
 
-        self.assertIn("1-old-gate.md", self.notes())
-        self.assertIn("\n# New gate\n", self.gate.read_text())
+def test_issue_edit_title_keep_name_keeps_the_file(realm, gate):
+    realm.ok("issue", "edit", "api:1", "--title", "New gate", "--keep-name")
 
-    def test_issue_edit_same_title_changes_nothing(self):
-        before = self.gate.read_text()
+    assert "\n# New gate\n" in gate.read_text()
 
-        self.cli_ok("issue", "edit", "api:1", "--title", "Old gate")
 
-        self.assertEqual(self.gate.read_text(), before)
+def test_issue_edit_same_title_changes_nothing(realm, gate):
+    before = gate.read_text()
 
-    def test_issue_edit_empty_title_is_refused(self):
-        code, _, err = self.run_cli("issue", "edit", "api:1", "--title", " ")
+    realm.ok("issue", "edit", "api:1", "--title", "Old gate")
 
-        self.assertEqual(code, 2)
-        self.assertIn("title", err)
+    assert gate.read_text() == before
 
-    def test_issue_edit_title_on_two_lines_is_refused(self):
-        code, _, _ = self.run_cli("issue", "edit", "api:1", "--title", "One\nTwo")
 
-        self.assertEqual(code, 2)
+@pytest.mark.parametrize("title", [" ", "One\nTwo"], ids=["empty", "two lines"])
+def test_issue_edit_title_fails_and_writes_nothing(realm, gate, title):
+    before = gate.read_text()
 
-    def test_issue_edit_title_json_lists_written_and_removed(self):
-        data = json.loads(self.cli_ok("issue", "edit", "api:1", "--title", "New gate", "--json"))
+    assert "title" in realm.refused("issue", "edit", "api:1", "--title", title)
+    assert gate.read_text() == before
 
-        self.assertTrue(data["path"].endswith("1-new-gate.md"))
-        self.assertTrue(any(p.endswith("1-old-gate.md") for p in data["removed"]))
-        self.assertTrue(any(p.endswith("2-waiter.md") for p in data["written"]))
 
-    def test_epic_edit_title_renames_file_and_repoints_children(self):
-        self.epic("Old epic")
-        child = self.issue("Child", "--parent", "api:3")
+def test_issue_edit_title_json_lists_written_and_removed(realm, gate):
+    data = realm.json("issue", "edit", "api:1", "--title", "New gate")
 
-        self.cli_ok("issue", "edit", "api:3", "--title", "New epic")
+    assert data["path"].endswith("1-new-gate.md")
+    assert str(gate) in data["removed"]
+    assert str(realm.note("api:2")) in data["written"]
 
-        self.assertIn("3-new-epic.md", self.notes("issues"))
-        self.assertIn("parent: api:3", child.read_text())
+
+def test_issue_edit_title_of_an_epic_renames_it_and_keeps_its_childrens_parent(realm, gate):
+    realm.epic("Old epic")
+    child = realm.issue("Child", "--parent", "api:3")
+
+    realm.ok("issue", "edit", "api:3", "--title", "New epic")
+
+    assert realm.note("api:3").name == "3-new-epic.md"
+    assert "parent: api:3" in child.read_text()

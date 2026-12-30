@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from muspel.check import check_tree
 from muspel.cli import main
 from muspel.model import parse_note
 from muspel.tree import Tree
@@ -164,6 +165,10 @@ class Realm:
     def roadmap(self, project="api"):
         """A project's ROADMAP.md, or the realm's with project=None."""
         return ((self.root / "projects" / project) if project else self.root).joinpath("ROADMAP.md").read_text()
+
+    def findings(self, level):
+        """The messages of check's findings at level, from check run in-process, without a forge first."""
+        return [f.message for f in check_tree(self.tree, today=TODAY) if f.level == level]
 
     def check(self):
         """(exit code, JSON) of `forge --check` after a forge."""
