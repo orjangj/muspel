@@ -31,14 +31,19 @@ copied from a real realm.
 
 ## Checks
 
-Work test-first. While working, run the tests and format the code:
+muspel itself uses the standard library only. Development tools are fine as dev dependencies: they are the `dev`
+group in `pyproject.toml`, pinned and locked in `uv.lock`. The tests run with pytest; tests written in `unittest`
+style move to pytest style area by area.
+
+Work test-first. While working, run the tests you touch, then the whole suite, and format the code:
 
 ```sh
-PYTHONPATH=src python3 -m unittest
-uvx ruff check . && uvx ruff format .
+uv run pytest tests/test_<area>.py
+make test
+uv run ruff check . && uv run ruff format .
 ```
 
-Before a push, run `make check`. It runs what CI runs, with CI's tool versions: the pinned ruff, plugin validation,
-the tests on the system's `python3`, and `scripts/smoke.sh`, which drives the CLI built from the checkout through a
-temporary realm. CI calls the same targets, so a change to a check goes in the Makefile, not in the workflow. Ruff's
-settings live in `pyproject.toml`.
+`make test` runs the tests in parallel, one worker per core. Before a push, run `make check`. It runs what CI runs,
+with CI's tool versions: ruff, plugin validation, the tests on the system's `python3`, and `scripts/smoke.sh`, which
+drives the CLI built from the checkout through a temporary realm. CI calls the same targets, so a change to a check
+goes in the Makefile, not in the workflow. Ruff's and pytest's settings live in `pyproject.toml`.

@@ -1,10 +1,13 @@
 # The checks CI runs, for local use before a push. CI calls these targets too, so the two cannot drift apart.
-# Ruff's settings live in pyproject.toml; the targets here only choose what to run.
+# The dev tools and their versions are the `dev` group in pyproject.toml, locked in uv.lock; the targets here only
+# choose what to run.
 #
 #   make check                       everything CI checks, on the system's python3
 #   make test PYTHONS="3.11 3.14"    the tests on the Python versions named (install them with `uv python install`)
 
-RUFF := uvx ruff@0.17.7
+RUFF := uv run --frozen ruff
+# Every test in parallel, one worker per core; a worker that runs out of tests takes some from another.
+PYTEST := pytest -n auto --dist worksteal -q
 CLAUDE := npx --yes @anthropic-ai/claude-code@2.1.352
 # Set on the command line only: an environment variable of the same name does not override this.
 PYTHONS :=
@@ -26,11 +29,11 @@ plugin: ## validate the plugin manifest, skill and hooks
 
 test: ## the unit tests on the system's python3, or on each Python in PYTHONS
 ifeq ($(strip $(PYTHONS)),)
-	PYTHONPATH=src python3 -m unittest -q
+	uv run --frozen --quiet --python python3 $(PYTEST)
 else
 	@for version in $(PYTHONS); do \
 		echo "== tests (Python $$version)"; \
-		PYTHONPATH=src uv run --quiet --no-project --python $$version python -m unittest -q || exit 1; \
+		uv run --frozen --quiet --isolated --python $$version $(PYTEST) || exit 1; \
 	done
 endif
 

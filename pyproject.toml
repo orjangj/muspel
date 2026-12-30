@@ -28,3 +28,15 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF"]
 # `make check` would test a stale build after an edit under src/. Track the sources too.
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = ["-p", "no:cacheprovider"]

@@ -968,14 +968,15 @@ The hooks do nothing outside a muspel realm, and nothing when the `muspel` comma
 ## Development
 
 ```sh
-python -m unittest   # tests; need git, no Python packages
+uv run pytest        # tests, with the dev tools from uv.lock; need git
 make check           # everything CI checks, before a push
 make fmt             # fix lint findings and formatting in place
 make lint test       # only some checks: lint, plugin, test, smoke
 ```
 
-The Makefile needs uv, and npx for `make plugin`. It uses the ruff and Claude Code versions CI uses; ruff's settings
-are in `pyproject.toml`. `make test` runs the tests on the system's `python3`. To run them on other
+The Makefile needs uv, and npx for `make plugin`. muspel needs no Python packages, but its development tools do:
+ruff, pytest and pytest-xdist are the `dev` group in `pyproject.toml`, and `uv.lock` pins the versions CI uses.
+`make test` runs the tests on the system's `python3`, in parallel, one worker per core. To run them on other
 versions, name them: `make test PYTHONS="3.11 3.14"`, after `uv python install 3.11 3.14`. CI names each version it
 tests this way. `make smoke` builds muspel from the
 checkout and drives it through a realm and user config in a temporary folder, so your own realm is not touched.
