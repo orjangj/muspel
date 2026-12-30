@@ -4,7 +4,6 @@ muspel commits through an index of its own, so a file the user or another sessio
 unstaged. Only the paths a snapshot commits are brought in line with the new HEAD in the shared index.
 """
 
-import os
 import random
 import re
 import subprocess
@@ -14,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from muspel.errors import MuspelError
+from muspel.repo import git_env
 
 # The author of a snapshot when git has no identity: muspel never writes git config.
 FALLBACK_NAME = "muspel"
@@ -22,7 +22,9 @@ FALLBACK_EMAIL = "muspel@localhost"
 
 def _run(root, *args, env=None, check=True, input=None):
     try:
-        result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, env=env, input=input)
+        result = subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, env=env or git_env(), input=input
+        )
     except OSError as err:
         raise MuspelError(f"git is needed for the realm's snapshots: {err}") from None
     if check and result.returncode != 0:
@@ -199,7 +201,7 @@ def unclaimed(root, claimed_paths):
 
 def _identity_env(root):
     """The environment for a commit: the user's git identity when git has one, muspel's otherwise."""
-    env = dict(os.environ)
+    env = git_env()
     found = _run(root, "config", "--get-regexp", r"^user\.(name|email)$", check=False).stdout
     user = dict(line.split(" ", 1) for line in found.splitlines() if " " in line)  # the last value of a key wins
     for role in ("AUTHOR", "COMMITTER"):
@@ -256,7 +258,7 @@ def _addable(root, paths, env):
 def _tree(root, parent, paths):
     """The tree of parent with paths taken from the working tree, and the paths that went in."""
     with tempfile.TemporaryDirectory() as tmp:
-        env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
+        env = git_env(GIT_INDEX_FILE=str(Path(tmp) / "index"))
         if parent:
             _run(root, "read-tree", parent, env=env)
         added = _addable(root, paths, env)
@@ -332,7 +334,9 @@ def files_at(root, sha, folder):
 
 def blob(root, sha, path):
     """The bytes of path in the snapshot sha."""
-    result = subprocess.run(["git", "-C", str(root), "cat-file", "blob", f"{sha}:{path}"], capture_output=True)
+    result = subprocess.run(
+        ["git", "-C", str(root), "cat-file", "blob", f"{sha}:{path}"], capture_output=True, env=git_env()
+    )
     if result.returncode != 0:
         raise MuspelError(f"{path} is not in snapshot {sha[:7]}")
     return result.stdout

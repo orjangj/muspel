@@ -6,6 +6,7 @@ from unittest import mock
 
 import pytest
 
+from tests.conftest import git
 from tests.helpers import TASK_SCORE
 from tests.system.conftest import snapshot_realm
 
@@ -238,3 +239,29 @@ def test_command_in_a_realm_without_snapshots_runs_no_git(plain):
         plain.ok("issue", "new", "First", "-p", "api")
 
     assert not (plain.root / ".git").exists()
+
+
+def test_issue_new_with_git_dir_of_another_repo_commits_to_the_realm(realm, tmp_path, monkeypatch):
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    git(
+        other,
+        "-c",
+        "user.name=Other",
+        "-c",
+        "user.email=other@example.com",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "base",
+    )
+    other_head, realm_head = git(other, "rev-parse", "HEAD"), realm.head()
+    with monkeypatch.context() as patch:
+        patch.setenv("GIT_DIR", str(other / ".git"))
+        patch.setenv("GIT_WORK_TREE", str(other))
+
+        realm.ok("issue", "new", "Third", "--type", "task", "-p", "api", *TASK_SCORE)
+
+    assert (git(other, "rev-parse", "HEAD"), realm.head() != realm_head) == (other_head, True)

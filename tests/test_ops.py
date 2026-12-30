@@ -21,7 +21,7 @@ from muspel.ops import (
     transfer_issue,
     which_project,
 )
-from muspel.repo import checkout_repo, remote_id
+from muspel.repo import checkout_repo, git_env, remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.conftest import git
 from tests.helpers import TODAY
@@ -76,6 +76,25 @@ UPSTREAM = "https://github.com/o/r/issues/1"
 )
 def test_remote_id_returns_host_and_path_or_none_for_a_local_remote(url, expected):
     assert remote_id(url) == expected
+
+
+@pytest.mark.parametrize(
+    "name", ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"]
+)
+def test_git_env_drops_a_variable_that_points_git_at_another_repo(monkeypatch, name):
+    monkeypatch.setenv(name, "/elsewhere")
+
+    env = git_env()
+
+    assert name not in env
+
+
+def test_git_env_keeps_other_variables_and_adds_the_extra_ones(monkeypatch):
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Ada")
+
+    env = git_env(GIT_INDEX_FILE="/tmp/index")
+
+    assert (env["GIT_AUTHOR_NAME"], env["GIT_INDEX_FILE"]) == ("Ada", "/tmp/index")
 
 
 def test_checkout_repo_without_git_installed_returns_none(monkeypatch):

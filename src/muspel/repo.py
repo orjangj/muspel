@@ -1,5 +1,6 @@
 """Git checkouts and the remote that names them."""
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -19,10 +20,34 @@ SSH_HOSTS = {
 REPO_ID = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+/[^/\s]+(?:/[^/\s]+)*$")
 
 
+# The variables that point git at a repo, its index or its objects (from `git rev-parse --local-env-vars`). muspel
+# names its repo with -C, and these would override that: git sets GIT_DIR for the commands a hook or
+# `git rebase -x` runs in a worktree, and muspel would then read or commit the caller's repo.
+REPO_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+)
+
+
+def git_env(**extra):
+    """The environment for a git call: the process's, without REPO_VARS, plus extra."""
+    return {k: v for k, v in os.environ.items() if k not in REPO_VARS} | extra
+
+
 def _git(path, *args):
     """git's output, or None when git fails or is not installed; without git every folder is a plain folder."""
     try:
-        result = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
+        result = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, env=git_env())
     except OSError:
         return None
     return result.stdout.strip() if result.returncode == 0 else None
@@ -39,6 +64,7 @@ def ignored(root, paths):
             input="\0".join(str(p) for p in paths) + "\0",
             capture_output=True,
             text=True,
+            env=git_env(),
         )
     except OSError:
         return set()

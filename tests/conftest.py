@@ -17,6 +17,7 @@ import pytest
 from muspel.check import check_tree
 from muspel.cli import main
 from muspel.model import parse_note
+from muspel.repo import REPO_VARS
 from muspel.tree import Tree
 from tests.helpers import EPIC_SCORE, TASK_SCORE, TODAY, write_issue
 
@@ -31,11 +32,15 @@ def git(path, *args):
 
 @pytest.fixture(scope="session", autouse=True)
 def git_without_user_config():
-    """Keep the user's git config (identity, signing) and a git identity from the environment out of the tests."""
+    """Keep the user's git config out of the tests: their config files (identity, signing), an identity or `git -c`
+    config in the environment, and the variables that point git at another repo. Under a git hook, or `git rebase -x`
+    in a worktree, git sets GIT_DIR, and the tests' own git calls would change the repo the suite runs in."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-        for name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        identity = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+        config = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")  # what `git -c` passes to the commands it runs
+        for name in (*identity, *config, *REPO_VARS):
             patch.delenv(name, raising=False)
         yield
 
