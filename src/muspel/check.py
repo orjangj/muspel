@@ -376,7 +376,7 @@ def _blocked_by_later_plan(issue):
         target = issue.link_target(blocker)
         if target is None or not target.is_file() or target.parent.name != "issues":
             continue
-        meta = parse_note(target.read_text())[0] or {}
+        meta = parse_note(target.read_text(encoding="utf-8"))[0] or {}
         if meta.get("status") == "open" and meta.get("plan") in later:
             warnings.append(f"in {issue.plan} but blocked by '{blocker}', planned for {meta['plan']}")
     return warnings
@@ -437,7 +437,7 @@ def _broken_links(note_path, root):
     """Warnings for relative links in a note to files inside the tree that do not exist: notes, evidence and
     references. URLs and links that leave the tree are not checked: muspel stays inside its tree."""
     found = []
-    prose = CODE.sub("", note_path.read_text())
+    prose = CODE.sub("", note_path.read_text(encoding="utf-8"))
     for target in dict.fromkeys(m.group(1).split("#")[0] for m in MD_LINK.finditer(prose)):
         if not target or "://" in target or target.startswith(("/", "mailto:")):
             continue

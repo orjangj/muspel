@@ -171,6 +171,19 @@ def test_forge_commits_the_sessions_edits_then_edits_outside_muspel_then_its_own
     assert edited.status() == ""
 
 
+def test_forge_leaves_a_temp_file_of_another_muspel_command_out_of_its_snapshot(edited):
+    temp = edited.note("api:2").parent / f".{edited.note('api:2').name}.muspel-a1b2c3.tmp"
+    temp.write_text("half a note")
+    edit_outside(edited)
+
+    edited.ok("forge")
+
+    assert edited.git("log", "-1", "--name-only", "--format=", "--grep=^edit outside muspel").splitlines() == [
+        str(edited.note("api:2").relative_to(edited.root))
+    ]
+    assert edited.status() == f"?? {temp.relative_to(edited.root)}"
+
+
 def test_forge_json_lists_its_snapshots_with_the_message_in_their_body(edited):
     edit_outside(edited)
 

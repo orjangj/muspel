@@ -67,7 +67,7 @@ SUBTYPE_TO_TYPE = {sub: kind for kind in RANKED_TYPES for sub in TYPES[kind].sub
 def _write_project_meta(tree, project, meta):
     """Rewrite a project's frontmatter from meta, keeping the keys muspel does not know as they were written."""
     path = tree.project_dir(project) / PROJECT_FILE
-    old, rest = split_frontmatter(path.read_text())
+    old, rest = split_frontmatter(path.read_text(encoding="utf-8"))
     front = project_frontmatter(meta["description"], meta["repos"], meta.get("uses", ()), meta.get("next_id"))
     foreign = _foreign_lines(old or "", PROJECT_KEYS)
     files.write_text(path, front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
@@ -211,16 +211,16 @@ def _repo_template(tree, project, kind, cwd):
 def template_body(tree, project, kind, template=None, cwd=None):
     """--template, then the linked repo's .github/ISSUE_TEMPLATE/, then [templates] in muspel.toml, then built-in."""
     if template is not None:
-        return _strip_template(Path(template).read_text())
+        return _strip_template(Path(template).read_text(encoding="utf-8"))
     repo_template = _repo_template(tree, project, kind, cwd)
     if repo_template is not None:
-        return _strip_template(repo_template.read_text())
+        return _strip_template(repo_template.read_text(encoding="utf-8"))
     configured = (tree.config.templates or {}).get(kind)
     if configured:
         path = tree.root / configured
         if not path.is_file():
             raise MuspelError(f"muspel.toml: template {configured} does not exist")
-        return _strip_template(path.read_text())
+        return _strip_template(path.read_text(encoding="utf-8"))
     return "".join(f"## {heading}\n\n" for heading in BUILTIN_TEMPLATES[kind])
 
 
@@ -280,7 +280,6 @@ def new_issue(
     if scores:
         _check_new_score(tree, project, title, path, meta, body, today, scores)
         meta["score"] = _score_block(tree.config.model, {}, scores)
-    folder.mkdir(parents=True, exist_ok=True)
     text = f"# {title}\n\n{body.rstrip()}\n" if body.strip() else f"# {title}\n"
     files.write_text(path, f"{dump_frontmatter(meta)}\n{text}")
     _take_ids(tree, project, number + 1)
@@ -354,7 +353,7 @@ def prune(tree, today, dry_run=False, touched=None):
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() in targets or md.name == "HISTORY.md":
             continue
-        for target in LINK.findall(md.read_text()):
+        for target in LINK.findall(md.read_text(encoding="utf-8")):
             if "://" in target:
                 continue
             resolved = (md.parent / target).resolve()
@@ -393,7 +392,7 @@ def _links_into(tree, folders, exclude):
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == exclude or md.name in GENERATED or _inside(md, folders):
             continue
-        links = (t for t in LINK.findall(md.read_text()) if "://" not in t)
+        links = (t for t in LINK.findall(md.read_text(encoding="utf-8")) if "://" not in t)
         if any(_inside(md.parent / t, folders) for t in links):
             found.append(md)
     return found
@@ -564,7 +563,7 @@ def _take_ids(tree, project, next_id):
 
 def _set_id(path, number):
     """Set a note's id, as its first key when it has none."""
-    front, rest = split_frontmatter(path.read_text())
+    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
     if any(line.partition(":")[0].strip() == "id" for line in front.splitlines()):
         set_fields(path, {"id": number})
     else:
@@ -685,7 +684,7 @@ def repair_links(tree, dry_run=False, touched=None):
 
     root, repaired = tree.root.resolve(), []
     for path in [n.path for n in [*tree.issues(), *tree.epics()]]:
-        text, fixed = path.read_text(), {}
+        text, fixed = path.read_text(encoding="utf-8"), {}
 
         def swap(match, path=path, fixed=fixed):
             new = _repaired_target(path.parent, match.group(1), root)
@@ -719,7 +718,6 @@ def new_epic(tree, project, title, today, due="", scores=None):
         id=number, type=EPIC, status="open", since=today.isoformat(), created=created, due=due or "", score=score
     )
     _refuse_added((), validate_epic(Epic(path=path, project=project, title=title, meta=meta, body="", today=today)))
-    folder.mkdir(parents=True, exist_ok=True)
     body = "## Goal\n\n## Done when"
     files.write_text(path, f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
     _take_ids(tree, project, number + 1)
@@ -801,7 +799,7 @@ def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
         before = validate_epic(epic)
         meta |= {"score": _score_block(TYPES[EPIC].model, {}, scores or {})} | ({"due": due} if due is not None else {})
         _refuse_added(before, validate_epic(replace(epic, meta=meta)))
-    _, rest = split_frontmatter(issue.path.read_text())
+    _, rest = split_frontmatter(issue.path.read_text(encoding="utf-8"))
     files.write_text(issue.path, dump_frontmatter(meta) + rest)
     if touched is not None:
         touched.write(issue.path)
@@ -819,7 +817,7 @@ def _refuse_added(before, after):
 def set_fields(path, updates):
     """Set frontmatter keys in place, keeping order, comments and the body. A key's indented block below it is
     replaced with it. Missing keys are appended."""
-    front, rest = split_frontmatter(path.read_text())
+    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
     if front is None:
         raise MuspelError(f"{path} has no frontmatter")
     lines, seen, replacing = [], set(), False
@@ -861,8 +859,8 @@ def close_note(note, today, wontfix=False):
 
 def _add_outcome(path):
     """Add an empty `## Outcome` section to the note at path, unless it has one."""
-    if not re.search(r"^## Outcome\s*$", path.read_text(), re.M):
-        files.write_text(path, path.read_text().rstrip("\n") + "\n\n## Outcome\n\n")
+    if not re.search(r"^## Outcome\s*$", path.read_text(encoding="utf-8"), re.M):
+        files.write_text(path, path.read_text(encoding="utf-8").rstrip("\n") + "\n\n## Outcome\n\n")
 
 
 def reopen_note(note, today):
@@ -983,14 +981,13 @@ def _move_note(tree, old, new, touched=None, ref=None):
     _repoint(tree, old, new, touched, ref)
 
     # The moved note's own relative links now start from a different folder.
-    text = old.read_text()
+    text = old.read_text(encoding="utf-8")
     text = LINK.sub(
         lambda m: (
             m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
         ),
         text,
     )
-    new.parent.mkdir(parents=True, exist_ok=True)
     files.write_text(new, text)
     files.remove(old)
     touched.write(new)
@@ -1008,7 +1005,7 @@ def _repoint(tree, old, new, touched, ref=None, generated=True):
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == old or (not generated and md.name in GENERATED):
             continue
-        text = md.read_text()
+        text = md.read_text(encoding="utf-8")
         rewritten = _rewrite_links(text, md.parent, {old: new})
         if old_ref and ref and old_ref != ref:
             rewritten = _relabel(rewritten, md.parent, new, old_ref, ref)
@@ -1041,7 +1038,7 @@ def referrers(tree, path):
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() == target or md.name in GENERATED:
             continue
-        links = (t for t in LINK.findall(md.read_text()) if "://" not in t)
+        links = (t for t in LINK.findall(md.read_text(encoding="utf-8")) if "://" not in t)
         if any((md.parent / t).resolve() == target for t in links):
             found.append(md)
     for note in tree.issues():
@@ -1084,15 +1081,15 @@ def merge_note(tree, note, other, today, touched=None):
     heading = f"Merged from {note.title} ({today.isoformat()})"
     _link_to_section(new, old, heading_anchor(heading))
     _repoint(tree, old, new, touched, generated=False)
-    _, rest = split_frontmatter(old.read_text())
+    _, rest = split_frontmatter(old.read_text(encoding="utf-8"))
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
     section = f"## {heading}\n\n" + (f"Upstream: {links}\n\n" if links else "")
-    text = new.read_text().rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
+    text = new.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     files.write_text(new, text)
     blockers = getattr(note, "blocked_by", [])
     if isinstance(other, Issue):
-        current = parse_note(new.read_text())[0].get("blocked_by") or []
+        current = parse_note(new.read_text(encoding="utf-8"))[0].get("blocked_by") or []
         carried = [_rebased_value(tree, note, b, new.parent) for b in blockers]
         refs = tree.refs()
         kept = []
@@ -1123,7 +1120,7 @@ def _link_to_section(path, target, anchor):
             return match.group(0)
         return f"](#{anchor})"
 
-    files.write_text(path, re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text()))
+    files.write_text(path, re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text(encoding="utf-8")))
 
 
 def retitle(tree, note, title, keep_name=False, touched=None):
@@ -1135,7 +1132,7 @@ def retitle(tree, note, title, keep_name=False, touched=None):
         raise MuspelError("the title must be one line of text")
     path = note.path.resolve()
     if title != note.title:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         _, rest = split_frontmatter(text)
         head = text[: len(text) - len(rest)]
         heading = re.compile(r"^# .+$", re.M)
@@ -1208,7 +1205,6 @@ def _move_folder(tree, old, new, touched):
     old, new = old.resolve(), new.resolve()
     inside = [old, *sorted(p.resolve() for p in old.rglob("*"))]
     mapping = {path: new / path.relative_to(old) for path in inside}
-    new.parent.mkdir(parents=True, exist_ok=True)
     files.rename(old, new)
     moved_files = [path for path, moved in mapping.items() if moved.is_file()]
     skip = ignored(tree.root, [*moved_files, *(mapping[path] for path in moved_files)])
@@ -1219,12 +1215,12 @@ def _move_folder(tree, old, new, touched):
         if moved not in skip:
             touched.write(moved)
         if moved.suffix == ".md":
-            text = rebase_links(moved.read_text(), path.parent, moved.parent)
+            text = rebase_links(moved.read_text(encoding="utf-8"), path.parent, moved.parent)
             files.write_text(moved, _rewrite_links(text, moved.parent, mapping))
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve().is_relative_to(new):
             continue
-        text = md.read_text()
+        text = md.read_text(encoding="utf-8")
         rewritten = _rewrite_links(text, md.parent, mapping)
         if rewritten != text:
             files.write_text(md, rewritten)
@@ -1232,7 +1228,7 @@ def _move_folder(tree, old, new, touched):
 
 
 def remove_fields(path, keys):
-    front, rest = split_frontmatter(path.read_text())
+    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
     lines = [line for line in front.splitlines() if line.partition(":")[0].strip() not in keys]
     files.write_text(path, "---\n" + "\n".join(lines) + "\n---\n" + rest)
 

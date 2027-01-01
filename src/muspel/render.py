@@ -675,7 +675,7 @@ def generate(tree, today, check=False, prune=False):
     window = f"Closed in the last {_plural(tree.config.retention_days, 'day')}."  # a date here would change daily
 
     def current(path):
-        return path.read_text() if path.exists() else ""
+        return path.read_text(encoding="utf-8") if path.exists() else ""
 
     outputs = {}
     for name in tree.projects():
@@ -720,7 +720,7 @@ def project_roadmap(tree, name, content):
 def roadmap_rows(tree, project, plan):
     """Note paths of a roadmap section, in rank order, as last generated. project None is the global roadmap."""
     roadmap = tree.root / "ROADMAP.md" if project is None else tree.project_dir(project) / "ROADMAP.md"
-    text = generated_block(roadmap.read_text()) if roadmap.is_file() else None
+    text = generated_block(roadmap.read_text(encoding="utf-8")) if roadmap.is_file() else None
     if text is None:
         raise MuspelError(f"{roadmap.relative_to(tree.root)} is not generated yet; run `muspel forge`")
     match = re.search(rf"^## {SECTION_TITLES[plan]}(?: \(\d+\))?\n(.*?)(?=^## |\Z)", text, re.M | re.S)

@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from muspel import files
 from muspel.errors import MuspelError
 from muspel.repo import git_env
 
@@ -119,13 +120,13 @@ def add_pending(root, session, path):
     """Note that session edited path (relative to root) by hand; the end of its turn commits it."""
     folder = _pending_dir(root)
     folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / session, "a") as out:
+    with open(folder / session, "a", encoding="utf-8") as out:
         out.write(f"{path}\n")
 
 
 def _read_paths(path):
     try:
-        return list(dict.fromkeys(line for line in path.read_text().splitlines() if line))
+        return list(dict.fromkeys(line for line in path.read_text(encoding="utf-8").splitlines() if line))
     except OSError:
         return []
 
@@ -152,8 +153,8 @@ def commit_pending(root, session, body=()):
 
 
 def _append(target, source):
-    with open(target, "a") as out:
-        out.write(source.read_text())
+    with open(target, "a", encoding="utf-8") as out:
+        out.write(source.read_text(encoding="utf-8"))
     source.unlink()
 
 
@@ -194,7 +195,7 @@ def unclaimed(root, claimed_paths):
         staged, path = entry[0], entry[3:]
         if staged == "R":
             next(entries, None)
-        if staged in (" ", "?") and path not in claimed_paths:
+        if staged in (" ", "?") and path not in claimed_paths and not files.is_temp_file(path):
             paths.append(path)
     return paths
 

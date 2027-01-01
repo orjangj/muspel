@@ -3,6 +3,9 @@ snapshot of a command commits exactly those paths, and nothing a person or anoth
 
 import contextlib
 import contextvars
+import os
+import re
+import secrets
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,10 +57,17 @@ def _record(method, path):
         getattr(touched, method)(path)
 
 
+TEMP_SUFFIX = ".muspel-{}.tmp"
+TEMP_NAME = re.compile(r"\..+\.muspel-[0-9a-f]+\.tmp")
+
+
+def is_temp_file(path):
+    """Whether path is a temp file of a write in progress, or of one that was cut off."""
+    return bool(TEMP_NAME.fullmatch(Path(path).name))
+
+
 def write_text(path, text):
-    path = Path(path)
-    path.write_text(text)
-    _record("write", path)
+    write_bytes(path, text.encode("utf-8"))
 
 
 def remove(path):
@@ -71,10 +81,36 @@ def remove(path):
 
 
 def write_bytes(path, data):
+    """Write data to path, making the folders above it as needed."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    replace(path, data)
     _record("write", path)
+
+
+def replace(path, data):
+    """Replace path with data in one step, without recording it: a reader sees the old file or the new one, never
+    a part of the new one. The data goes to a temp file next to path, which then takes its place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f".{path.name}" + TEMP_SUFFIX.format(secrets.token_hex(4)))
+    try:
+        with open(temp, "xb") as out:  # a new file gets the mode the umask gives it
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        if (mode := _mode(path)) is not None:
+            os.chmod(temp, mode)
+        os.replace(temp, path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+
+
+def _mode(path):
+    """The permission bits of path, or None when it does not exist."""
+    try:
+        return path.stat().st_mode & 0o7777
+    except FileNotFoundError:
+        return None
 
 
 def add_trailer(text):

@@ -775,7 +775,7 @@ def _run_issue(args, tree, cwd, today, config_home, touched):
     elif args.action == "show":
         for arg in args.issues:
             path = resolve_note(tree, arg, cwd).path
-            print(path if args.path else f"{path}\n\n{path.read_text()}")
+            print(path if args.path else f"{path}\n\n{path.read_text(encoding='utf-8')}")
     elif args.action == "log":
         _print_log(tree, note_log(tree, args.issue, cwd, every=args.all), args.json)
     elif args.action == "diff":
@@ -1078,7 +1078,7 @@ def _session_start(payload, env):
         if rows is not None:
             lines.append("Now:" if rows else "Now: nothing planned.")
             for rank, path in enumerate(rows[:NOW_LIMIT], 1):
-                title = parse_note(path.read_text())[1] if path.is_file() else path.stem
+                title = parse_note(path.read_text(encoding="utf-8"))[1] if path.is_file() else path.stem
                 lines.append(f"- {project}:now:{rank} {title}")
             if len(rows) > NOW_LIMIT:
                 lines.append(f"- … {len(rows) - NOW_LIMIT} more in {project}'s ROADMAP.md")

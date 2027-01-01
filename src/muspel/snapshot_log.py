@@ -163,7 +163,7 @@ def note_diff(tree, arg, since, cwd):
     path = _path_at(tree, note.ref, sha) if sha else None
     old = snapshot.blob(tree.root, sha, path).decode() if path else ""
     label = f"{path} at {sha[:7]}" if path else "(none)"
-    new = note.path.read_text()
+    new = note.path.read_text(encoding="utf-8")
     current = str(note.path.relative_to(tree.root))
     lines = difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), label, current)
     return "".join(lines)

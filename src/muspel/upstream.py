@@ -7,6 +7,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from muspel import files
+
 OPEN = "open"
 CLOSED = "closed"
 
@@ -187,7 +189,7 @@ def read_cache(root):
     unreadable, since the cache only saves reading upstream again."""
     path = Path(root) / CACHE_DIR / CACHE_FILE
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
     urls = data.get("urls") if isinstance(data, dict) else None
@@ -197,10 +199,9 @@ def read_cache(root):
 def write_cache(root, urls):
     """Write the cache, with a .gitignore of `*` so the folder ignores itself in any git repo the tree is in."""
     folder = Path(root) / CACHE_DIR
-    folder.mkdir(exist_ok=True)
-    (folder / ".gitignore").write_text("*\n")
+    files.replace(folder / ".gitignore", b"*\n")
     data = {"version": CACHE_VERSION, "urls": dict(sorted(urls.items()))}
-    (folder / CACHE_FILE).write_text(json.dumps(data, indent=2) + "\n")
+    files.replace(folder / CACHE_FILE, (json.dumps(data, indent=2) + "\n").encode())
 
 
 def closed_urls(root):

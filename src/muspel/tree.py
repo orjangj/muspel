@@ -79,7 +79,7 @@ def read_user_config(config_home):
     if not path.is_file():
         return UserConfig()
     try:
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as err:
         raise MuspelError(f"{path}: {err}") from err
     realm = data.get("realm")
@@ -356,7 +356,7 @@ class Tree:
     def config(self):
         if self._config is None:
             try:
-                data = tomllib.loads((self.root / CONFIG_FILE).read_text())
+                data = tomllib.loads((self.root / CONFIG_FILE).read_text(encoding="utf-8"))
             except tomllib.TOMLDecodeError as err:
                 raise MuspelError(f"{CONFIG_FILE}: {err}") from err
             history = data.get("history", {})
@@ -421,7 +421,7 @@ class Tree:
         key = (stat.st_mtime_ns, stat.st_size)
         hit = self._parsed.get(path)
         if hit is None or hit[0] != key:
-            hit = (key, parse_note(path.read_text()))
+            hit = (key, parse_note(path.read_text(encoding="utf-8")))
             self._parsed[path] = hit
         meta, title, body = hit[1]
         return copy.deepcopy(meta), title, body

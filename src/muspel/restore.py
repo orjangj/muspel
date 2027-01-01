@@ -73,7 +73,7 @@ def restore(tree, arg, when, cwd):
             raise MuspelError(f"{ref} exists; give --at <snapshot|date> to bring back an earlier text")
         sha = snapshot.resolve(tree.root, when)
         _, old = _text_at(tree, ref, sha, ref)
-        front, _ = split_frontmatter(note.path.read_text())
+        front, _ = split_frontmatter(note.path.read_text(encoding="utf-8"))
         files.write_text(note.path, f"---\n{front}---\n{split_frontmatter(old)[1]}")
         files.add_trailer(f"Restored-from: {sha}")
         return note.path
