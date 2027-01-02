@@ -27,6 +27,8 @@ copied from a real realm.
   for that reason.
 - Filing an issue upstream needs the user's yes, per issue, given in the chat to the shown repo, title and body.
   The skill does the filing; there is no `file` command.
+- Code is grouped by subject: operations on a note live in the package `muspel/note/`, and a format or I/O that
+  several kinds of file share, such as `frontmatter.py`, stays top-level. Package names are singular.
 - Python 3.11 or later, standard library only. `git` is the one required tool. Tracker CLIs such as `gh` and `acli`
   are used only to read upstream state.
 - Frontmatter stays readable by other markdown tools such as Obsidian Bases, so status and its date are separate

@@ -1,14 +1,15 @@
-"""What `muspel forge` writes: every roadmap and HISTORY.md from the notes, the rank moves since the last run,
-and with prune the closed notes past their retention period deleted."""
+"""What `muspel forge` does: write every roadmap and HISTORY.md from the notes, report the rank moves since the
+last run, with prune delete the closed notes past their retention period, and with fetch read the state of the
+upstream links into the cache."""
 
 import datetime
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel import files
+from muspel import files, links, upstream
 from muspel.model import PLANS
-from muspel.ops import prune as expired_notes
+from muspel.note.move import GENERATED, evidence_folders, inside
 from muspel.render import (
     ROW,
     SECTION_TITLES,
@@ -17,6 +18,7 @@ from muspel.render import (
     history,
     history_markdown,
     note_index,
+    open_blockers,
     plural,
     project_block,
     project_roadmap,
@@ -138,7 +140,7 @@ def generate(tree, today, check=False, prune=False):
     issues = tree.issues()
     deleted, linked_from, evidence = [], {}, {}
     if prune or tree.config.on_expiry == "delete":
-        for item in expired_notes(tree, today, dry_run=True):
+        for item in expired_notes(tree, today):
             deleted.append(item.path)
             linked_from[item.path] = item.linked_from
             evidence[item.path] = item.folders
@@ -180,3 +182,76 @@ def generate(tree, today, check=False, prune=False):
         for path in changed:
             files.write_text(path, outputs[path])
     return Generated(changed, deleted, moves, linked_from, evidence)
+
+
+@dataclass
+class Pruned:
+    path: Path
+    linked_from: list = field(default_factory=list)
+    folders: list = field(default_factory=list)  # the note's evidence folders, deleted with it
+
+
+def expired_notes(tree, today):
+    """The closed notes past retention_days, each with its evidence folders and the files that link to it."""
+    expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
+    if not expired:
+        return []
+    notes = {i.path.resolve(): i for i in tree.issues() if i.path in expired}
+    targets = {p.resolve(): Pruned(p) for p in expired}
+    for path, item in targets.items():
+        item.folders = evidence_folders(tree, notes[path]) if path in notes else []
+    for md in links.markdown_files(tree.root, skip=GENERATED):
+        if md.resolve() in targets:
+            continue
+        for _, resolved in links.targets(md.read_text(encoding="utf-8"), md.parent, tree.root):
+            for path, item in targets.items():
+                owned = [path, *item.folders]
+                if inside(md, item.folders) or not any(resolved == o or resolved.is_relative_to(o) for o in owned):
+                    continue
+                if md not in item.linked_from:
+                    item.linked_from.append(md)
+    return list(targets.values())
+
+
+@dataclass
+class Fetched:
+    read: int = 0
+    changed: list = field(default_factory=list)  # (url, new state)
+    unknown: dict = field(default_factory=dict)  # url -> reason
+    unblocked: list = field(default_factory=list)  # notes
+    closed_upstream: list = field(default_factory=list)  # open issues whose upstream links are all closed
+    states: dict = field(default_factory=dict)  # url -> state, for every link read
+
+    def to_json(self):
+        return {
+            "read": self.read,
+            "states": self.states,
+            "changed": [{"url": url, "state": state} for url, state in self.changed],
+            "unknown": self.unknown,
+            "unblocked": [n.ref for n in self.unblocked],
+            "closed_upstream": [n.ref for n in self.closed_upstream],
+        }
+
+
+def fetch_upstream(tree, today):
+    """Read the state of every URL that open notes link to (blocked_by, upstream) into the realm's cache, and report
+    what changed. Upstream is only read, and no note changes: a closed blocker stays in blocked_by as history."""
+    notes = [n for n in tree.issues() if n.is_open]
+    urls = [b for n in notes for b in n.blocked_by if "://" in b]
+    urls += [url for n in notes for url in n.upstream]
+    cache = upstream.read_cache(tree.root)
+    before = note_index(tree, notes)
+    fetched = upstream.fetch_states(urls)
+    result = Fetched(read=len(fetched.states), unknown=fetched.unknown, states=dict(fetched.states))
+    for url, state in fetched.states.items():
+        if cache.get(url, {}).get("state", upstream.OPEN) != state:
+            result.changed.append((url, state))
+        cache[url] = {"state": state, "checked": today.isoformat()}
+    linked = set(urls)
+    cache = {url: entry for url, entry in cache.items() if url in linked}
+    if urls or upstream.read_cache(tree.root):
+        upstream.write_cache(tree.root, cache)
+    after = note_index(tree, notes)
+    result.unblocked = [n for n in notes if open_blockers(n, before) and not open_blockers(n, after)]
+    result.closed_upstream = [n for n in notes if n.upstream and set(n.upstream) <= after.closed_urls]
+    return result

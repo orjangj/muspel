@@ -5,7 +5,7 @@ from pathlib import Path
 from muspel import files, frontmatter, snapshot
 from muspel.errors import MuspelError
 from muspel.model import NOTE_REF
-from muspel.refs import resolve_note
+from muspel.note.refs import resolve_note
 
 NO_SNAPSHOTS = "this realm keeps no snapshots; run `muspel realm init` to start them"
 

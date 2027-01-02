@@ -6,7 +6,8 @@ import pytest
 from muspel.check import validate_issue
 from muspel.errors import MuspelError
 from muspel.model import Issue
-from muspel.ops import edit_issue, new_issue
+from muspel.note.create import new_issue
+from muspel.note.edit import edit_issue
 from muspel.scoring import WSJF
 from tests.helpers import TODAY
 

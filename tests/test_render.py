@@ -7,7 +7,7 @@ import json
 import pytest
 
 from muspel.forge import generate
-from muspel.refs import resolve_ref
+from muspel.note.refs import resolve_ref
 from muspel.render import history, history_markdown, text_table
 from muspel.tree import BEGIN, END, MuspelError
 from tests.helpers import TODAY

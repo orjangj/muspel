@@ -4,7 +4,8 @@ its reference `api:1`."""
 import pytest
 
 from muspel.model import parse_note
-from muspel.ops import new_epic, new_issue, transfer_issue
+from muspel.note.create import new_epic, new_issue
+from muspel.note.move import transfer_issue
 from tests.helpers import TODAY
 
 

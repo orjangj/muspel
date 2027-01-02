@@ -1,26 +1,18 @@
-"""The note operations of muspel.ops, called in-process: linking repos, new notes, editing, transferring, listing,
+"""The operations on notes and projects, called in-process: linking repos, new notes, editing, transferring, listing,
 searching and pruning; and the repo ids and slugs they build on."""
 
 import json
 
 import pytest
 
+from muspel.forge import expired_notes
+from muspel.listing import list_json, search_issues
 from muspel.model import parse_note
-from muspel.ops import (
-    edit_issue,
-    edit_project,
-    link_repo,
-    list_json,
-    new_epic,
-    new_issue,
-    prune,
-    search_issues,
-    set_fields,
-    slugify,
-    transfer_issue,
-    which_project,
-)
-from muspel.refs import resolve_note
+from muspel.note.create import new_epic, new_issue, slugify
+from muspel.note.edit import edit_issue
+from muspel.note.move import transfer_issue
+from muspel.note.refs import resolve_note
+from muspel.projects import edit_project, link_repo, set_fields, which_project
 from muspel.repo import checkout_repo, git_env, remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.conftest import git
@@ -664,27 +656,25 @@ def expired(realm):
     return realm
 
 
-def test_prune_dry_run_lists_the_expired_note_and_deletes_nothing(expired):
-    result = prune(expired.tree, today=TODAY, dry_run=True)
+def test_expired_notes_lists_the_expired_note_and_deletes_nothing(expired):
+    result = expired_notes(expired.tree, today=TODAY)
 
     assert [r.path for r in result] == [api_note(expired, "old")]
     assert api_note(expired, "old").exists()
 
 
-def test_prune_deletes_the_expired_note_and_reports_its_linkers(expired):
-    result = prune(expired.tree, today=TODAY)
+def test_expired_notes_names_the_files_that_link_to_each(expired):
+    result = expired_notes(expired.tree, today=TODAY)
 
-    assert not api_note(expired, "old").exists()
     assert result[0].linked_from == [api_note(expired, "linker")]
 
 
-def test_prune_keeps_open_and_recently_closed_notes(expired):
-    recent = expired.write_issue("api", "recent", status="done", since="2026-12-01")
+def test_expired_notes_leaves_out_open_and_recently_closed_notes(expired):
+    expired.write_issue("api", "recent", status="done", since="2026-12-01")
 
-    prune(expired.tree, today=TODAY)
+    result = expired_notes(expired.tree, today=TODAY)
 
-    assert recent.exists()
-    assert api_note(expired, "linker").exists()
+    assert [r.path for r in result] == [api_note(expired, "old")]
 
 
 # Projects

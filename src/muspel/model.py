@@ -63,6 +63,7 @@ TYPES = {
 }
 EPIC = "epic"
 RANKED_TYPES = [t for t, rules in TYPES.items() if rules.ranked]  # the types `issue new` and `issue edit` take
+SUBTYPE_TO_TYPE = {sub: kind for kind in RANKED_TYPES for sub in TYPES[kind].subtypes}
 
 
 def new_meta(**values):

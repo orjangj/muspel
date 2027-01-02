@@ -13,7 +13,8 @@ from pathlib import Path
 from muspel import __version__, files, snapshot
 from muspel import graph as graph_walk
 from muspel.check import check_tree
-from muspel.forge import generate
+from muspel.forge import fetch_upstream, generate
+from muspel.listing import SORTS, epics_json, issues_json, list_json, notes_json, search_issues
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -22,38 +23,16 @@ from muspel.model import (
     LIST_STATUSES,
     PLANS,
     RANKED_TYPES,
+    SUBTYPE_TO_TYPE,
     TYPES,
     Epic,
     parse_note,
 )
-from muspel.ops import (
-    SORTS,
-    SUBTYPE_TO_TYPE,
-    apply_link,
-    close_note,
-    delete_note,
-    edit_epic,
-    edit_issue,
-    edit_project,
-    epic_from_issue,
-    epics_json,
-    fetch_upstream,
-    issues_json,
-    link_repo,
-    list_json,
-    merge_note,
-    new_epic,
-    new_issue,
-    notes_json,
-    plan_link,
-    projects_json,
-    reopen_note,
-    retitle,
-    search_issues,
-    transfer_issue,
-    which_project,
-)
-from muspel.refs import resolve_note, roadmap_rows
+from muspel.note.create import new_epic, new_issue
+from muspel.note.edit import close_note, edit_epic, edit_issue, epic_from_issue, reopen_note
+from muspel.note.move import delete_note, merge_note, retitle, transfer_issue
+from muspel.note.refs import resolve_note, roadmap_rows
+from muspel.projects import apply_link, edit_project, link_repo, plan_link, projects_json, which_project
 from muspel.render import (
     epic_children,
     history,
