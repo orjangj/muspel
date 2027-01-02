@@ -26,6 +26,38 @@ from muspel.note.refs import resolve_note
 from muspel.scoring import DERIVED
 
 
+class NothingToChange(MuspelError):
+    """An edit that was given no field to change."""
+
+
+def edit_note(tree, note, today, fields=None, lists=None, mode=None, cwd=None, scores=None):
+    """Edit an issue or epic as `issue edit` does. An epic takes only its due date and score; type epic makes an
+    issue an epic in place; any other edit changes the issue's fields. fields: type, subtype, due, plan and parent,
+    None when not given, parent '' to clear it; lists: the list fields given; mode: how lists change, None for
+    replace. Raises NothingToChange when nothing is given."""
+    fields = {k: v for k, v in (fields or {}).items() if v is not None}
+    lists, scores = lists or {}, scores or {}
+    issue_only = [k for k in ("subtype", "parent") if k in fields] + list(lists) + (["list_mode"] if mode else [])
+    issue_only += ["plan"] if "plan" in fields else []
+    if isinstance(note, Epic):
+        if fields.get("type", EPIC) != EPIC:
+            raise MuspelError("an epic stays an epic; write a new issue for work of its own")
+        if issue_only:
+            raise MuspelError("an epic takes only --due, --score and --title")
+        return edit_epic(note, due=fields.get("due"), scores=scores)
+    if fields.get("type") == EPIC:
+        if issue_only:
+            option = issue_only[0].replace("_", "-")
+            raise MuspelError(f"--type epic takes only --due, --score and --title; leave out --{option}")
+        return epic_from_issue(tree, note, today, scores=scores, due=fields.get("due"))
+    parent = fields.pop("parent", None)
+    if parent == "":
+        fields["parent"], parent = "", None
+    return edit_issue(
+        tree, note, today, updates=fields, parent=parent, lists=lists, mode=mode or "replace", cwd=cwd, scores=scores
+    )
+
+
 def score_block(model, current, scores):
     """The score block after setting scores over current: the model's non-empty inputs, in its order, or ""."""
     score = dict(current)
@@ -140,7 +172,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
             raise MuspelError("an issue cannot be its own parent")
         updates["parent"] = target.ref
     if not updates:
-        raise MuspelError("nothing to change; see `muspel issue edit --help`")
+        raise NothingToChange("nothing to change; see `muspel issue edit --help`")
     before = validate_issue(issue, tree, today)[0]
     meta = {**issue.meta, **updates}
     changed = replace(issue, meta=meta, errors=[], warnings=[])
@@ -176,7 +208,7 @@ def edit_epic(epic, due=None, scores=None):
     if scores:
         updates["score"] = score_block(epic.model, epic.score, scores)
     if not updates:
-        raise MuspelError("nothing to change; see `muspel issue edit --help`")
+        raise NothingToChange("nothing to change; see `muspel issue edit --help`")
     refuse_added(validate_epic(epic), validate_epic(replace(epic, meta={**epic.meta, **updates})))
     set_note_fields(epic.path, updates)
 

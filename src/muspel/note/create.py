@@ -209,3 +209,14 @@ def new_epic(tree, project, title, today, due="", scores=None):
     files.write_text(path, f"{frontmatter.dump(meta)}\n# {title}\n\n{body}\n")
     take_ids(tree, project, number + 1)
     return path
+
+
+def new_note(tree, project, kind, title, today, **options):
+    """A new epic for kind epic, which takes only due and scores, or else a new issue (new_issue)."""
+    if kind == EPIC:
+        if options.get("parent") or options.get("blocked_by") or options.get("template"):
+            raise MuspelError(
+                "an epic has no parent, blockers or template; leave out --parent, --blocked-by and --template"
+            )
+        return new_epic(tree, project, title, today, due=options.get("due") or "", scores=options.get("scores"))
+    return new_issue(tree, project, kind, title, today=today, **options)

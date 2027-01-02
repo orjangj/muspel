@@ -1,7 +1,6 @@
 """A project's PROJECT.md and the repos linked to it: its description, its repo links, the keys muspel writes to
 it, and the project rows of `project list`."""
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,9 +9,6 @@ from muspel.errors import MuspelError
 from muspel.model import (
     as_list,
     json_value,
-)
-from muspel.render import (
-    json_header,
 )
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.tree import (
@@ -109,7 +105,8 @@ def path_links(tree, config_home):
     return result
 
 
-def projects_json(tree, config_home=None):
+def project_rows(tree, config_home=None):
+    """The rows of `project list`: each project with its open issues per section, its drafts and its repos."""
     issues = [i for i in tree.issues() if i.is_open]
     drafts = tree.drafts(issues=issues)
     paths = path_links(tree, config_home) if config_home is not None else {}
@@ -129,7 +126,7 @@ def projects_json(tree, config_home=None):
                 **{plan: sum(1 for i in ranked if i.plan == plan) for plan in ("now", "next", "backlog")},
             }
         )
-    return json.dumps({**json_header(tree.root), "projects": rows}, indent=2)
+    return rows
 
 
 def set_fields(path, updates):

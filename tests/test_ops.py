@@ -1,12 +1,10 @@
 """The operations on notes and projects, called in-process: linking repos, new notes, editing, transferring, listing,
 searching and pruning; and the repo ids and slugs they build on."""
 
-import json
-
 import pytest
 
 from muspel.forge import expired_notes
-from muspel.listing import list_json, search_issues
+from muspel.listing import issue_list, search_issues
 from muspel.model import parse_note
 from muspel.note.create import new_epic, new_issue, slugify
 from muspel.note.edit import edit_issue
@@ -632,8 +630,8 @@ def listed(realm):
     ],
     ids=["open only by default", "plan", "closed too", "status done"],
 )
-def test_list_json_lists_the_issues_the_filters_keep(listed, kwargs, expected):
-    rows = json.loads(list_json(listed.tree, **kwargs))["issues"]
+def test_issue_list_lists_the_issues_the_filters_keep(listed, kwargs, expected):
+    rows = issue_list(listed.tree, **kwargs)
 
     assert sorted(row["path"].rsplit("/", 1)[1] for row in rows) == expected
 

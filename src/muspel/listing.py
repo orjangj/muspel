@@ -1,6 +1,5 @@
 """The rows, JSON and search results of the list commands: notes in rank order with their priority and blockers."""
 
-import json
 from dataclasses import dataclass
 
 from muspel.model import (
@@ -15,7 +14,6 @@ from muspel.render import (
     epic_children,
     epic_key,
     epic_progress,
-    json_header,
     note_index,
     open_blockers,
     rank_key,
@@ -54,20 +52,15 @@ def load_notes(tree):
     return Notes(issues, epics, drafts, note_index(tree, issues), refs)
 
 
-def _dump(tree, rows, sort):
-    """The `--json` text of a list: the header and the rows, sorted by a key of SORTS."""
-    return json.dumps({**json_header(tree.root), "issues": _sorted(rows, sort)}, indent=2)
-
-
 def section_key(note):
     """Where a note comes in a list: open notes by section, now, next, backlog, then closed notes and notes with no
     plan. A closed note keeps the plan it had while open, so the plan alone would sort it among the open ones."""
     return PLANS.index(note.plan) if note.is_open and note.plan in PLANS else len(PLANS)
 
 
-def list_json(tree, sort="rank", **filters):
-    """The `--json` text of issue_list_rows."""
-    return _dump(tree, issue_list_rows(tree, load_notes(tree), **filters), sort)
+def issue_list(tree, sort="rank", **filters):
+    """The rows of `issue list`: issue_list_rows, sorted by a key of SORTS."""
+    return _sorted(issue_list_rows(tree, load_notes(tree), **filters), sort)
 
 
 def issue_list_rows(tree, notes, project=None, plan=None, status=None, include_closed=False, parent=None, types=None):
@@ -98,20 +91,20 @@ def _with_status(notes, status, include_closed, by_path):
     return notes if include_closed else [n for n in notes if n.is_open]
 
 
-def notes_json(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
-    """Epics and issues in one `issues` list: per project its epics by cost of delay, then its issues by section
-    and rank; drafts among them. sort: a key of SORTS, applied to the whole list. types: only notes of these types
-    or subtypes; epics only when `epic` is one of them."""
+def note_list(tree, project=None, status=None, include_closed=False, sort="rank", types=None):
+    """The rows of `list`, epics and issues in one list: per project its epics by cost of delay, then its issues by
+    section and rank; drafts among them. sort: a key of SORTS, applied to the whole list. types: only notes of these
+    types or subtypes; epics only when `epic` is one of them."""
     notes = load_notes(tree)
     filters = {"project": project, "status": status, "include_closed": include_closed}
     epics = epic_list_rows(tree, notes, **filters) if not types or EPIC in types else []
     issues = issue_list_rows(tree, notes, **filters, types=types)
-    return _dump(tree, sorted([*epics, *issues], key=lambda row: row["project"]), sort)
+    return _sorted(sorted([*epics, *issues], key=lambda row: row["project"]), sort)
 
 
-def epics_json(tree, sort="rank", **filters):
-    """The `--json` text of epic_list_rows."""
-    return _dump(tree, epic_list_rows(tree, load_notes(tree), **filters), sort)
+def epic_list(tree, sort="rank", **filters):
+    """The rows of `issue list --type epic`: epic_list_rows, sorted by a key of SORTS."""
+    return _sorted(epic_list_rows(tree, load_notes(tree), **filters), sort)
 
 
 def epic_list_rows(tree, notes, project=None, status=None, include_closed=False, children=False):
@@ -131,7 +124,7 @@ def epic_list_rows(tree, notes, project=None, status=None, include_closed=False,
 
 
 def _epic_row(tree, epic, notes):
-    """An epic's row with the keys issues_json gives an issue's: an epic has no blockers and is never raised."""
+    """An epic's row with the keys issue_rows gives an issue's: an epic has no blockers and is never raised."""
     row = epic.to_json(tree.root, *epic_progress(epic, notes))
     row.update(open_blocker_refs=[], effective_priority=epic.priority, raised_by=None)
     return row
@@ -165,9 +158,9 @@ def blocker_refs(note, blockers, refs):
     return names
 
 
-def issues_json(tree, issues, sort="rank"):
-    """The `--json` text of the rows of issues, as given."""
-    return _dump(tree, issue_rows(tree, issues, load_notes(tree)), sort)
+def rows_of(tree, issues, sort="rank"):
+    """The rows of issues, as given, such as the results of search_issues."""
+    return _sorted(issue_rows(tree, issues, load_notes(tree)), sort)
 
 
 def issue_rows(tree, issues, notes):
