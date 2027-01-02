@@ -2,7 +2,10 @@
 
 import json
 
-BAD_NOTE = "---\nid: 9\ntype: story\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: backlog\n---\n# Bad\n"
+BAD_NOTE = (
+    "---\nid: 9\ntype: story\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: backlog\nupstream: []\n"
+    "---\n# Bad\n"
+)
 NO_DONE_WHEN = "no `## Done when`: say what is true when it is done"
 SUMMARY_ONE_WARNING = "1 issues, 0 errors, 1 warnings"
 

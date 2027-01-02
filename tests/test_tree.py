@@ -114,21 +114,12 @@ def test_tilde_shortens_a_path_under_home_only(path, expected):
     assert tilde(path, home=HOME) == expected
 
 
-@pytest.mark.parametrize(
-    ("text", "realm"),
-    [
-        ('realm = "~/notes"\n', "notes"),
-        ('realms = ["~/a", "~/b"]\ndefault = "~/b"\n', "b"),
-        ('realms = ["~/a", "~/b"]\n', "a"),
-    ],
-    ids=["tilde path expanded", "old list reads its default", "old list without default reads the first"],
-)
-def test_read_user_config_reads_the_realm(registry, text, realm):
-    registry.write_config(text)
+def test_read_user_config_expands_a_tilde_in_the_realm(registry):
+    registry.write_config('realm = "~/notes"\n')
 
     config = registry.config()
 
-    assert config.realm == Path.home() / realm
+    assert config.realm == Path.home() / "notes"
 
 
 def test_set_path_link_records_the_link_and_keeps_the_realm(two):
@@ -291,10 +282,10 @@ def test_issues_skips_readme(realm):
     assert realm.tree.issues() == []
 
 
-def test_unmigrated_lists_notes_without_frontmatter(realm):
+def test_plain_files_lists_notes_without_frontmatter(realm):
     (realm.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")
 
-    assert [p.name for p in realm.tree.unmigrated()] == ["old.md"]
+    assert [p.name for p in realm.tree.plain_files()] == ["old.md"]
 
 
 def test_parse_repos_stored_ssh_host_reads_as_web_host():

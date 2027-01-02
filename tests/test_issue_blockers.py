@@ -19,7 +19,7 @@ def test_check_issue_blocked_by_a_note_and_a_url_reports_nothing(realm):
 
 @pytest.mark.parametrize(
     ("blocked_by", "error"),
-    [(["gone.md"], "gone.md"), (["x.md"], "itself"), ("gate.md", "blocked_by")],
+    [(["api:9"], "api:9"), (["api:1"], "itself"), ("gate.md", "blocked_by")],
     ids=["missing note", "itself", "not a list"],
 )
 def test_check_bad_blocked_by_is_an_error(realm, blocked_by, error):
@@ -63,7 +63,7 @@ def test_roadmap_table_has_the_blocked_by_column_last(realm):
 
 def test_roadmap_blocked_issue_ranks_after_an_unblocked_one_despite_its_priority(realm):
     realm.write_issue("api", "gate", title="Gate", job_size=8, risk_reduction=1, business_value=1)
-    realm.write_issue("api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["gate.md"])
+    realm.write_issue("api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["api:1"])
 
     rows = now_rows(realm)[1:]
 
@@ -75,7 +75,7 @@ def test_roadmap_blocked_issue_ranks_after_an_unblocked_one_despite_its_priority
 def test_roadmap_issue_with_a_closed_blocker_ranks_by_its_priority(realm):
     realm.write_issue("api", "gate", title="Gate", status="done", since="2026-12-10")
     realm.write_issue("api", "low", title="Low", job_size=8, risk_reduction=1, business_value=1)
-    realm.write_issue("api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["gate.md"])
+    realm.write_issue("api", "top", title="Top", job_size=1, risk_reduction=8, business_value=8, blocked_by=["api:1"])
 
     rows = now_rows(realm)[1:]
 

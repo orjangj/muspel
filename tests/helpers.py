@@ -9,6 +9,7 @@ DEFAULT_META = {
     "since": "2026-12-01",
     "created": "2026-12-01",
     "plan": "now",
+    "upstream": [],
     "score": {"business_value": 2, "risk_reduction": 3, "job_size": 2},  # priority 3: time_criticality 1, no due date
 }
 EPIC_META = {
@@ -16,6 +17,7 @@ EPIC_META = {
     "status": "open",
     "since": "2026-12-01",
     "created": "2026-12-01",
+    "upstream": [],
     "score": {"business_value": 2, "risk_reduction": 3},  # a scored epic: an unscored one is a draft
 }
 TODAY = datetime.date(2026, 12, 17)

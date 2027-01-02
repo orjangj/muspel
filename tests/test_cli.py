@@ -461,39 +461,8 @@ def test_forge_check_json_lists_findings(realm):
 
     code, data = realm.check()
 
-    assert (code, data["version"], data["errors"]) == (0, 9, 0)
+    assert (code, data["version"], data["errors"]) == (0, 1, 0)
     assert data["findings"][0]["level"] == "warning"
-
-
-def hand_note(realm, name):
-    """A task written by hand, with no id yet."""
-    note = realm.root / "projects" / "api" / "issues" / name
-    note.parent.mkdir(parents=True, exist_ok=True)
-    note.write_text(
-        "---\ntype: task\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\nplan: now\n"
-        "score:\n  business_value: 2\n  risk_reduction: 3\n  job_size: 2\n---\n\n# X\n"
-    )
-
-
-def test_forge_numbers_hand_written_notes_and_prints_them(realm):
-    hand_note(realm, "x.md")
-
-    out = realm.ok("forge")
-
-    assert "numbered api:1 projects/api/issues/x.md -> 1-x.md" in out
-
-
-def test_forge_json_lists_numbered_notes(realm):
-    hand_note(realm, "x.md")
-
-    assert realm.json("forge")["numbered"][0]["ref"] == "api:1"
-
-
-def test_forge_check_with_a_note_to_number_exits_one(realm):
-    realm.ok("forge")
-    hand_note(realm, "y.md")
-
-    assert realm.run("forge", "--check")[0] == 1
 
 
 @pytest.fixture
@@ -705,4 +674,4 @@ def test_session_start_with_a_broken_config_prints_nothing(realm):
 def test_json_of_issue_list_is_versioned(realm):
     realm.issue("One")
 
-    assert json.loads(realm.ok("issue", "list", "--json"))["version"] == 9
+    assert json.loads(realm.ok("issue", "list", "--json"))["version"] == 1

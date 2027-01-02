@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 FIBONACCI = (1, 2, 3, 5, 8, 13, 20)
-OLD_SCORE_KEYS = ("complexity", "risk", "impact")  # the scoring before the model pool
-OLD_SCORE_VALUES = ("confident", "uncertain")  # what `score` held then
 
 
 def _one_decimal(value):

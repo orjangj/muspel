@@ -281,8 +281,6 @@ def _score_block(model, current, scores):
     for name, value in scores.items():
         if name == DERIVED and value not in (None, ""):
             raise MuspelError(f"{name} comes from the due date; set it with --due YYYY-MM-DD")
-        if name == DERIVED:
-            continue
         if name not in model.inputs:
             raise MuspelError(f"{model.name} has no input '{name}'; its inputs are {', '.join(model.inputs)}")
         score[name] = value
@@ -531,114 +529,6 @@ def _ref_note(tree, arg):
         if note.id == int(number):
             return note
     raise MuspelError(f"no note {arg}")
-
-
-@dataclass
-class Numbered:
-    ref: str
-    old: Path
-    new: Path
-
-
-def number_notes(tree, dry_run=False):
-    """Give each note without an id the next number of its project, in created order, and start its file name with
-    that id. Links, parents and blockers that name a renamed note follow it."""
-    numbered = []
-    for project in tree.projects():
-        notes = _project_notes(tree, project)
-        next_id = _next_id(tree, project)
-        plan = []
-        for note in sorted((n for n in notes if n.id is None), key=lambda n: (str(n.meta.get("created")), n.path.name)):
-            plan.append((note, next_id))
-            next_id += 1
-        for note, number in plan:
-            old = note.path.resolve()
-            new = _free_path(old.with_name(f"{number}-{old.name}"))
-            numbered.append(Numbered(f"{project}:{number}", old, new))
-            if not dry_run:
-                _set_id(old, number)
-                _move_note(tree, old, new)
-        if not dry_run and next_id > (tree.project_meta(project).get("next_id") or 1):
-            _take_ids(tree, project, next_id)
-    return numbered
-
-
-def list_upstream(tree, dry_run=False):
-    """Rewrite each note's `upstream` written as one URL or empty, as before it was a list, as a list. Returns the
-    paths it rewrote, or would."""
-    paths = []
-    for note in [*tree.issues(), *tree.epics()]:
-        value = note.meta.get("upstream")
-        if "upstream" in note.meta and not isinstance(value, list) and isinstance(value, (str, type(None))):
-            paths.append(note.path)
-            if not dry_run:
-                set_fields(note.path, {"upstream": as_list("upstream", value)})
-    return paths
-
-
-def ref_fields(tree, dry_run=False):
-    """Rewrite each `parent` and `blocked_by` value written as a path to a note, as before refs, as that note's ref.
-    A path to a note with no id stays until `forge` numbers it. Returns the paths it rewrote, or would."""
-    refs = {path: ref for ref, path in tree.refs().items()}
-    paths = []
-    for note in tree.issues():
-
-        def as_ref(value, note=note):
-            return value if not value or is_note_ref(value) else refs.get(note.link_target(value)) or value
-
-        updates = {}
-        if as_ref(note.parent) != note.parent:
-            updates["parent"] = as_ref(note.parent)
-        blocked_by = [as_ref(b) for b in note.blocked_by]
-        if blocked_by != note.blocked_by:
-            updates["blocked_by"] = blocked_by
-        if updates:
-            paths.append(note.path)
-            if not dry_run:
-                set_fields(note.path, updates)
-    return paths
-
-
-@dataclass
-class Repaired:
-    path: Path  # the note whose link was repaired
-    old: str  # the link target as written
-    new: str  # the target it now has
-
-
-NUMBERED_NAME = re.compile(r"^(\d+)-")
-
-
-def _repaired_target(target):
-    """The file a link to target should name: when target is a note file that is gone and exactly one file in its
-    folder starts with the same `<id>-`, that file; else None."""
-    number = NUMBERED_NAME.match(target.name)
-    if target.suffix != ".md" or not number or target.exists() or not target.parent.is_dir():
-        return None
-    matches = list(target.parent.glob(f"{number.group(1)}-*.md"))
-    return matches[0].resolve() if len(matches) == 1 else None
-
-
-def repair_links(tree, dry_run=False):
-    """Repair each link in a note's text to a note file that is gone, as after a rename, when exactly one file in
-    the target's folder has the same `<id>-` name prefix. Only links inside the realm and outside code are read.
-    Returns each repair, made or, with dry_run, due."""
-    repaired = []
-    for path in [n.path for n in [*tree.issues(), *tree.epics()]]:
-        folder, fixed = path.parent, {}
-
-        def swap(target, label, path=path, folder=folder, fixed=fixed):
-            new = _repaired_target(target)
-            if new is None or new == path.resolve():
-                return target, label  # a note never links to itself; that link stays reported
-            fixed.setdefault(links.relative(target, folder), links.relative(new, folder))
-            return new, label
-
-        text = links.rewrite(path.read_text(encoding="utf-8"), folder, tree.root, swap)
-        repaired += [Repaired(path, old, new) for old, new in fixed.items()]
-        if fixed and not dry_run:
-            files.write_text(path, text)
-    return repaired
 
 
 def new_epic(tree, project, title, today, due="", scores=None):
@@ -967,7 +857,7 @@ def merge_note(tree, note, other, today):
         refs = tree.refs()
         kept = []
         for b in [*current, *carried]:
-            if b not in kept and link_target(new, b, refs) not in (new, old):
+            if b not in kept and link_target(b, refs) not in (new, old):
                 kept.append(b)
         if kept != current:
             set_fields(new, {"blocked_by": kept})

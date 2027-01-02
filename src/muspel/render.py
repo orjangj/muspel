@@ -11,7 +11,7 @@ from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
 
-JSON_VERSION = 9
+JSON_VERSION = 1
 
 
 def json_header(root):
@@ -29,8 +29,8 @@ SECTION_TITLES = {
 }
 EPICS = "epics"
 DRAFTS = "drafts"
-# A roadmap row: rank, then an optional `<project>:<id>` cell (rows written before ids have none), then the link.
-ROW = re.compile(r"^\| (\d+) \| (?:[a-z0-9][a-z0-9_-]*:\d+ \| | \| )?\[([^\]]*)\]\(([^)]+)\)")
+# A roadmap row: rank, the `<project>:<id>` cell, then the link.
+ROW = re.compile(r"^\| (\d+) \| [a-z0-9][a-z0-9_-]*:\d+ \| \[([^\]]*)\]\(([^)]+)\)")
 MOVE_SECTIONS = ["drafts", *PLANS]
 
 
@@ -543,21 +543,13 @@ class Generated:
     changed: list  # files whose content differs from what generate writes
     deleted: list  # expired notes removed by --prune or on_expiry = "delete"
     moves: list = field(default_factory=list)  # Move, for each project roadmap that had a generated block
-    numbered: list = field(default_factory=list)  # Numbered, for each note that got an id or a new file name
     linked_from: dict = field(default_factory=dict)  # deleted note: the files that link to it
-    repaired: list = field(default_factory=list)  # Repaired, for each link to a gone note that was repaired
     evidence: dict = field(default_factory=dict)  # deleted note: its evidence folders, deleted with it
 
     @property
     def stale(self):
         """Every file forge writes or deletes, or with check would: nothing when the realm is up to date."""
-        paths = [
-            *self.changed,
-            *self.deleted,
-            *(n.old for n in self.numbered),
-            *(r.path for r in self.repaired),
-        ]
-        return list(dict.fromkeys(paths))
+        return list(dict.fromkeys([*self.changed, *self.deleted]))
 
 
 def _rows(text, folder):
@@ -635,17 +627,10 @@ def _moves(project, old, new, notes):
 
 
 def generate(tree, today, check=False, prune=False):
-    """Number the notes that need it, write each `upstream` as a list, `parent` and `blocked_by` as refs, and repair
-    links to renamed notes; then rewrite every roadmap and HISTORY.md. With prune, or with
-    on_expiry = "delete", also delete closed notes past retention_days. With check, write and delete nothing;
-    report what would change."""
-    from muspel.ops import list_upstream, number_notes, ref_fields, repair_links
+    """Rewrite every roadmap and HISTORY.md. With prune, or with on_expiry = "delete", also delete closed notes
+    past retention_days. With check, write and delete nothing; report what would change."""
     from muspel.ops import prune as expired_notes
 
-    numbered = number_notes(tree, dry_run=check)
-    list_upstream(tree, dry_run=check)
-    ref_fields(tree, dry_run=check)
-    repaired = repair_links(tree, dry_run=check)
     issues = tree.issues()
     deleted, linked_from, evidence = [], {}, {}
     if prune or tree.config.on_expiry == "delete":
@@ -681,9 +666,6 @@ def generate(tree, today, check=False, prune=False):
     for name in tree.projects():
         roadmap = tree.project_dir(name) / "ROADMAP.md"
         old = _rows(current(roadmap), roadmap.parent) if roadmap.exists() else {}
-        if old is not None and not check:  # a note numbering renamed keeps its row
-            renames = {n.old: n.new for n in numbered}
-            old = {renames.get(path, path): row for path, row in old.items()}
         if old is not None and roadmap in changed:
             moves += _moves(name, old, _rows(outputs[roadmap], roadmap.parent), notes)
     if not check:
@@ -693,7 +675,7 @@ def generate(tree, today, check=False, prune=False):
                 files.remove(folder)
         for path in changed:
             files.write_text(path, outputs[path])
-    return Generated(changed, deleted, moves, numbered, linked_from, repaired, evidence)
+    return Generated(changed, deleted, moves, linked_from, evidence)
 
 
 def project_roadmap(tree, name, content):

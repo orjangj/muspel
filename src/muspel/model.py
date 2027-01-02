@@ -82,16 +82,10 @@ def is_note_ref(value):
     return bool(NOTE_REF.fullmatch(str(value)))
 
 
-def link_target(path, value, refs):
-    """The resolved path of the note a `parent` or `blocked_by` value of the note at path names, or None for a URL
-    or a ref no note has. value: a ref like `api:3`, looked up in refs {ref: resolved path}, or a path relative to
-    the note, as written before refs; the path is returned whether or not a file is there."""
-    value = str(value)
-    if "://" in value:
-        return None
-    if is_note_ref(value):
-        return refs.get(value)
-    return (Path(path).parent / value).resolve()
+def link_target(value, refs):
+    """The resolved path of the note a `parent` or `blocked_by` value names: its ref, like `api:3`, looked up in
+    refs {ref: resolved path}. None for a URL, a ref no note has, or any other value."""
+    return refs.get(str(value)) if is_note_ref(value) else None
 
 
 def parse_note(text):
@@ -138,10 +132,7 @@ def unknown_key(key, known):
 
 
 def as_list(key, value):
-    """The value of a list key as a list: [] when it holds no list. An `upstream` written as one URL, as before
-    muspel kept a list there, reads as a list of that URL."""
-    if key == "upstream" and isinstance(value, str) and value:
-        return [value]
+    """The value of a list key as a list: [] when it holds no list."""
     return value if isinstance(value, list) else []
 
 
@@ -212,7 +203,7 @@ class Issue(Scored):
 
     def link_target(self, value):
         """The resolved path of the note a `parent` or `blocked_by` value names: see link_target."""
-        return link_target(self.path, value, self.refs)
+        return link_target(value, self.refs)
 
     @property
     def status(self):

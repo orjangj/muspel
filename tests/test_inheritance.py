@@ -42,15 +42,15 @@ def score(values):
 
 def test_raised_blocker_of_a_higher_issue_takes_its_priority(peer):
     peer.write_issue("api", "gate", title="Gate", **LOW)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:2"], **HIGH)
 
     assert raised(peer) == {"Gate": (17, "X")}
 
 
 def test_raised_blocker_of_a_blocker_takes_the_priority_through_the_chain(peer):
     peer.write_issue("api", "root", title="Root", **LOW)
-    peer.write_issue("api", "gate", title="Gate", blocked_by=["root.md"], **LOW)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "gate", title="Gate", blocked_by=["api:2"], **LOW)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:3"], **HIGH)
 
     assert raised(peer) == {"Root": (17, "X"), "Gate": (17, "X")}
 
@@ -66,14 +66,14 @@ def test_raised_blocker_of_a_blocker_takes_the_priority_through_the_chain(peer):
 )
 def test_raised_leaves_the_blocker_at_its_own_priority(peer, gate, waiter):
     peer.write_issue("api", "gate", title="Gate", **gate)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **waiter)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:2"], **waiter)
 
     assert raised(peer) == {}
 
 
 def test_raised_ends_on_a_blocked_by_cycle(peer):
-    peer.write_issue("api", "a", title="A", blocked_by=["b.md"], **LOW)
-    peer.write_issue("api", "b", title="B", blocked_by=["a.md"], **HIGH)
+    peer.write_issue("api", "a", title="A", blocked_by=["api:3"], **LOW)
+    peer.write_issue("api", "b", title="B", blocked_by=["api:2"], **HIGH)
 
     assert raised(peer) == {"A": (17, "B")}
 
@@ -87,30 +87,30 @@ def test_priority_text_of_a_raised_blocker_shows_both_priorities_and_the_source(
 
 def test_rank_key_puts_a_raised_blocker_above_its_peers(peer):
     peer.write_issue("api", "gate", title="Gate", **LOW)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:2"], **HIGH)
 
     assert ranked(peer) == ["Gate", "X", "Peer"]
 
 
 def test_rank_key_keeps_a_blocked_issue_in_its_place_by_priority(peer):
     peer.write_issue("api", "gate", title="Gate", **HIGH)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], business_value=8, risk_reduction=8)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:2"], business_value=8, risk_reduction=8)
 
     assert ranked(peer) == ["Gate", "X", "Peer"]
 
 
 def test_rank_key_puts_a_blocker_before_its_waiter_on_a_tie(peer):
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:3"], **HIGH)
     peer.write_issue("api", "gate", title="Gate", **HIGH)
 
     assert ranked(peer) == ["Gate", "X", "Peer"]
 
 
 def test_rank_key_puts_each_blocker_of_a_chain_before_its_waiter(peer):
-    peer.write_issue("api", "c", title="C", blocked_by=["b.md"], **LOW)
-    peer.write_issue("api", "b", title="B", blocked_by=["a.md"], **LOW)
+    peer.write_issue("api", "c", title="C", blocked_by=["api:3"], **LOW)
+    peer.write_issue("api", "b", title="B", blocked_by=["api:4"], **LOW)
     peer.write_issue("api", "a", title="A", **LOW)
-    peer.write_issue("api", "top", title="Top", blocked_by=["c.md"], **HIGH)
+    peer.write_issue("api", "top", title="Top", blocked_by=["api:2"], **HIGH)
 
     assert ranked(peer) == ["A", "B", "C", "Top", "Peer"]
 
@@ -120,7 +120,7 @@ def test_rank_key_puts_each_blocker_of_a_chain_before_its_waiter(peer):
 
 def test_roadmap_raised_blocker_ranks_first_and_shows_both_priorities_and_the_source(peer):
     peer.write_issue("api", "gate", title="Gate", **LOW)
-    peer.write_issue("api", "x", title="X", id=9, blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", id=9, blocked_by=["api:2"], **HIGH)
 
     peer.ok("forge")
 
@@ -132,7 +132,7 @@ def test_roadmap_raised_blocker_ranks_first_and_shows_both_priorities_and_the_so
 def test_roadmap_blocker_in_another_project_is_raised_in_its_own_roadmap(peer):
     peer.write_issue("web", "gate", title="Gate", **LOW)
     peer.write_issue("web", "other", title="Other")
-    peer.write_issue("api", "x", title="X", blocked_by=["../../web/issues/gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", blocked_by=["web:1"], **HIGH)
 
     peer.ok("forge")
 
@@ -144,9 +144,9 @@ def test_roadmap_blocker_in_another_project_is_raised_in_its_own_roadmap(peer):
 
 
 def test_check_blocked_by_cycle_is_an_error_on_each_note_in_it(realm):
-    realm.write_issue("api", "a", blocked_by=["b.md"])
-    realm.write_issue("api", "b", blocked_by=["c.md"])
-    realm.write_issue("api", "c", blocked_by=["a.md"])
+    realm.write_issue("api", "a", blocked_by=["api:2"])
+    realm.write_issue("api", "b", blocked_by=["api:3"])
+    realm.write_issue("api", "c", blocked_by=["api:1"])
 
     errors = [m for m in realm.findings("error") if "cycle" in m]
 
@@ -154,8 +154,8 @@ def test_check_blocked_by_cycle_is_an_error_on_each_note_in_it(realm):
 
 
 def test_check_blocked_by_chain_without_cycle_reports_no_error(realm):
-    realm.write_issue("api", "a", blocked_by=["b.md"])
-    realm.write_issue("api", "b", blocked_by=["c.md"])
+    realm.write_issue("api", "a", blocked_by=["api:2"])
+    realm.write_issue("api", "b", blocked_by=["api:3"])
     realm.write_issue("api", "c")
 
     assert realm.findings("error") == []
@@ -163,11 +163,11 @@ def test_check_blocked_by_chain_without_cycle_reports_no_error(realm):
 
 def test_check_next_issue_blocked_by_a_backlog_issue_warns(realm):
     realm.write_issue("api", "gate", plan="backlog")
-    realm.write_issue("api", "x", plan="next", blocked_by=["gate.md"])
+    realm.write_issue("api", "x", plan="next", blocked_by=["api:1"])
 
     warnings = realm.findings("warning")
 
-    assert any("gate.md" in m and "backlog" in m for m in warnings), warnings
+    assert any("api:1" in m and "backlog" in m for m in warnings), warnings
 
 
 # issue list
@@ -200,7 +200,7 @@ def test_issue_list_text_marks_a_raised_priority_and_names_the_issue_it_blocks(g
 
 def test_issue_list_ranks_as_the_roadmap(peer):
     peer.write_issue("api", "gate", title="Gate", **LOW)
-    peer.write_issue("api", "x", title="X", blocked_by=["gate.md"], **HIGH)
+    peer.write_issue("api", "x", title="X", blocked_by=["api:2"], **HIGH)
 
     rows = peer.json("issue", "list", "-p", "api")["issues"]
 

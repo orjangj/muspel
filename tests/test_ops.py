@@ -541,7 +541,7 @@ def linked(two):
     """two with api notes x (api:1), other (api:2) linking to each other, and child (api:3), whose parent is x."""
     two.write_issue("api", "x", body="See [other](other.md).\n")
     two.write_issue("api", "other", body="Back to [x](x.md).\n")
-    two.write_issue("api", "child", parent="x.md")
+    two.write_issue("api", "child", parent="api:1")
     return two
 
 

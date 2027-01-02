@@ -20,12 +20,6 @@ def row(realm, ref="api:1"):
     return next(r for r in realm.json("issue", "list", "--all")["issues"] if r["ref"] == ref)
 
 
-def test_issue_list_upstream_single_url_reads_as_a_list(task):
-    task.edit_text(task.note("api:1"), "upstream: []\n", f"upstream: {ISSUE}\n")
-
-    assert row(task)["upstream"] == [ISSUE]
-
-
 def test_issue_edit_upstream_repeated_sets_the_list(task):
     task.ok("issue", "edit", "api:1", "--upstream", ISSUE, "--upstream", PR)
 

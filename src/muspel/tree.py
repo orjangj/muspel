@@ -82,9 +82,6 @@ def read_user_config(config_home):
     except tomllib.TOMLDecodeError as err:
         raise MuspelError(f"{path}: {err}") from err
     realm = data.get("realm")
-    if realm is None:  # written before one realm: a list and its default
-        listed = data.get("realms") or []
-        realm = data.get("default") or (listed[0] if isinstance(listed, list) and listed else None)
     if realm is not None and not isinstance(realm, str):
         raise MuspelError(f"{path}: realm must be a path")
     expand = lambda value: Path(value).expanduser().resolve()  # noqa: E731
@@ -340,7 +337,6 @@ class Config:
     templates: dict = None
     capture: str = "always"
     model: Model = DEFAULT_MODEL
-    problems: list = field(default_factory=list)  # for `forge`: keys muspel no longer reads
 
 
 class Tree:
@@ -365,8 +361,6 @@ class Tree:
                 templates=data.get("templates", {}),
                 capture=data.get("findings", {}).get("capture", "always"),
             )
-            if "scoring" in data:
-                config.problems.append("[scoring] is gone: muspel scores with WSJF only; remove the table")
             if not isinstance(config.retention_days, int) or config.retention_days < 1:
                 raise MuspelError(f"{CONFIG_FILE}: retention_days must be a whole number of days, at least 1")
             if config.on_expiry not in ON_EXPIRY:
@@ -425,15 +419,11 @@ class Tree:
         meta, title, body = hit[1]
         return copy.deepcopy(meta), title, body
 
-    def _notes(self, name, kind="issues"):
-        folder = self.project_dir(name) / kind
+    def _notes(self, name):
+        folder = self.project_dir(name) / "issues"
         if not folder.is_dir():
             return []
         return sorted(p for p in folder.rglob("*.md") if p.name != "README.md")
-
-    def old_todo_files(self):
-        """Notes in a project's todos folder, from before todos became tasks."""
-        return [p for name in self.projects() for p in self._notes(name, "todos")]
 
     def epics(self):
         """The issues of type epic, from each project's issues folder."""
@@ -447,10 +437,6 @@ class Tree:
                     )
         return result
 
-    def old_epic_files(self):
-        """Notes in a project's epics folder, where epics lived before they became issues of type epic."""
-        return [p for name in self.projects() for p in self._notes(name, "epics")]
-
     def drafts(self, issues=None, epics=None):
         """The open issues and epics that are drafts: no type, or not every score input set. issues, epics: the
         realm's, when the caller has them."""
@@ -458,17 +444,13 @@ class Tree:
         epics = self.epics() if epics is None else epics
         return [n for n in [*issues, *epics] if n.is_draft]
 
-    def old_draft_files(self):
-        """Notes in a project's drafts folder, where drafts lived before they became open issues."""
-        return [p for name in self.projects() for p in self._notes(name, "drafts")]
-
     def _epic_dues(self, epics=None):
         epics = self.epics() if epics is None else epics
         return {e.path.resolve(): e.due for e in epics if e.due is not None}
 
     def _inherited_due(self, path, meta, dues, refs):
         parent = meta.get("parent")
-        return dues.get(link_target(path, parent, refs)) if parent else None
+        return dues.get(link_target(parent, refs)) if parent else None
 
     def refs(self):
         """{`<project>:<id>`: resolved path} of every issue and epic that has an id; where two notes of a project
@@ -505,7 +487,8 @@ class Tree:
                     )
         return result
 
-    def unmigrated(self):
+    def plain_files(self):
+        """The markdown files in a project's issues folder that have no frontmatter."""
         return [p for name in self.projects() for p in self._notes(name) if self._parse(p)[0] is None]
 
 

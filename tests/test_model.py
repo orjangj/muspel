@@ -94,8 +94,8 @@ def test_outcome_missing_section_returns_empty():
 
 @pytest.mark.parametrize(
     ("upstream", "expected"),
-    [("https://x.org/1", ["https://x.org/1"]), ("", [])],
-    ids=["single url", "unset"],
+    [(["https://x.org/1"], ["https://x.org/1"]), ([], [])],
+    ids=["one url", "empty"],
 )
 def test_upstream_reads_as_a_list(upstream, expected):
     assert issue_with(upstream=upstream).upstream == expected

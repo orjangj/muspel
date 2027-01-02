@@ -6,7 +6,6 @@ import pytest
 
 from muspel.model import FIELDS, parse_note
 
-OLD_NOTE = "---\nid: 9\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\ndue:\n---\n\n# Old\n"
 BUG = ("--evidence", "static")
 
 
@@ -28,22 +27,12 @@ def test_issue_new_writes_every_field_in_order(realm, args):
     assert keys(path) == list(FIELDS)
 
 
-def test_check_bug_with_assumed_evidence_is_an_error_that_names_the_way_out(realm):
-    path = realm.issue("Login fails", *BUG, type="bug")
-    realm.edit_text(path, "evidence: [static]\n", "evidence: [assumed]\n")
-
-    assert (
-        "evidence `assumed` is gone: set what was checked with `muspel issue edit --evidence`, one or more of "
-        "['static', 'observed', 'reproduced']"
-    ) in realm.findings("error")
-
-
 @pytest.mark.parametrize(
     ("old", "new", "error"),
     [
         ("plan:\n", "plan: now\n", "an epic has no plan"),
         ("evidence: []\n", "evidence: [static]\n", "evidence is for bugs only"),
-        ("parent:\n", "parent: 1-platform.md\n", "an epic has no parent"),
+        ("parent:\n", "parent: api:1\n", "an epic has no parent"),
     ],
     ids=["plan", "evidence", "parent"],
 )
@@ -52,17 +41,6 @@ def test_check_epic_with_a_field_only_issues_have_is_an_error(realm, old, new, e
     realm.edit_text(realm.epic("Login rework"), old, new)
 
     assert error in realm.findings("error")
-
-
-@pytest.mark.parametrize("folder", ["epics", "drafts"])
-def test_check_note_left_in_an_old_folder_is_an_error_naming_the_migration(realm, folder):
-    old = realm.root / "projects" / "api" / folder / "9-old.md"
-    old.parent.mkdir()
-    old.write_text(OLD_NOTE)
-
-    errors = realm.findings("error")
-
-    assert any("scripts/migrate_realm.py" in m for m in errors), errors
 
 
 # Reading epics

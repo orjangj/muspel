@@ -166,19 +166,11 @@ def test_check_note_is_an_error(two, notes, error):
         ),
         ([("api", "e", {"type": "epic", "body": "[a](a.md)\n"})], "links to a.md, which does not exist"),
         (
-            [("api", "epic", {}), ("api", "x", {"parent": "epic.md"})],
+            [("api", "epic", {}), ("api", "x", {"parent": "api:1"})],
             "muspel issue edit projects/api/issues/epic.md --type epic",
         ),
         ([("api", "x", {"status": "done"})], "no ## Outcome"),
         ([("api", "x", {"status": "wontfix", "since": "2025-12-01"})], "expired"),
-        (
-            [("api", "gate", {"id": 4}), ("api", "x", {"id": 5, "blocked_by": ["gate.md"]})],
-            "blocked_by 'gate.md' is a path; write its ref api:4",
-        ),
-        (
-            [("api", "epic", {"id": 4, "type": "epic"}), ("api", "x", {"id": 5, "parent": "epic.md"})],
-            "parent 'epic.md' is a path; write its ref api:4",
-        ),
     ],
     ids=[
         "link to no note",
@@ -187,21 +179,12 @@ def test_check_note_is_an_error(two, notes, error):
         "parent that is not an epic",
         "done without outcome",
         "closed over 365 days ago",
-        "blocker given by path",
-        "parent given by path",
     ],
 )
 def test_check_note_is_a_warning(two, notes, warning):
     write_notes(two, notes)
 
     assert any(warning in m for m in two.findings("warning")), two.findings("warning")
-
-
-def test_check_note_without_frontmatter_is_a_warning(realm):
-    (realm.root / "projects" / "api" / "issues").mkdir(parents=True, exist_ok=True)
-    (realm.root / "projects" / "api" / "issues" / "old.md").write_text("# Old\n")
-
-    assert any("no frontmatter" in m for m in realm.findings("warning"))
 
 
 # Evidence and references
@@ -248,8 +231,8 @@ def test_check_project_folder_without_project_file_is_a_warning(realm):
 @pytest.mark.parametrize(
     ("repos", "upstream"),
     [
-        ("repos: [github.com/acme/api]", "https://github.com/acme/api/issues/3"),
-        (REPOS_AND_USES, "https://github.com/acme/lib/pull/7"),
+        ("repos: [github.com/acme/api]", ["https://github.com/acme/api/issues/3"]),
+        (REPOS_AND_USES, ["https://github.com/acme/lib/pull/7"]),
     ],
     ids=["owned repo", "used repo"],
 )
@@ -262,7 +245,7 @@ def test_check_upstream_link_to_a_repo_the_project_has_or_uses_reports_nothing(r
 
 def test_check_upstream_link_to_a_repo_neither_owned_nor_used_is_a_warning(realm):
     realm.edit_text(realm.root / "projects" / "api" / "PROJECT.md", "repos: []", REPOS_AND_USES)
-    realm.write_issue("api", "x", upstream="https://github.com/acme/web/issues/3")
+    realm.write_issue("api", "x", upstream=["https://github.com/acme/web/issues/3"])
 
     warnings = realm.findings("warning")
 

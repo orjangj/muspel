@@ -47,6 +47,7 @@ folder linked to a project
 
 ```markdown
 ---
+id: 14                    # the note's number in its project; `muspel issue new` gives it
 type: bug                 # bug | feature | task
 subtype:                  # optional; feature: new | enhancement; task: maintenance | investigation
 status: open              # open | done | wontfix
@@ -130,18 +131,6 @@ There are no todos. A small job is one of three things:
 - **Reminder**: a date with no result to check. It does not go in muspel; tell the user to put it in a calendar.
 
 Rows of the Epics tables are `<project>:epics:<n>` and `epics:<n>`.
-
-**Triage former todos.** A realm moved by `scripts/migrate_realm.py` holds its old todos as unscored tasks in the
-backlog, so each open one is a draft. `forge` warns about each one whose parent is an issue. Show the user one
-table (note, step, task or reminder, into, reason) and wait for a yes. Then, per approved row:
-
-- step: add the `- [ ]` line to the parent's `## Steps`, remove the note from every `blocked_by` that names it
-  (`muspel issue edit <waiter> --remove --blocked-by <note>`), then `muspel issue delete <note>`;
-- task: score it (see Score); clear a parent that is an issue with `muspel issue edit <note> --parent ''`, and set
-  `--blocked-by <parent>` instead when it waits for that issue;
-- reminder: `muspel issue delete <note>`, after the user has it elsewhere.
-
-A closed former todo stays a closed task; it needs only a one-line `## Outcome`.
 
 ## Drafts
 
@@ -253,8 +242,7 @@ one first, as in Score. Unscored notes in the slice get first scores.
 3. Show one table: ref, title, old and new inputs, priority before and after, deadline, and the reason. Change
    nothing before the user's OK. They may accept all rows, name the rows to apply, or correct a value.
 4. Apply only the approved rows with `muspel issue edit <issue> --score …`, plus `--due` and `--append --blocked-by`
-   where approved. When `forge` reports a stored time_criticality as no longer read, drop it in the same edit
-   with `--score time_criticality=`. Run `muspel forge` and show the rank changes it prints.
+   where approved. Run `muspel forge` and show the rank changes it prints.
 
 **Triage review findings.** Search first; add to an existing note rather than writing a duplicate. Every finding
 becomes a note when the review is written, so none waits in a table. Write a bug when the actual and expected
@@ -266,8 +254,7 @@ Findings from one review are not an epic; move a note that belongs elsewhere wit
 
 **Resolve a reference.** `api:14` is note 14 of project api, whatever its kind, and never changes: use it when you
 name a note to the user or in a commit. `muspel issue show api:14`. A rank (`api:now:1`, `now:2`) is valid only for
-the roadmap as last generated. Never count rows yourself. A note written by hand gets its id at the next
-`muspel forge`.
+the roadmap as last generated. Never count rows yourself.
 
 **Plan.** Read `muspel issue list --json --plan now` and `--plan next`. Priority orders the list but does not decide:
 a deadline or a dependency overrides it. For a quarter, add up the job_size of the chosen issues as a rough

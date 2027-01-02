@@ -60,8 +60,9 @@ def test_issue_effective_due_is_the_earlier_of_its_own_and_its_epics(due, inheri
 
 @pytest.fixture
 def epic_due_soon(realm):
-    """The file name of an api epic due in 5 days, written by hand."""
-    return realm.write_issue("api", "e", type="epic", due=days(5).isoformat()).name
+    """The ref of an api epic due in 5 days, written by hand."""
+    realm.write_issue("api", "e", type="epic", due=days(5).isoformat())
+    return "api:1"
 
 
 def test_check_issue_due_after_its_epics_warns(realm, epic_due_soon):
@@ -76,25 +77,6 @@ def test_check_bad_due_is_an_error(realm):
     realm.write_issue("api", "a", due="soon")
 
     assert "due 'soon' must be a date, YYYY-MM-DD" in realm.findings("error")
-
-
-def test_check_stored_time_criticality_that_differs_warns(realm):
-    realm.write_issue("api", "a", time_criticality=8)
-
-    warnings = realm.findings("warning")
-
-    assert any("time_criticality" in m and "due" in m for m in warnings), warnings
-
-
-@pytest.mark.parametrize(
-    "meta",
-    [{"time_criticality": 1}, {"time_criticality": 8, "status": "done", "since": days(-1).isoformat()}],
-    ids=["matches", "closed issue"],
-)
-def test_check_stored_time_criticality_reports_nothing(realm, meta):
-    realm.write_issue("api", "a", body="## Outcome\n\nOk.\n", **meta)
-
-    assert [m for m in realm.findings("warning") if "time_criticality" in m] == []
 
 
 # Commands

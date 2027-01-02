@@ -12,7 +12,7 @@ from tests.helpers import TODAY
 
 ISSUE_7 = "https://github.com/acme/api/issues/7"
 ISSUE_9 = "https://github.com/acme/api/issues/9"
-HISTORY_VERSION = 9
+HISTORY_VERSION = 1
 HEADERS = ("P", "TITLE")
 LINKED_HEADERS = ("P", "TITLE", "LINKS")
 LONG = "A title that is too long"
@@ -88,7 +88,7 @@ def test_roadmap_lists_an_unscored_issue_under_drafts_only(realm):
 def test_roadmap_shows_evidence_parent_and_github(realm):
     realm.write_issue("api", "epic", title="Security findings")
     realm.write_issue(
-        "api", "x", type="bug", subtype=None, evidence=["static", "observed"], parent="epic.md", upstream=ISSUE_7
+        "api", "x", type="bug", subtype=None, evidence=["static", "observed"], parent="api:1", upstream=[ISSUE_7]
     )
 
     text = generated(realm)
@@ -298,8 +298,8 @@ def test_history_all_projects_lists_shared_issue_once(two):
 
 def test_history_groups_by_epic_with_done_count(realm):
     realm.write_issue("api", "epic", title="Security")
-    done(realm, "api", "a", "2026-12-01", parent="epic.md")
-    realm.write_issue("api", "b", parent="epic.md")
+    done(realm, "api", "a", "2026-12-01", parent="api:1")
+    realm.write_issue("api", "b", parent="api:1")
     done(realm, "api", "loose", "2026-12-02")
 
     text = history_markdown(history(realm.tree), realm.root, realm.root)
@@ -317,7 +317,7 @@ def test_history_project_without_epics_has_no_epic_heading(realm):
 
 
 def test_history_markdown_shows_summary_outcome_and_link(realm):
-    done(realm, "api", "a", "2026-12-01", type="bug", subtype=None, evidence=["reproduced"], upstream=ISSUE_9)
+    done(realm, "api", "a", "2026-12-01", type="bug", subtype=None, evidence=["reproduced"], upstream=[ISSUE_9])
     done(realm, "api", "b", "2026-12-02")
 
     text = history_markdown(history(realm.tree), realm.root, realm.root)

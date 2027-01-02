@@ -8,7 +8,6 @@ from muspel.errors import MuspelError
 from muspel.model import Issue
 from muspel.ops import edit_issue, new_issue
 from muspel.scoring import WSJF
-from muspel.tree import CONFIG_FILE
 from tests.helpers import TODAY
 
 INPUTS = {"business_value": 5, "risk_reduction": 8, "job_size": 2}  # priority 7: (5 + 1 + 8) / 2
@@ -59,23 +58,10 @@ def test_sort_key_on_equal_priority_and_time_criticality_puts_the_older_note_fir
 # The model of a realm
 
 
-def test_realm_init_writes_no_scoring_table(realm):
-    assert "[scoring]" not in (realm.root / CONFIG_FILE).read_text()
-
-
 def test_tree_issues_score_with_wsjf(realm):
     realm.write_issue("api", "a")
 
     assert (realm.tree.config.model, realm.tree.issues()[0].model) == (WSJF, WSJF)
-
-
-def test_check_leftover_scoring_table_is_an_error_naming_it(realm):
-    config = realm.root / CONFIG_FILE
-    config.write_text(config.read_text() + '\n[scoring]\nmodel = "manual"\n')
-
-    errors = realm.findings("error")
-
-    assert any("[scoring]" in m and "WSJF" in m for m in errors), errors
 
 
 # Check
@@ -93,10 +79,10 @@ def validate(realm, **meta):
         ({"job_size": 4}, "job_size '4' must be one of 1, 2, 3, 5, 8, 13, 20"),
         ({"score": {"priority": 7}}, UNKNOWN_INPUT.format("priority")),
         ({"score": {"reach": 7}}, UNKNOWN_INPUT.format("reach")),
-        ({"score": "confident"}, "`score: confident` is from the old scoring; this realm scores with wsjf"),
-        ({"complexity": 2}, "`complexity` is from the old scoring; this realm scores with wsjf"),
+        ({"time_criticality": 8}, UNKNOWN_INPUT.format("time_criticality")),
+        ({"score": "confident"}, "score must hold the inputs of wsjf, one per line below `score:`"),
     ],
-    ids=["off the scale", "manual priority", "unknown input", "old confident score", "old score field"],
+    ids=["off the scale", "manual priority", "unknown input", "stored time_criticality", "score not a block"],
 )
 def test_validate_issue_score_error(realm, meta, error):
     errors, _ = validate(realm, **meta)

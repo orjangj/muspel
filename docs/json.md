@@ -12,15 +12,8 @@ test runs every example and compares its output with this page, so the page alwa
 Every document starts with `"version"`. The number goes up when a key is removed or renamed, or when a value
 changes meaning. A new key does not raise it, so a reader should ignore keys it does not know.
 
-For example, version 4 came when `tree list` became `realm list` and its key `trees` became `realms`; every
-document went to 4 together. When `effective_priority` was added to issue rows, the version stayed at 4. Version 5
-came when unset values became `null`, as the next section describes. Version 6 came when drafts became issues: the
-`drafts` lists are gone, and a draft is an issue or epic row with `"draft": true`. Version 7 came when epics
-became issues of type `epic`: issue and epic rows share one shape, epics are rows of `issues`, and the `epics` and
-`todos` keys are gone. Version 8 came when `upstream` became a list of URLs, `[]` when unset, and the filing aids
-went: issue rows lost `ready_to_file` and `file_to`, and project rows lost `trackers`. Version 9 came when `parent`
-and `blocked_by` began to name notes by ref, such as `"shop:1"`, in place of a path relative to the note; a URL in
-`blocked_by` stays a URL.
+For example, renaming the key `blocked_by` in issue rows would raise every document from 1 to 2 together. Adding a
+key to issue rows would leave them at 1.
 
 ## Unset and empty values
 
@@ -64,7 +57,7 @@ has `["type", "score"]`.
 | `blocked`, `open_blockers` | Whether it waits for open work, and the `blocked_by` entries that are still open; `false` and `[]` for an epic |
 | `open_blocker_refs` | The same open blockers as a list names them: `<project>:<id>` for a note, the last part of a URL (`#12` for a number) |
 | `outcome` | The text of its `## Outcome` section; `null` when the section is missing or empty |
-| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; `score` is an object of the inputs given, and `upstream` a list of URLs, also when the note holds one URL as before version 8 |
+| `id`, `type`, `subtype`, `status`, `since`, `created`, `evidence`, `plan`, `due`, `parent`, `blocked_by`, `upstream`, `score`, `projects` | The frontmatter as written; `score` is an object of the inputs given, and `upstream` a list of URLs |
 
 `muspel history` adds `epic`, the title of the epic the issue was closed under, or `null`.
 
@@ -79,7 +72,7 @@ rest) choose the rows; they do not change the row shape.
 ```console
 $ muspel issue list -p shop --plan now --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "issues": [
     {
@@ -130,7 +123,7 @@ $ muspel issue list -p shop --plan now --json
 ```console
 $ muspel issue search invoice --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "issues": [
     {
@@ -185,7 +178,7 @@ $ muspel issue search invoice --json
 ```console
 $ muspel issue list --type epic --children --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "issues": [
     {
@@ -275,7 +268,7 @@ $ muspel issue list --type epic --children --json
 ```console
 $ muspel issue list --status draft --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "issues": [
     {
@@ -359,7 +352,7 @@ orders them, then its issues as `issue list` does. Drafts are among them. `--sor
 ```console
 $ muspel list -p web --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "issues": [
     {
@@ -407,7 +400,7 @@ $ muspel list -p web --json
 ```console
 $ muspel project list --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "projects": [
     {
@@ -461,7 +454,7 @@ Issues closed as won't fix are left out unless `--wontfix` is given.
 ```console
 $ muspel history -p shop --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "since": null,
   "until": null,
@@ -521,7 +514,7 @@ ways in the paths leave out.
 ```console
 $ muspel graph consumers shop --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "start": {
     "participant": "shop"
@@ -589,9 +582,7 @@ $ muspel graph consumers shop --json
 
 `muspel forge` gives the generated files that changed (`changed`, relative) and the notes it deleted at the end of
 their retention period. `moves` lists each note whose roadmap rank changed: `from` and `to` are `<section>:<rank>`,
-or `new` for a note not on the roadmap before, or the status of a note that left it. `numbered` lists the notes it
-gave an id. `repaired` lists each link in a note's text to a renamed note that it pointed at the note's new file:
-`path` is the note that holds the link, `from` and `to` the link's old and new target. With `--check` it changes
+or `new` for a note not on the roadmap before, or the status of a note that left it. With `--check` it changes
 nothing and `check` is `true`.
 
 `forge` checks the notes first. `issues` counts the notes it read, and `findings` gives each error and warning with its level. An error, or with `--strict` a warning, stops
@@ -605,7 +596,7 @@ out, with a warning on stderr.
 ```console
 $ muspel forge --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "check": false,
   "issues": 7,
@@ -679,8 +670,6 @@ $ muspel forge --json
       "to": "drafts:1"
     }
   ],
-  "numbered": [],
-  "repaired": [],
   "written": [
     "~/notes/projects/shared/ROADMAP.md",
     "~/notes/projects/shared/HISTORY.md",
@@ -703,7 +692,7 @@ it deletes nothing.
 ```console
 $ muspel forge --prune --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "check": false,
   "issues": 6,
@@ -779,8 +768,6 @@ $ muspel forge --prune --json
       "to": "drafts:1"
     }
   ],
-  "numbered": [],
-  "repaired": [],
   "written": [
     "~/notes/projects/shared/ROADMAP.md",
     "~/notes/projects/shared/HISTORY.md",
@@ -810,7 +797,7 @@ the issues the close unblocks, or for an epic `open_children`, the paths of its 
 ```console
 $ muspel issue transfer web:1 shop --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
@@ -826,7 +813,7 @@ $ muspel issue transfer web:1 shop --json
 ```console
 $ muspel issue edit shop:7 --type feature --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/7-gift-cards.md",
   "written": [
@@ -839,7 +826,7 @@ $ muspel issue edit shop:7 --type feature --json
 ```console
 $ muspel issue edit shop:3 --type epic --json
 {
-  "version": 9,
+  "version": 1,
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/3-pay-by-invoice.md",
   "written": [

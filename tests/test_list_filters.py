@@ -39,7 +39,7 @@ def test_list_all_adds_closed_notes_after_the_open_ones(mixed):
 
 
 def test_list_json_is_versioned(mixed):
-    assert mixed.json("list")["version"] == 9
+    assert mixed.json("list")["version"] == 1
 
 
 # --type

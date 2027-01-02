@@ -184,19 +184,6 @@ def test_forge_leaves_a_temp_file_of_another_muspel_command_out_of_its_snapshot(
     assert edited.status() == f"?? {temp.relative_to(edited.root)}"
 
 
-HAND_NOTE = "---\ntype: task\nstatus: open\nsince: 2027-01-01\ncreated: 2027-01-01\nplan: backlog\n---\n\n# Hand note\n"
-
-
-def test_forge_that_numbers_a_hand_written_note_commits_the_project_file_and_leaves_nothing(edited):
-    edited.write("projects/api/issues/hand.md", HAND_NOTE)
-    edited.ok("forge")
-
-    data = edited.json("forge")
-
-    assert "projects/api/PROJECT.md" in edited.git("log", "-1", "--name-only", "--format=", "--grep=^forge").split()
-    assert (edited.status(), data["snapshots"]) == ("", [])
-
-
 def test_forge_json_lists_its_snapshots_with_the_message_in_their_body(edited):
     edit_outside(edited)
 

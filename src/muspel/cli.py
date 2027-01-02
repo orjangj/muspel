@@ -521,10 +521,6 @@ def _print_rows(tree, text, as_json=False, paths=False):
 
 def _print_generated(tree, result, check):
     prefix = "would " if check else ""
-    for n in result.numbered:
-        print(f"{'would number' if check else 'numbered'} {n.ref} {n.old.relative_to(tree.root)} -> {n.new.name}")
-    for r in result.repaired:
-        print(f"{prefix}repair link in {r.path.relative_to(tree.root)}: {r.old} -> {r.new}")
     for path in result.deleted:
         print(f"{prefix}delete expired {path.relative_to(tree.root)}")
         for folder in result.evidence.get(path, ()):
@@ -974,18 +970,6 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
                             if folders
                         },
                         "moves": [m.to_json(tree.root) for m in result.moves],
-                        "numbered": [
-                            {
-                                "ref": n.ref,
-                                "from": str(n.old.relative_to(tree.root)),
-                                "to": str(n.new.relative_to(tree.root)),
-                            }
-                            for n in result.numbered
-                        ],
-                        "repaired": [
-                            {"path": str(r.path.relative_to(tree.root)), "from": r.old, "to": r.new}
-                            for r in result.repaired
-                        ],
                         **_touched_json(tree, generated),
                         "snapshots": snapshots,
                     },

@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 PULL = "https://github.com/acme/api/pull/1"
-OLD_TODO = "---\nid: 4\nstatus: open\nsince: 2026-12-01\ncreated: 2026-12-01\n---\n\n# Renew cert\n"
 
 
 @pytest.fixture
@@ -30,16 +29,6 @@ def draft(realm):
 )
 def test_removed_command_is_an_invalid_choice(realm, args, choice):
     assert f"invalid choice: '{choice}'" in realm.refused(*args)
-
-
-def test_check_note_left_in_a_todos_folder_is_an_error_naming_the_migration(realm):
-    folder = realm.root / "projects" / "api" / "todos"
-    folder.mkdir()
-    (folder / "4-renew-cert.md").write_text(OLD_TODO)
-
-    errors = realm.findings("error")
-
-    assert any("scripts/migrate_realm.py" in m for m in errors), errors
 
 
 # issue new

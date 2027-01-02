@@ -29,9 +29,8 @@ The priority runs from 0.2, for (1 + 1 + 1) / 20, to 48, for (20 + 8 + 20) / 1, 
 Most issues land between 0.5 and 8. Above 5, waiting costs at least five times what the work does, so look at it
 soon. Below 1, the work costs more than waiting for it.
 
-WSJF is an established model, so a reader who knows SAFe reads the inputs without a guide. It is close to the
-model muspel used before: impact became business_value, risk became risk_reduction and complexity became job_size.
-time_criticality is new; it lets a deadline lift an issue that would otherwise wait. Urgency without a real date
+WSJF is an established model, so a reader who knows SAFe reads the inputs without a guide. time_criticality lets
+a deadline lift an issue that would otherwise wait. Urgency without a real date
 goes into risk_reduction, or becomes a date.
 
 | Value | business_value | risk_reduction | job_size |

@@ -272,8 +272,7 @@ muspel issue transfer shop:now:2 app       # move the note to another project
 
 `parent` and `blocked_by` name a note by its ref, such as `shop:3`, written in full also within the project, so
 renaming a note's file changes neither. `--parent` and `--blocked-by` take any reference or path to the note and
-write its ref. A note written before refs may hold a path relative to the note there: it still reads,
-`muspel forge --check` warns about it, and `muspel forge` rewrites it as the ref.
+write its ref.
 `transfer` moves the note and rewrites every link to it and from it. It moves an epic too, and the epic's issues
 keep it as their parent. Moving a note into `shared` takes `--projects shop,app`.
 
@@ -763,7 +762,7 @@ Commands for the whole realm stay at the top level. The rest are grouped by what
 | `muspel realm init <path> [--adopt] [--no-snapshots]` | Creates a realm that keeps snapshots and makes it your realm; on an existing realm, starts its snapshots. See [First-time setup](#first-time-setup) |
 | `muspel realm set <path>` | Makes an existing realm your realm |
 | `muspel realm which` | Prints the realm used here and the rule that chose it; exits with 1 when there is none |
-| `muspel forge [--check \| --fetch] [--prune] [--strict] [-m <why>] [--json]` | Checks the notes, numbers notes written by hand, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. In a realm with snapshots it first commits edits made outside muspel, then its own files, with `-m` in their body. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
+| `muspel forge [--check \| --fetch] [--prune] [--strict] [-m <why>] [--json]` | Checks the notes, writes the roadmaps and `HISTORY.md` files, and prints the rank changes. In a realm with snapshots it first commits edits made outside muspel, then its own files, with `-m` in their body. An error stops it before it writes. `--check` changes nothing and lists every finding; `--prune` also deletes closed notes past the retention period, with their evidence folders, and lists the notes that link to them; `--strict` treats warnings as errors; `--fetch` first reads the state of linked issues and pull requests |
 | `muspel history [-p P] [--since] [--until] [--wontfix] [--json]` | Lists closed issues |
 | `muspel log [-p P] [--since] [--all] [--json]` | Lists the realm's snapshots, folding runs of small ones. See [Log](#log) |
 | `muspel graph consumers\|providers <participant> [--depth N] [--json]` | Lists what a change in a participant reaches, or what the participant relies on, with the path to each; `--boundary NAME` starts at a boundary instead. See [Boundaries](#boundaries) |
@@ -816,28 +815,6 @@ new number there. Links to it get the new path, and a link whose text is the old
 gets the new one: `[web:1](…)`. A reference written in plain text is left alone, since `api:3` in prose may name
 something else.
 
-A note written by hand has no number yet, and `muspel forge --check` warns about it. The next `muspel forge` gives it one,
-in the order such notes were created, starts its file name with it and repoints the links to it:
-
-```sh
-$ muspel forge
-numbered shop:15 projects/shop/issues/retry-failed-payments.md -> 15-retry-failed-payments.md
-update projects/shop/ROADMAP.md
-```
-
-Links to the note from files outside the realm are not followed, so number a note before you link to it from
-elsewhere.
-
-`muspel forge` also repairs a markdown link in a note's text whose target file is gone, as after a rename that did
-not go through muspel, when exactly one file in the target's folder starts with the same number. It prints each one:
-
-```sh
-$ muspel forge
-repair link in projects/shop/issues/7-retry-failed-payments.md: 2-old-name.md -> 2-upgrade-the-database-driver.md
-```
-
-With several such files, it leaves the link, and `muspel forge --check` warns that it is broken.
-
 Roadmap rows also have a rank reference. `shop:now:1` is row 1 of Now in the shop roadmap; `now:2` is row 2 of Now
 in the global roadmap. `shop:epics:1` and `epics:1` point at rows of the Epics tables the same way, and
 `shop:drafts:1` at a row of the shop Drafts table.
@@ -852,7 +829,7 @@ A rank reads the roadmap as last generated. When scores change, ranks move, so a
 hand. Use the number anywhere it has to last, and link to the note's file in notes.
 
 Two sessions that create notes in one project at the same time can take the same number. `muspel forge` warns
-about a number used twice; renumber one of the notes by hand, or remove its `id` and run `muspel forge`.
+about a number used twice; renumber one of the notes by hand.
 
 ## History and reports
 
