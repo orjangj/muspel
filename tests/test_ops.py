@@ -588,6 +588,15 @@ def test_transfer_issue_out_of_shared_drops_projects(linked):
     assert "projects" not in linked.meta(back)
 
 
+def test_transfer_issue_out_of_shared_drops_a_block_list_of_projects_with_its_items(linked):
+    shared = transfer(linked, api_note(linked, "x"), "shared", projects=["api", "web"])
+    linked.edit_text(shared, "projects: [api, web]", "projects:\n  - api\n  - web")
+
+    back = transfer(linked, shared, "web")
+
+    assert ("projects" not in linked.meta(back), "  - api" in back.read_text()) == (True, False)
+
+
 def test_transfer_issue_to_its_own_project_raises(linked):
     with pytest.raises(MuspelError):
         transfer(linked, api_note(linked, "x"), "api")

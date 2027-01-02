@@ -1,10 +1,10 @@
-"""Notes as text: frontmatter parsed and written back, and the fields an Issue reads from it."""
+"""Notes as text: the title and body of a note, and the fields an Issue reads from its frontmatter."""
 
 import datetime
 
 import pytest
 
-from muspel.model import Issue, dump_frontmatter, parse_note
+from muspel.model import Issue, parse_note
 
 NOTE = """---
 type: bug
@@ -32,8 +32,6 @@ Reset links expire after one hour since 2.4.0.
 
 Run it.
 """
-TRACKER = "https://acme.atlassian.net/browse/API"
-REPOS = [{"url": "github.com/acme/api", "tracker": "self"}, {"url": "gitlab.com/acme/web"}]
 
 
 def issue_with(**meta):
@@ -53,88 +51,10 @@ def test_parse_note_full_frontmatter_returns_typed_values():
     assert "Body text." in body
 
 
-@pytest.mark.parametrize(
-    ("frontmatter", "key", "expected"),
-    [
-        ("plan: now\nscore:\n  business_value: 3\n  job_size: 2\n", "score", {"business_value": 3, "job_size": 2}),
-        ("projects: []\n", "projects", []),
-        ("projects:\n  - api\n  - web\n", "projects", ["api", "web"]),
-        ("repos:\n  - url: github.com/acme/api\n    tracker: self\n  - url: gitlab.com/acme/web\n", "repos", REPOS),
-        (
-            f"repos:\n  - url: github.com/acme/api\n    tracker: {TRACKER}\n",
-            "repos",
-            [{"url": "github.com/acme/api", "tracker": TRACKER}],
-        ),
-    ],
-    ids=[
-        "mapping",
-        "empty list",
-        "block list of scalars",
-        "block list of mappings",
-        "value with a url keeps its colon",
-    ],
-)
-def test_parse_note_block_value_reads_as_its_type(frontmatter, key, expected):
-    meta, _, _ = parse_note(f"---\n{frontmatter}---\n# T\n")
-
-    assert meta[key] == expected
-
-
 def test_parse_note_without_frontmatter_returns_none_and_the_title():
     meta, title, _ = parse_note("# Just a note\n")
 
     assert (meta, title) == (None, "Just a note")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "---\ntype: bug\n# Title\n",
-        "---\ntype: bug\n  - stray\n---\n# T\n",
-        "---\nrepos:\n    tracker: self\n---\n# T\n",
-    ],
-    ids=["unclosed", "indented line under a key with a value", "mapping line before the first item"],
-)
-def test_parse_note_malformed_frontmatter_reports_error(text):
-    meta, _, _ = parse_note(text)
-
-    assert "__error__" in meta
-
-
-# dump_frontmatter
-
-
-@pytest.mark.parametrize(
-    ("meta", "expected"),
-    [
-        (
-            {"plan": "now", "score": {"business_value": 3, "job_size": 2}},
-            "---\nplan: now\nscore:\n  business_value: 3\n  job_size: 2\n---\n",
-        ),
-        (
-            {"repos": [{"url": "github.com/acme/api", "tracker": "self"}]},
-            "---\nrepos:\n  - url: github.com/acme/api\n    tracker: self\n---\n",
-        ),
-    ],
-    ids=["mapping", "list of mappings"],
-)
-def test_dump_frontmatter_writes_a_block(meta, expected):
-    assert dump_frontmatter(meta) == expected
-
-
-@pytest.mark.parametrize(
-    "meta",
-    [
-        {"type": "task", "projects": ["a", "b"], "job_size": 3, "upstream": ""},
-        {"plan": "now", "score": {"business_value": 3, "job_size": 2}},
-        {"repos": REPOS},
-    ],
-    ids=["scalars and a list", "mapping", "list of mappings"],
-)
-def test_dump_frontmatter_round_trips_through_parse(meta):
-    parsed, _, _ = parse_note(dump_frontmatter(meta) + "\n# T\n")
-
-    assert parsed == meta
 
 
 # Issue fields

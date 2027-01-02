@@ -80,6 +80,19 @@ def test_project_edit_keeps_an_unknown_key_and_the_id_counter_in_the_project_fil
     assert "next_id: 2\n" in project_file(task).read_text()
 
 
+def test_project_edit_keeps_comments_and_repo_items_muspel_does_not_read(task):
+    front = (
+        "# owned by the api team\ndescription: Backend API\n"
+        "repos:\n  - url: github.com/acme/api\n    note: main\n  - name: mirror\n"
+    )
+    written = project_file(task).read_text().replace("description: Backend API\nrepos: []\n", front)
+    project_file(task).write_text(written)
+
+    task.ok("project", "edit", "api", "--description", "Shop API")
+
+    assert project_file(task).read_text() == written.replace("description: Backend API", "description: Shop API")
+
+
 def test_issue_list_json_leaves_out_an_unknown_key(task):
     task.edit_text(task.note("api:1"), "status: open", f"status: open\n{ALIASES}")
 

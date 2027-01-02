@@ -20,7 +20,8 @@ they have moved.
 import sys
 from pathlib import Path
 
-from muspel.model import EPIC, FIELDS, dump_frontmatter, new_meta, split_frontmatter
+from muspel import frontmatter
+from muspel.model import EPIC, FIELDS, new_meta
 from muspel.ops import _move_note, _relative
 from muspel.tree import Tree
 
@@ -78,8 +79,8 @@ def _todo_fields(meta):
 
 def _rewrite_frontmatter(path, meta):
     """Write meta with every field into the note at path; leave the file alone when nothing changes."""
-    front, rest = split_frontmatter(path.read_text())
-    text = dump_frontmatter(_with_every_field(meta)) + rest
+    front, rest = frontmatter.split(path.read_text())
+    text = frontmatter.dump(_with_every_field(meta)) + rest
     if front is not None and text != path.read_text():
         path.write_text(text)
 

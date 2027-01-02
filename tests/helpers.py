@@ -1,6 +1,6 @@
 import datetime
 
-from muspel.model import dump_frontmatter
+from muspel import frontmatter
 
 DEFAULT_META = {
     "type": "task",
@@ -49,5 +49,5 @@ def write_issue(root, next_id, project, slug, title=None, body="", outcome=True,
         bug = merged.get("type") == "bug"
         if (bug and "## Symptom" not in body) or (not bug and "## Done when" not in body):
             body += BUG_OUTCOME if bug else DONE_WHEN
-    path.write_text(dump_frontmatter(merged) + f"\n# {title or slug}\n\n{body}")
+    path.write_text(frontmatter.dump(merged) + f"\n# {title or slug}\n\n{body}")
     return path

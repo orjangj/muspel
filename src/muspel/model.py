@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from muspel import frontmatter
 from muspel.scoring import COST_OF_DELAY, DEFAULT_MODEL, DERIVED, Model, time_criticality
 
 STATUSES = ["open", "done", "wontfix"]
@@ -93,124 +94,21 @@ def link_target(path, value, refs):
     return (Path(path).parent / value).resolve()
 
 
-def _parse_value(raw):
-    raw = re.sub(r"\s+#.*$", "", raw).strip()
-    if raw.startswith("[") and raw.endswith("]"):
-        return [v.strip() for v in raw[1:-1].split(",") if v.strip()]
-    if re.fullmatch(r"-?\d+", raw):
-        return int(raw)
-    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
-        return raw[1:-1]
-    return raw
-
-
-def split_frontmatter(text):
-    """Return (frontmatter text or None, rest of the note)."""
-    if not text.startswith("---\n"):
-        return None, text
-    end = text.find("\n---\n", 3)
-    if end < 0:
-        return text[4:], ""
-    return text[4 : end + 1], text[end + 5 :]
-
-
 def parse_note(text):
     """Return (meta, title, body). meta is None without frontmatter; meta['__error__'] marks a broken one."""
-    front, rest = split_frontmatter(text)
+    meta, rest = frontmatter.parse(text)
     title_match = re.search(r"^# (.+)$", text, re.M)
     title = title_match.group(1).strip() if title_match else ""
-    if front is None:
+    if meta is None:
         return None, title, text
-    meta = {}
-    if not text.startswith("---\n") or text.find("\n---\n", 3) < 0:
-        meta["__error__"] = "frontmatter has no closing ---"
-        return meta, title, ""
-    blocks, key = {}, None
-    for line in front.splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if line[0].isspace():
-            if key is None or meta.get(key) != "":
-                meta.setdefault("__error__", f"bad frontmatter line: {line!r}")
-            else:
-                blocks.setdefault(key, []).append(line.strip())
-            continue
-        name, sep, raw = line.partition(":")
-        if not sep:
-            meta.setdefault("__error__", f"bad frontmatter line: {line!r}")
-            key = None
-            continue
-        key = name.strip()
-        meta[key] = _parse_value(raw)
-    for key, lines in blocks.items():
-        meta[key], error = _parse_block(lines, mapping=key in MAPPING_KEYS)
-        if error:
-            meta.setdefault("__error__", error)
     body = re.sub(r"^\s*# .+\n?", "", rest, count=1)
     return meta, title, body
-
-
-BLOCK_KEY = re.compile(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$")
-
-
-MAPPING_KEYS = {"score"}  # keys whose block is a mapping; every other block is a list
 
 
 def is_one_line(text):
     """True when text holds no control character and no line or paragraph separator: written into a note, it stays
     on its line."""
     return not any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in str(text))
-
-
-def _parse_block(lines, mapping=False):
-    """(value, error) of an indented block: a mapping of `key: value` lines, or a list of `- value` items or of
-    `- key: value` items with more `key: value` lines below each."""
-    if mapping:
-        result = {}
-        for line in lines:
-            pair = BLOCK_KEY.match(line)
-            if pair is None:
-                return result, f"bad frontmatter line: {line!r}"
-            result[pair.group(1)] = _parse_value(pair.group(2) or "")
-        return result, None
-    items = []
-    for line in lines:
-        item = line[1:].strip() if line.startswith("-") else None
-        pair = BLOCK_KEY.match(item if item is not None else line)
-        if item is not None and pair is None:
-            items.append(_parse_value(item))
-        elif item is not None:
-            items.append({pair.group(1): _parse_value(pair.group(2) or "")})
-        elif pair is not None and items and isinstance(items[-1], dict):
-            items[-1][pair.group(1)] = _parse_value(pair.group(2) or "")
-        else:
-            return items, f"bad frontmatter line: {line!r}"
-    return items, None
-
-
-def _format_value(value):
-    if isinstance(value, list):
-        return "[" + ", ".join(str(v) for v in value) + "]"
-    return str(value)
-
-
-def dump_frontmatter(meta):
-    lines = ["---"]
-    for key, value in meta.items():
-        if isinstance(value, dict) and value:
-            lines.append(f"{key}:")
-            lines += [f"  {name}: {_format_value(v)}".rstrip() for name, v in value.items()]
-            continue
-        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
-            lines.append(f"{key}:")
-            for item in value:
-                for n, (name, field_value) in enumerate(item.items()):
-                    lines.append(f"  {'- ' if n == 0 else '  '}{name}: {_format_value(field_value)}".rstrip())
-            continue
-        text = _format_value(value)
-        lines.append(f"{key}: {text}" if text else f"{key}:")
-    lines.append("---")
-    return "\n".join(lines) + "\n"
 
 
 def section(body, heading):

@@ -2,9 +2,8 @@
 
 from pathlib import Path
 
-from muspel import files, snapshot
+from muspel import files, frontmatter, snapshot
 from muspel.errors import MuspelError
-from muspel.model import split_frontmatter
 from muspel.ops import ID_REF, resolve_note
 
 NO_SNAPSHOTS = "this realm keeps no snapshots; run `muspel realm init` to start them"
@@ -73,8 +72,8 @@ def restore(tree, arg, when, cwd):
             raise MuspelError(f"{ref} exists; give --at <snapshot|date> to bring back an earlier text")
         sha = snapshot.resolve(tree.root, when)
         _, old = _text_at(tree, ref, sha, ref)
-        front, _ = split_frontmatter(note.path.read_text(encoding="utf-8"))
-        files.write_text(note.path, f"---\n{front}---\n{split_frontmatter(old)[1]}")
+        current = frontmatter.head(note.path.read_text(encoding="utf-8"))
+        files.write_text(note.path, current + frontmatter.split(old)[1])
         files.add_trailer(f"Restored-from: {sha}")
         return note.path
     removed = snapshot.removal(tree.root, _issues_glob(ref))

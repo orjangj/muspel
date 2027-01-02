@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel import files, snapshot
+from muspel import files, frontmatter, snapshot
 from muspel.errors import MuspelError
 from muspel.model import (
     EPIC,
@@ -15,7 +15,6 @@ from muspel.model import (
     SHARED,
     Epic,
     Issue,
-    dump_frontmatter,
     link_target,
     note_id,
     parse_note,
@@ -253,7 +252,7 @@ def project_frontmatter(description, repos, uses=(), next_id=None):
         meta["uses"] = list(uses)
     if next_id:
         meta["next_id"] = next_id
-    return dump_frontmatter(meta)
+    return frontmatter.dump(meta)
 
 
 PROJECT_FILE = "PROJECT.md"

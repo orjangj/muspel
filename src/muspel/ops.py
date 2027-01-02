@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from muspel import files, upstream
+from muspel import files, frontmatter, upstream
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -20,7 +20,6 @@ from muspel.model import (
     Epic,
     Issue,
     as_list,
-    dump_frontmatter,
     is_note_ref,
     is_one_line,
     json_value,
@@ -28,7 +27,6 @@ from muspel.model import (
     new_meta,
     parse_date,
     parse_note,
-    split_frontmatter,
 )
 from muspel.render import (
     epic_children,
@@ -46,10 +44,8 @@ from muspel.scoring import DERIVED
 from muspel.tree import (
     EVIDENCE_DIR,
     PROJECT_FILE,
-    PROJECT_KEYS,
     MuspelError,
     find_path_link,
-    project_frontmatter,
     read_user_config,
     remove_path_link,
     set_path_link,
@@ -63,33 +59,12 @@ BUILTIN_TEMPLATES = {
 SUBTYPE_TO_TYPE = {sub: kind for kind in RANKED_TYPES for sub in TYPES[kind].subtypes}
 
 
-def _write_project_meta(tree, project, meta):
-    """Rewrite a project's frontmatter from meta, keeping the keys muspel does not know as they were written."""
-    path = tree.project_dir(project) / PROJECT_FILE
-    old, rest = split_frontmatter(path.read_text(encoding="utf-8"))
-    front = project_frontmatter(meta["description"], meta["repos"], meta.get("uses", ()), meta.get("next_id"))
-    foreign = _foreign_lines(old or "", PROJECT_KEYS)
-    files.write_text(path, front.removesuffix("---\n") + "".join(foreign) + "---\n" + rest)
-
-
-def _foreign_lines(front, known):
-    """The lines of frontmatter keys not in known, each with the indented block below it."""
-    lines, keep = [], False
-    for line in front.splitlines(keepends=True):
-        if not line[:1].isspace():
-            keep = ":" in line and line.partition(":")[0].strip() not in known
-        if keep:
-            lines.append(line)
-    return lines
-
-
 def edit_project(tree, project, description):
     """Replace a project's description; its repos and the roadmap text stay."""
     tree.require_project(project)
     if not description.strip():
         raise MuspelError("the description must not be empty")
-    meta = tree.project_meta(project)
-    _write_project_meta(tree, project, {**meta, "description": description.strip()})
+    set_fields(tree.project_dir(project) / PROJECT_FILE, {"description": description.strip()})
 
 
 @dataclass
@@ -130,10 +105,10 @@ def apply_link(tree, project, plan, config_home=None):
     if plan.folder is not None:
         set_path_link(plan.folder, tree.root, project, config_home=config_home)
         return f"{plan.folder} (path link, this machine only)"
-    meta = tree.project_meta(project)
-    if plan.repo not in meta["repos"]:
-        meta["repos"] = meta["repos"] + [plan.repo]
-        _write_project_meta(tree, project, meta)
+    if plan.repo not in tree.project_meta(project)["repos"]:
+        path = tree.project_dir(project) / PROJECT_FILE
+        written = frontmatter.parse(path.read_text(encoding="utf-8"))[0].get("repos") or []
+        set_fields(path, {"repos": [*as_list("repos", written), plan.repo]})
     if config_home is not None:
         remove_path_link(plan.top, config_home=config_home)
     return plan.repo
@@ -188,7 +163,7 @@ def slugify(title):
 
 
 def _strip_template(text):
-    front, rest = split_frontmatter(text)
+    front, rest = frontmatter.split(text)
     return rest.lstrip("\n") if front is not None else text
 
 
@@ -280,7 +255,7 @@ def new_issue(
         _check_new_score(tree, project, title, path, meta, body, today, scores)
         meta["score"] = _score_block(tree.config.model, {}, scores)
     text = f"# {title}\n\n{body.rstrip()}\n" if body.strip() else f"# {title}\n"
-    files.write_text(path, f"{dump_frontmatter(meta)}\n{text}")
+    files.write_text(path, f"{frontmatter.dump(meta)}\n{text}")
     _take_ids(tree, project, number + 1)
     return path
 
@@ -549,11 +524,7 @@ def _take_ids(tree, project, next_id):
 
 def _set_id(path, number):
     """Set a note's id, as its first key when it has none."""
-    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
-    if any(line.partition(":")[0].strip() == "id" for line in front.splitlines()):
-        set_fields(path, {"id": number})
-    else:
-        files.write_text(path, f"---\nid: {number}\n{front}\n---\n{rest}")
+    set_fields(path, {"id": number}, first=["id"])
 
 
 ID_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")
@@ -699,7 +670,7 @@ def new_epic(tree, project, title, today, due="", scores=None):
     )
     _refuse_added((), validate_epic(Epic(path=path, project=project, title=title, meta=meta, body="", today=today)))
     body = "## Goal\n\n## Done when"
-    files.write_text(path, f"{dump_frontmatter(meta)}\n# {title}\n\n{body}\n")
+    files.write_text(path, f"{frontmatter.dump(meta)}\n# {title}\n\n{body}\n")
     _take_ids(tree, project, number + 1)
     return path
 
@@ -779,8 +750,7 @@ def epic_from_issue(tree, issue, today, scores=None, due=None):
         before = validate_epic(epic)
         meta |= {"score": _score_block(TYPES[EPIC].model, {}, scores or {})} | ({"due": due} if due is not None else {})
         _refuse_added(before, validate_epic(replace(epic, meta=meta)))
-    _, rest = split_frontmatter(issue.path.read_text(encoding="utf-8"))
-    files.write_text(issue.path, dump_frontmatter(meta) + rest)
+    set_fields(issue.path, meta)
     return issue.path
 
 
@@ -792,31 +762,13 @@ def _refuse_added(before, after):
         raise MuspelError("; ".join(added))
 
 
-def set_fields(path, updates):
-    """Set frontmatter keys in place, keeping order, comments and the body. A key's indented block below it is
-    replaced with it. Missing keys are appended."""
-    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
-    if front is None:
-        raise MuspelError(f"{path} has no frontmatter")
-    lines, seen, replacing = [], set(), False
-    for line in front.splitlines():
-        if replacing and line[:1].isspace():
-            continue  # the old block of a key being replaced
-        key = line.partition(":")[0].strip()
-        replacing = key in updates and ":" in line and not line[:1].isspace()
-        if replacing:
-            lines += _field_lines(key, updates[key])
-            seen.add(key)
-        else:
-            lines.append(line)
-    for key, value in updates.items():
-        if key not in seen:
-            lines += _field_lines(key, value)
-    files.write_text(path, "---\n" + "\n".join(lines) + "\n---\n" + rest)
-
-
-def _field_lines(key, value):
-    return dump_frontmatter({key: value}).splitlines()[1:-1]
+def set_fields(path, updates, remove=(), first=()):
+    """Set, and with remove delete, frontmatter keys of the file at path in place; see frontmatter.set_keys."""
+    try:
+        text = frontmatter.set_keys(path.read_text(encoding="utf-8"), updates, remove=remove, first=first)
+    except ValueError:
+        raise MuspelError(f"{path} has no frontmatter") from None
+    files.write_text(path, text)
 
 
 def close_note(note, today, wontfix=False):
@@ -1048,7 +1000,7 @@ def merge_note(tree, note, other, today):
     heading = f"Merged from {note.title} ({today.isoformat()})"
     _link_to_section(new, old, heading_anchor(heading))
     _repoint(tree, old, new, generated=False)
-    _, rest = split_frontmatter(old.read_text(encoding="utf-8"))
+    _, rest = frontmatter.split(old.read_text(encoding="utf-8"))
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
     section = f"## {heading}\n\n" + (f"Upstream: {links}\n\n" if links else "")
@@ -1098,8 +1050,8 @@ def retitle(tree, note, title, keep_name=False):
     path = note.path.resolve()
     if title != note.title:
         text = path.read_text(encoding="utf-8")
-        _, rest = split_frontmatter(text)
-        head = text[: len(text) - len(rest)]
+        head = frontmatter.head(text)
+        rest = text[len(head) :]
         heading = re.compile(r"^# .+$", re.M)
         rest = heading.sub(lambda _: f"# {title}", rest, count=1) if heading.search(rest) else f"\n# {title}\n{rest}"
         files.write_text(path, head + rest)
@@ -1143,10 +1095,9 @@ def transfer_issue(tree, issue, project, projects=None):
         updates["blocked_by"] = [_rebased_value(tree, issue, b, new.parent) for b in blocked_by]
     if project == SHARED:
         updates["projects"] = list(projects or [])
-    if updates:
-        set_fields(new, updates)
-    if project != SHARED:
-        remove_fields(new, ["projects"])
+    remove = ["projects"] if project != SHARED else []
+    if updates or remove:
+        set_fields(new, updates, remove=remove)
     return new
 
 
@@ -1180,12 +1131,6 @@ def _move_folder(tree, old, new):
         rewritten = _rewrite_links(text, md.parent, mapping)
         if rewritten != text:
             files.write_text(md, rewritten)
-
-
-def remove_fields(path, keys):
-    front, rest = split_frontmatter(path.read_text(encoding="utf-8"))
-    lines = [line for line in front.splitlines() if line.partition(":")[0].strip() not in keys]
-    files.write_text(path, "---\n" + "\n".join(lines) + "\n---\n" + rest)
 
 
 def search_issues(tree, text):

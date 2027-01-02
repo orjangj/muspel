@@ -171,13 +171,13 @@ def described(realm):
     return path
 
 
-def test_project_edit_description_replaces_it_and_keeps_repos_and_header(realm, described):
+def test_project_edit_description_replaces_only_that_line(realm, described):
     realm.ok("project", "edit", "api", "--description", "Public REST API")
 
-    text = described.read_text()
-    assert realm.meta(described)["description"] == "Public REST API"
-    assert "repos: [github.com/acme/api]\n" in text
-    assert "Hand-written header." in text
+    assert described.read_text() == (
+        "---\ndescription: Public REST API\nrepos:\n  - url: github.com/acme/api\n---\n"
+        "\n# api\n\nHand-written header.\n"
+    )
 
 
 @pytest.mark.parametrize(

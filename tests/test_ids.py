@@ -125,6 +125,16 @@ def test_number_notes_gives_ids_by_created_date_then_file_name(two):
     assert numbered(two) == ["1-b.md", "2-c.md", "3-a.md"]
 
 
+def test_number_notes_puts_the_id_first_with_no_blank_line_in_the_frontmatter(two):
+    hand_note(two, "fix-login")
+
+    number_notes(two.tree)
+
+    (path,) = (two.root / "projects" / "api" / "issues").glob("*fix-login.md")
+    front = path.read_text().split("---\n")[1]
+    assert (front.startswith("id: 1\n"), "\n\n" in front) == (True, False)
+
+
 def test_number_notes_continues_after_the_counter(two):
     issue(two, "Fix login")
     hand_note(two, "x")
