@@ -171,24 +171,6 @@ def test_set_keys_appends_a_missing_key():
     assert text == note("type: bug\nplan: now\n")
 
 
-def test_set_keys_removes_a_key_with_its_block():
-    text = frontmatter.set_keys(note(FRONT), {}, remove=["projects"])
-
-    assert text == note("# kept comment\ntype: bug\nplan: now\nextra: kept\n")
-
-
-def test_set_keys_adds_a_first_key_at_the_top():
-    text = frontmatter.set_keys(note("type: bug\n"), {"id": 7}, first=["id"])
-
-    assert text == note("id: 7\ntype: bug\n")
-
-
-def test_set_keys_replaces_a_first_key_in_place():
-    text = frontmatter.set_keys(note("type: bug\nid: 3\n"), {"id": 7}, first=["id"])
-
-    assert text == note("type: bug\nid: 7\n")
-
-
 def test_set_keys_without_frontmatter_raises():
     with pytest.raises(ValueError, match="no frontmatter"):
         frontmatter.set_keys("# Title\n", {"plan": "now"})

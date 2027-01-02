@@ -580,21 +580,21 @@ def test_transfer_issue_to_shared_sets_projects(linked):
     assert linked.meta(new_path)["projects"] == ["api", "web"]
 
 
-def test_transfer_issue_out_of_shared_drops_projects(linked):
+def test_transfer_issue_out_of_shared_empties_projects(linked):
     shared = transfer(linked, api_note(linked, "x"), "shared", projects=["api", "web"])
 
     back = transfer(linked, shared, "web")
 
-    assert "projects" not in linked.meta(back)
+    assert linked.meta(back)["projects"] == []
 
 
-def test_transfer_issue_out_of_shared_drops_a_block_list_of_projects_with_its_items(linked):
+def test_transfer_issue_out_of_shared_empties_a_block_list_of_projects_with_its_items(linked):
     shared = transfer(linked, api_note(linked, "x"), "shared", projects=["api", "web"])
     linked.edit_text(shared, "projects: [api, web]", "projects:\n  - api\n  - web")
 
     back = transfer(linked, shared, "web")
 
-    assert ("projects" not in linked.meta(back), "  - api" in back.read_text()) == (True, False)
+    assert (linked.meta(back)["projects"], "  - api" in back.read_text()) == ([], False)
 
 
 def test_transfer_issue_to_its_own_project_raises(linked):

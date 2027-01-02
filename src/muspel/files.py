@@ -18,6 +18,7 @@ class Touched:
     written: list = field(default_factory=list)
     removed: list = field(default_factory=list)
     trailers: list = field(default_factory=list)  # for the command's snapshot, such as `Merged-into: api:1`
+    dropped: list = field(default_factory=list)  # (path, key) of each frontmatter key a write left out
 
     def write(self, path):
         path = Path(path).resolve()
@@ -25,6 +26,9 @@ class Touched:
             self.removed.remove(path)
         if path not in self.written:
             self.written.append(path)
+
+    def drop(self, item):
+        self.dropped.append(item)
 
     def remove(self, path):
         path = Path(path).resolve()
@@ -61,6 +65,11 @@ TEMP_NAME = re.compile(r"\..+\.muspel-[0-9a-f]+\.tmp")
 def is_temp_file(path):
     """Whether path is a temp file of a write in progress, or of one that was cut off."""
     return bool(TEMP_NAME.fullmatch(Path(path).name))
+
+
+def dropped(path, key):
+    """Record that a write of the note at path left out its frontmatter key."""
+    _record("drop", (Path(path).resolve(), key))
 
 
 def write_text(path, text):

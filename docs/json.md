@@ -680,6 +680,7 @@ $ muspel forge --json
     "~/notes/ROADMAP.md"
   ],
   "removed": [],
+  "dropped": [],
   "snapshots": null
 }
 ```
@@ -780,6 +781,7 @@ $ muspel forge --prune --json
   "removed": [
     "~/notes/projects/shop/issues/6-drop-the-old-export.md"
   ],
+  "dropped": [],
   "snapshots": null
 }
 ```
@@ -794,6 +796,9 @@ any evidence files under `written`. `issue close` adds `unblocked`, the paths of
 the issues the close unblocks, or for an epic `open_children`, the paths of its open issues. `project link` gives
 `linked`, what it linked, in place of `path`.
 
+`dropped` lists each frontmatter key a command left out when it wrote a note, because the format has no such key,
+as `ref` and `key`; a score input is named `score.<input>`. It is `[]` when the command dropped nothing.
+
 ```console
 $ muspel issue transfer web:1 shop --json
 {
@@ -806,7 +811,8 @@ $ muspel issue transfer web:1 shop --json
   ],
   "removed": [
     "~/notes/projects/web/issues/1-slow-product-page.md"
-  ]
+  ],
+  "dropped": []
 }
 ```
 
@@ -819,7 +825,8 @@ $ muspel issue edit shop:7 --type feature --json
   "written": [
     "~/notes/projects/shop/issues/7-gift-cards.md"
   ],
-  "removed": []
+  "removed": [],
+  "dropped": []
 }
 ```
 
@@ -832,6 +839,7 @@ $ muspel issue edit shop:3 --type epic --json
   "written": [
     "~/notes/projects/shop/issues/3-pay-by-invoice.md"
   ],
-  "removed": []
+  "removed": [],
+  "dropped": []
 }
 ```

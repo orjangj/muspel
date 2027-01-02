@@ -19,6 +19,7 @@ from muspel.model import (
     Epic,
     Issue,
     as_list,
+    format_meta,
     is_note_ref,
     is_one_line,
     json_value,
@@ -514,8 +515,7 @@ def _take_ids(tree, project, next_id):
 
 
 def _set_id(path, number):
-    """Set a note's id, as its first key when it has none."""
-    set_fields(path, {"id": number}, first=["id"])
+    set_note_fields(path, {"id": number})
 
 
 ID_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")
@@ -561,7 +561,7 @@ def edit_epic(epic, due=None, scores=None):
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     _refuse_added(validate_epic(epic), validate_epic(replace(epic, meta={**epic.meta, **updates})))
-    set_fields(epic.path, updates)
+    set_note_fields(epic.path, updates)
 
 
 def epics_json(tree, sort="rank", **filters):
@@ -624,7 +624,7 @@ def epic_from_issue(tree, issue, today, scores=None, due=None):
         before = validate_epic(epic)
         meta |= {"score": _score_block(TYPES[EPIC].model, {}, scores or {})} | ({"due": due} if due is not None else {})
         _refuse_added(before, validate_epic(replace(epic, meta=meta)))
-    set_fields(issue.path, meta)
+    set_note_fields(issue.path, meta)
     return issue.path
 
 
@@ -636,13 +636,27 @@ def _refuse_added(before, after):
         raise MuspelError("; ".join(added))
 
 
-def set_fields(path, updates, remove=(), first=()):
-    """Set, and with remove delete, frontmatter keys of the file at path in place; see frontmatter.set_keys."""
+def set_fields(path, updates):
+    """Set frontmatter keys of the PROJECT.md at path in place, keeping its other lines; see frontmatter.set_keys."""
     try:
-        text = frontmatter.set_keys(path.read_text(encoding="utf-8"), updates, remove=remove, first=first)
+        text = frontmatter.set_keys(path.read_text(encoding="utf-8"), updates)
     except ValueError:
         raise MuspelError(f"{path} has no frontmatter") from None
     files.write_text(path, text)
+
+
+def set_note_fields(path, updates):
+    """Set frontmatter keys of the note at path and write its whole frontmatter in the format (model.format_meta).
+    Each key it drops, because the format has no such key, is recorded with files.dropped."""
+    meta, rest = frontmatter.parse(path.read_text(encoding="utf-8"))
+    if meta is None:
+        raise MuspelError(f"{path} has no frontmatter")
+    if "__error__" in meta:
+        raise MuspelError(f"{path}: {meta['__error__']}; fix the frontmatter first")
+    meta, dropped = format_meta({**meta, **updates})
+    for key in dropped:
+        files.dropped(path, key)
+    files.write_text(path, frontmatter.dump(meta) + rest)
 
 
 def close_note(note, today, wontfix=False):
@@ -656,7 +670,7 @@ def close_note(note, today, wontfix=False):
             f"{note.path.name} has no type; set one with `muspel issue edit {name} --type <type>` first, "
             "or close it with --wontfix"
         )
-    set_fields(note.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
+    set_note_fields(note.path, {"status": "wontfix" if wontfix else "done", "since": today.isoformat()})
     if not wontfix:
         _add_outcome(note.path)
 
@@ -674,7 +688,7 @@ def reopen_note(note, today):
     updates = {"status": "open", "since": today.isoformat()}
     if isinstance(note, Issue) and note.plan not in PLANS:
         updates["plan"] = "backlog"
-    set_fields(note.path, updates)
+    set_note_fields(note.path, updates)
 
 
 LIST_MODES = ("replace", "append", "remove")
@@ -726,7 +740,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
             f"move it there first: `muspel issue edit {issue.ref or issue.path.name} --plan backlog`"
         )
     _refuse_added(before, validate_issue(changed, tree, today)[0])
-    set_fields(issue.path, updates)
+    set_note_fields(issue.path, updates)
 
 
 def _edit_list(key, current, values, mode):
@@ -793,7 +807,7 @@ def _repoint(tree, old, new, ref=None, generated=True):
         if moved != note.blocked_by:
             updates["blocked_by"] = moved
         if updates:
-            set_fields(note.path, updates)
+            set_note_fields(note.path, updates)
 
 
 GENERATED = ("ROADMAP.md", "HISTORY.md")  # written by `forge`, which drops links to deleted notes
@@ -860,7 +874,7 @@ def merge_note(tree, note, other, today):
             if b not in kept and link_target(b, refs) not in (new, old):
                 kept.append(b)
         if kept != current:
-            set_fields(new, {"blocked_by": kept})
+            set_note_fields(new, {"blocked_by": kept})
     files.remove(old)
     return new
 
@@ -934,11 +948,8 @@ def transfer_issue(tree, issue, project, projects=None):
         updates["parent"] = _rebased_value(tree, issue, parent, new.parent)
     if blocked_by:
         updates["blocked_by"] = [_rebased_value(tree, issue, b, new.parent) for b in blocked_by]
-    if project == SHARED:
-        updates["projects"] = list(projects or [])
-    remove = ["projects"] if project != SHARED else []
-    if updates or remove:
-        set_fields(new, updates, remove=remove)
+    updates["projects"] = list(projects or []) if project == SHARED else []
+    set_note_fields(new, updates)
     return new
 
 

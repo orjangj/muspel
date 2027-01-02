@@ -27,6 +27,7 @@ from muspel.upstream import GITHUB, shape_problem
 # A line of a bug's Symptom that names the actual or the expected behaviour: "- Observed: …", "**Expected:** …".
 ACTUAL = re.compile(r"^[\s*_-]*(observed|actual)\b", re.I | re.M)
 EXPECTED = re.compile(r"^[\s*_-]*expected\b", re.I | re.M)
+DROPPED = "the next muspel write drops it"  # the end of the warning for a key outside the format
 # A Done when that holds for any epic: "Every child is closed.", "All child issues are done".
 CHILDREN_ONLY = re.compile(
     r"(every|all)( child)? (child|children|issues?|notes?)( are| is)? (filed or )?(closed|done)\.?", re.I
@@ -50,7 +51,7 @@ def _validate(issue, tree, today, projects, repos_of):
         errors.append(m["__error__"])
     errors += _title_errors(issue) + _id_errors(issue)
     known = {*KEYS, "__error__"}
-    warnings += [unknown_key(k, KEYS) for k in m if k not in known]
+    warnings += [unknown_key(k, KEYS, dropped=True) for k in m if k not in known]
 
     kind = m.get("type")
     errors += _type_errors(m)
@@ -111,7 +112,9 @@ def _score_findings(note):
     else:
         for key, value in note.score.items():
             if key not in model.inputs:
-                errors.append(f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}")
+                warnings.append(
+                    f"score has an unknown input '{key}'; {model.name} takes {model.together_text()}; {DROPPED}"
+                )
             elif value not in (None, "") and value not in model.inputs[key]:
                 errors.append(f"{key} '{value}' must be {model.allowed_text(key)}")
     return errors, warnings
@@ -433,7 +436,10 @@ def check_tree(tree, today):
     for epic in tree.epics():
         findings += [Finding(epic.path, "error", e) for e in validate_epic(epic, projects)]
         known = {*KEYS, "__error__"}
-        findings += [Finding(epic.path, "warning", unknown_key(k, KEYS)) for k in epic.meta if k not in known]
+        findings += [
+            Finding(epic.path, "warning", unknown_key(k, KEYS, dropped=True)) for k in epic.meta if k not in known
+        ]
+        findings += [Finding(epic.path, "warning", w) for w in _score_findings(epic)[1]]
         findings += [Finding(epic.path, "warning", w) for w in _outcome_warnings(epic, "epic")]
         if epic.status == "done" and not section(epic.body, "Outcome"):
             findings.append(Finding(epic.path, "warning", "done but no ## Outcome section"))

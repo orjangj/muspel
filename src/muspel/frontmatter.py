@@ -67,28 +67,26 @@ def dump(meta):
     return "\n".join(lines) + "\n"
 
 
-def set_keys(text, updates, remove=(), first=()):
+def set_keys(text, updates):
     """text with each key of updates set in place, keeping order, comments, unknown keys and the rest of the text.
-    A key's indented block goes with it. A missing key is added at the end, or at the top when it is in first.
-    Each key in remove goes with its block. Raises ValueError when text has no frontmatter."""
+    A key's indented block goes with it, and a missing key is added at the end. Raises ValueError when text has no
+    frontmatter. A PROJECT.md is written this way; a note is written in full with dump."""
     front, rest = split(text)
     if front is None:
         raise ValueError("no frontmatter")
     lines, seen, dropping = [], set(), False
     for line in front.splitlines():
         if dropping and line[:1].isspace():
-            continue  # the block of a key being replaced or removed
+            continue  # the block of a key being replaced
         key = line.partition(":")[0].strip() if ":" in line and not line[:1].isspace() else None
-        dropping = key is not None and (key in updates or key in remove)
-        if key in updates:
+        dropping = key in updates
+        if dropping:
             lines += _key_lines(key, updates[key])
             seen.add(key)
-        elif not dropping:
+        else:
             lines.append(line)
-    missing = [key for key in updates if key not in seen]
-    top = [line for key in missing if key in first for line in _key_lines(key, updates[key])]
-    end = [line for key in missing if key not in first for line in _key_lines(key, updates[key])]
-    return "---\n" + "\n".join([*top, *lines, *end]) + "\n---\n" + rest
+    end = [line for key in updates if key not in seen for line in _key_lines(key, updates[key])]
+    return "---\n" + "\n".join([*lines, *end]) + "\n---\n" + rest
 
 
 def _key_lines(key, value):

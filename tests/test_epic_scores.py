@@ -64,13 +64,13 @@ def test_issue_edit_type_epic_on_a_draft_keeps_its_score(realm):
     assert realm.meta(path)["score"] == SCORE
 
 
-def test_check_epic_with_job_size_is_an_error(realm):
+def test_check_epic_with_job_size_warns_that_the_next_write_drops_it(realm):
     path = realm.epic("Login rework", *SCORE_OPTIONS)
     realm.edit_text(path, "  risk_reduction: 3\n", "  risk_reduction: 3\n  job_size: 3\n")
 
-    errors = realm.findings("error")
+    warnings = realm.findings("warning")
 
-    assert any("job_size" in e for e in errors), errors
+    assert any("job_size" in w and "the next muspel write drops it" in w for w in warnings), warnings
 
 
 # Priority in lists and roadmaps

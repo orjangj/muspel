@@ -13,7 +13,10 @@ from tests.helpers import TODAY
 INPUTS = {"business_value": 5, "risk_reduction": 8, "job_size": 2}  # priority 7: (5 + 1 + 8) / 2
 SCORE_OPTIONS = ("--score", "business_value=5", "--score", "risk_reduction=8", "--score", "job_size=2")
 SCORE_BLOCK = "score:\n  business_value: 5\n  risk_reduction: 8\n  job_size: 2\n---"
-UNKNOWN_INPUT = "score has an unknown input '{}'; wsjf takes business_value, risk_reduction and job_size"
+UNKNOWN_INPUT = (
+    "score has an unknown input '{}'; wsjf takes business_value, risk_reduction and job_size; "
+    "the next muspel write drops it"
+)
 
 
 def wsjf_issue(created="2026-12-01", due="", **inputs):
@@ -77,17 +80,25 @@ def validate(realm, **meta):
     ("meta", "error"),
     [
         ({"job_size": 4}, "job_size '4' must be one of 1, 2, 3, 5, 8, 13, 20"),
-        ({"score": {"priority": 7}}, UNKNOWN_INPUT.format("priority")),
-        ({"score": {"reach": 7}}, UNKNOWN_INPUT.format("reach")),
-        ({"time_criticality": 8}, UNKNOWN_INPUT.format("time_criticality")),
         ({"score": "confident"}, "score must hold the inputs of wsjf, one per line below `score:`"),
     ],
-    ids=["off the scale", "manual priority", "unknown input", "stored time_criticality", "score not a block"],
+    ids=["off the scale", "score not a block"],
 )
 def test_validate_issue_score_error(realm, meta, error):
     errors, _ = validate(realm, **meta)
 
     assert error in errors
+
+
+@pytest.mark.parametrize(
+    ("meta", "name"),
+    [({"score": {"priority": 7}}, "priority"), ({"time_criticality": 8}, "time_criticality")],
+    ids=["manual priority", "stored time_criticality"],
+)
+def test_validate_issue_unknown_score_input_warns(realm, meta, name):
+    _, warnings = validate(realm, **meta)
+
+    assert UNKNOWN_INPUT.format(name) in warnings
 
 
 def test_validate_issue_some_inputs_in_the_backlog_is_a_draft_without_errors(realm):

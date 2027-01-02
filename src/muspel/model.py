@@ -73,6 +73,21 @@ def new_meta(**values):
     return {k: values[k] if k in values else FIELDS[k] for k in FIELDS}
 
 
+def format_meta(meta):
+    """(the frontmatter a note is written with, the keys of meta it drops). It holds every key of FIELDS in its
+    order, empty where meta has none, and in `score` only the inputs of the model of the note's type, in the model's
+    order. A dropped score input is named `score.<input>`."""
+    dropped = [k for k in meta if k not in FIELDS]
+    result = new_meta(**{k: v for k, v in meta.items() if k in FIELDS})
+    score = result["score"]
+    if isinstance(score, dict):
+        rules = TYPES.get(result["type"])
+        inputs = (rules.model if rules else DEFAULT_MODEL).inputs
+        dropped += [f"score.{k}" for k in score if k not in inputs]
+        result["score"] = {k: score[k] for k in inputs if k in score} or ""
+    return result, dropped
+
+
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 NOTE_REF = re.compile(r"^[a-z0-9][a-z0-9_-]*:\d+$")  # `<project>:<id>`, a note's stable reference
@@ -124,11 +139,12 @@ def parse_date(value):
         return None
 
 
-def unknown_key(key, known):
+def unknown_key(key, known, dropped=False):
     """The warning for a frontmatter key muspel does not know, naming the nearest of known when one is close, so a
-    typo such as `blocked-by` is easy to spot."""
+    typo such as `blocked-by` is easy to spot. dropped: the key is in a note, so the next write drops it."""
     near = difflib.get_close_matches(str(key), list(known), n=1, cutoff=0.75)
-    return f"unknown key '{key}'" + (f"; did you mean {near[0]}?" if near else "")
+    drop = ", which the next muspel write drops" if dropped else ""
+    return f"unknown key '{key}'{drop}" + (f"; did you mean {near[0]}?" if near else "")
 
 
 def as_list(key, value):

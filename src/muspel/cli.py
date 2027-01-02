@@ -566,12 +566,25 @@ def _print_fetched(result):
 
 
 def _touched_json(tree, touched):
-    """The files a command wrote and removed, as JSON keys, less those git ignores."""
+    """The files a command wrote and removed, less those git ignores, and the frontmatter keys it dropped, as JSON
+    keys."""
     skip = ignored(tree.root, [*touched.written, *touched.removed])
     return {
-        key: [str(p) for p in paths if p not in skip]
-        for key, paths in [("written", touched.written), ("removed", touched.removed)]
+        **{
+            key: [str(p) for p in paths if p not in skip]
+            for key, paths in [("written", touched.written), ("removed", touched.removed)]
+        },
+        "dropped": _dropped(tree.root, touched),
     }
+
+
+def _dropped(root, touched):
+    """Each frontmatter key the command's writes dropped, as {ref, key}; ref is the note's path when it has none."""
+    result = []
+    for path, key in touched.dropped:
+        relative = path.relative_to(root) if path.is_relative_to(root) else path
+        result.append({"ref": snapshot.note_ref(relative) or str(relative), "key": key})
+    return result
 
 
 def _print_moved(tree, new, touched, as_json):
@@ -857,6 +870,11 @@ def _run(args, env, cwd, today, argv):
         try:
             return _dispatch(args, tree, cwd, today, config_home, touched, env)
         finally:
+            for item in _dropped(tree.root, touched):
+                print(
+                    f"muspel: warning: dropped key '{item['key']}' from {item['ref']}; it is not part of the format",
+                    file=sys.stderr,
+                )
             if args.command != "forge":  # forge takes its own snapshots
                 _snapshot(tree.root, touched, _command_name(args), argv, env)
 

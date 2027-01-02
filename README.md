@@ -369,13 +369,23 @@ projects/shop/issues/2-upgrade-the-database-driver.md: warning: no `## Done when
 
 `--strict` treats warnings as errors, for CI.
 
-A frontmatter key muspel does not know, in a note or a `PROJECT.md`, is a warning, so keys that other tools add,
-such as Obsidian's `aliases`, do not stop `forge`. muspel ignores the key and leaves it in the file. When the key is
-close to one of muspel's, the warning names it, so a typo is easy to spot:
+A frontmatter key muspel does not know, in a note or a `PROJECT.md`, is a warning, so a key that another tool
+adds, such as Obsidian's `aliases`, does not stop `forge`. When the key is close to one of muspel's, the warning
+names it, so a typo is easy to spot:
 
 ```text
-projects/shop/issues/4-retry-failed-webhooks.md: warning: unknown key 'blocked-by'; did you mean blocked_by?
+projects/shop/issues/4-retry-failed-webhooks.md: warning: unknown key 'blocked-by', which the next muspel write drops; did you mean blocked_by?
 ```
+
+A note has one format, so every command that changes a note writes its whole frontmatter: every key of the format
+in order, and in `score` only the inputs of its type. A key outside the format, or a score input the type does not
+take, is dropped, and the command warns about each one:
+
+```text
+muspel: warning: dropped key 'aliases' from shop:4; it is not part of the format
+```
+
+A `PROJECT.md` keeps its unknown keys and comments when muspel edits it.
 
 The checks also warn about a link in an issue or epic to a `.md` file in the realm that does not exist, such
 as a note that was deleted or renamed. Links in code, URLs and links that leave the realm are not checked. A folder
