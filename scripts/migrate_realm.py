@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from muspel.model import EPIC, FIELDS, dump_frontmatter, new_meta, split_frontmatter
-from muspel.ops import Touched, _move_note, _relative
+from muspel.ops import _move_note, _relative
 from muspel.tree import Tree
 
 
@@ -31,14 +31,14 @@ def _with_every_field(meta):
     return known | {k: v for k, v in meta.items() if k not in FIELDS}
 
 
-def _move_folder(tree, kind, old_files, fields, touched):
+def _move_folder(tree, kind, old_files, fields):
     """Move the notes of old_files from each project's kind folder into its issues folder, with fields(meta) set
     over their frontmatter, and remove a kind folder left empty."""
     moves = {old.resolve(): (old.parent.parent / "issues" / old.name).resolve() for old in old_files}
     for old, new in moves.items():
         if new.exists():
             raise SystemExit(f"{new.relative_to(tree.root)} exists; rename one of the two notes first")
-        _move_note(tree, old, new, touched)
+        _move_note(tree, old, new)
         meta = tree._parse(new)[0] or {}
         _rewrite_frontmatter(new, {**meta, **_rebased(meta, old.parent, new.parent, moves), **fields(meta)})
     for name in tree.projects():
@@ -86,10 +86,9 @@ def _rewrite_frontmatter(path, meta):
 
 def migrate(root):
     tree = Tree(root)
-    touched = Touched()
-    _move_folder(tree, "epics", tree.old_epic_files(), lambda meta: {"type": EPIC}, touched)
-    _move_folder(tree, "drafts", tree.old_draft_files(), _draft_fields, touched)
-    _move_folder(tree, "todos", tree.old_todo_files(), _todo_fields, touched)
+    _move_folder(tree, "epics", tree.old_epic_files(), lambda meta: {"type": EPIC})
+    _move_folder(tree, "drafts", tree.old_draft_files(), _draft_fields)
+    _move_folder(tree, "todos", tree.old_todo_files(), _todo_fields)
     tree = Tree(root)
     for note in [*tree.issues(), *tree.epics()]:
         _rewrite_frontmatter(note.path, {k: v for k, v in note.meta.items() if k != "__error__"})

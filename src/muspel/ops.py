@@ -7,7 +7,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from muspel import files, upstream
-from muspel.files import Touched
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -42,7 +41,7 @@ from muspel.render import (
     rebase_links,
     resolve_ref,
 )
-from muspel.repo import checkout_remote, checkout_repo, checkout_top, ignored, remote_id
+from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.scoring import DERIVED
 from muspel.tree import (
     EVIDENCE_DIR,
@@ -334,13 +333,12 @@ class Pruned:
     path: Path
     linked_from: list = field(default_factory=list)
     folders: list = field(default_factory=list)  # the note's evidence folders, deleted with it
-    files: list = field(default_factory=list)  # the files in them that git does not ignore
 
 
 LINK = re.compile(r"\]\(([^)#\s]+)")
 
 
-def prune(tree, today, dry_run=False, touched=None):
+def prune(tree, today, dry_run=False):
     """Delete closed notes past retention_days. Lists the notes that link to each one."""
     expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
     if not expired:
@@ -349,7 +347,6 @@ def prune(tree, today, dry_run=False, touched=None):
     targets = {p.resolve(): Pruned(p) for p in expired}
     for path, item in targets.items():
         item.folders = _evidence_folders(tree, notes[path]) if path in notes else []
-        item.files = _folder_files(tree, item.folders)
     for md in sorted(tree.root.rglob("*.md")):
         if md.resolve() in targets or md.name == "HISTORY.md":
             continue
@@ -368,22 +365,11 @@ def prune(tree, today, dry_run=False, touched=None):
             files.remove(item.path)
             for folder in item.folders:
                 files.remove(folder)
-            if touched is not None:
-                touched.remove(item.path)
-                for path in item.files:
-                    touched.remove(path)
     return list(targets.values())
 
 
 def _inside(path, folders):
     return any(Path(path).resolve().is_relative_to(folder) for folder in folders)
-
-
-def _folder_files(tree, folders):
-    """The files in the folders that git does not ignore."""
-    found = [p.resolve() for folder in folders for p in sorted(folder.rglob("*")) if p.is_file()]
-    skip = ignored(tree.root, found)
-    return [p for p in found if p not in skip]
 
 
 def _links_into(tree, folders, exclude):
@@ -590,7 +576,7 @@ class Numbered:
     new: Path
 
 
-def number_notes(tree, dry_run=False, touched=None):
+def number_notes(tree, dry_run=False):
     """Give each note without an id the next number of its project, in created order, and start its file name with
     that id. Links, parents and blockers that name a renamed note follow it."""
     numbered = []
@@ -607,13 +593,13 @@ def number_notes(tree, dry_run=False, touched=None):
             numbered.append(Numbered(f"{project}:{number}", old, new))
             if not dry_run:
                 _set_id(old, number)
-                _move_note(tree, old, new, touched)
+                _move_note(tree, old, new)
         if not dry_run and next_id > (tree.project_meta(project).get("next_id") or 1):
             _take_ids(tree, project, next_id)
     return numbered
 
 
-def list_upstream(tree, dry_run=False, touched=None):
+def list_upstream(tree, dry_run=False):
     """Rewrite each note's `upstream` written as one URL or empty, as before it was a list, as a list. Returns the
     paths it rewrote, or would."""
     paths = []
@@ -623,12 +609,10 @@ def list_upstream(tree, dry_run=False, touched=None):
             paths.append(note.path)
             if not dry_run:
                 set_fields(note.path, {"upstream": as_list("upstream", value)})
-                if touched is not None:
-                    touched.write(note.path)
     return paths
 
 
-def ref_fields(tree, dry_run=False, touched=None):
+def ref_fields(tree, dry_run=False):
     """Rewrite each `parent` and `blocked_by` value written as a path to a note, as before refs, as that note's ref.
     A path to a note with no id stays until `forge` numbers it. Returns the paths it rewrote, or would."""
     refs = {path: ref for ref, path in tree.refs().items()}
@@ -648,8 +632,6 @@ def ref_fields(tree, dry_run=False, touched=None):
             paths.append(note.path)
             if not dry_run:
                 set_fields(note.path, updates)
-                if touched is not None:
-                    touched.write(note.path)
     return paths
 
 
@@ -676,7 +658,7 @@ def _repaired_target(folder, target, root):
     return _relative(matches[0], folder) if len(matches) == 1 else None
 
 
-def repair_links(tree, dry_run=False, touched=None):
+def repair_links(tree, dry_run=False):
     """Repair each link in a note's text to a note file that is gone, as after a rename, when exactly one file in
     the target's folder has the same `<id>-` name prefix. Links in code, URLs and links that leave the realm stay.
     Returns each repair, made or, with dry_run, due."""
@@ -701,8 +683,6 @@ def repair_links(tree, dry_run=False, touched=None):
         repaired += [Repaired(path, old, new) for old, new in fixed.items()]
         if fixed and not dry_run:
             files.write_text(path, "".join(parts))
-            if touched is not None:
-                touched.write(path)
     return repaired
 
 
@@ -776,7 +756,7 @@ def _child_rows(tree, epic, notes, include_closed):
     return [{"kind": "issue", **row} for row in issue_rows(tree, issues, notes)]
 
 
-def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
+def epic_from_issue(tree, issue, today, scores=None, due=None):
     """Turn an issue that groups others into an epic, in place: its type becomes epic and the fields an epic leaves
     empty are cleared (subtype, evidence, plan, score, blocked_by). The file stays, so its children and links still
     point at it. scores: the epic's score inputs, by name; due: its due date, when given. Validated before anything
@@ -801,8 +781,6 @@ def epic_from_issue(tree, issue, today, touched=None, scores=None, due=None):
         _refuse_added(before, validate_epic(replace(epic, meta=meta)))
     _, rest = split_frontmatter(issue.path.read_text(encoding="utf-8"))
     files.write_text(issue.path, dump_frontmatter(meta) + rest)
-    if touched is not None:
-        touched.write(issue.path)
     return issue.path
 
 
@@ -973,12 +951,11 @@ def _relabel(text, source_dir, target, old_ref, ref):
     return LABELLED_LINK.sub(swap, text)
 
 
-def _move_note(tree, old, new, touched=None, ref=None):
+def _move_note(tree, old, new, ref=None):
     """Move the note at old to new: rewrite links to it across the tree, repoint parent and blocked_by fields that
     name it (see _repoint), and rewrite its own relative links for its new folder. Frontmatter paths of the moved
-    note itself are left to the caller. With touched, record every file written and the one removed."""
-    touched = touched if touched is not None else Touched()
-    _repoint(tree, old, new, touched, ref)
+    note itself are left to the caller."""
+    _repoint(tree, old, new, ref)
 
     # The moved note's own relative links now start from a different folder.
     text = old.read_text(encoding="utf-8")
@@ -990,11 +967,9 @@ def _move_note(tree, old, new, touched=None, ref=None):
     )
     files.write_text(new, text)
     files.remove(old)
-    touched.write(new)
-    touched.remove(old)
 
 
-def _repoint(tree, old, new, touched, ref=None, generated=True):
+def _repoint(tree, old, new, ref=None, generated=True):
     """Rewrite links to the note at old across the realm to name new instead, and the parent and blocked_by fields
     that name it to hold ref: given, or the ref of the note at new, or at old while new is not written yet. A ref
     that does not change is left as it is; a note with no id is named by its path. generated: also rewrite the
@@ -1011,7 +986,6 @@ def _repoint(tree, old, new, touched, ref=None, generated=True):
             rewritten = _relabel(rewritten, md.parent, new, old_ref, ref)
         if rewritten != text:
             files.write_text(md, rewritten)
-            touched.write(md)
     for note in tree.issues():
         if note.path.resolve() == old:
             continue
@@ -1024,7 +998,6 @@ def _repoint(tree, old, new, touched, ref=None, generated=True):
             updates["blocked_by"] = moved
         if updates:
             set_fields(note.path, updates)
-            touched.write(note.path)
 
 
 GENERATED = ("ROADMAP.md", "HISTORY.md")  # written by `forge`, which drops links to deleted notes
@@ -1048,7 +1021,7 @@ def referrers(tree, path):
     return found
 
 
-def delete_note(tree, note, touched=None):
+def delete_note(tree, note):
     """Delete a note nothing names, with the evidence folders it owns. Refuses, listing them, while a note or file in
     the realm links to it or into its evidence, or names it in `parent` or `blocked_by`: merge it instead, or fix
     those first. Files in its own evidence folders do not count."""
@@ -1058,21 +1031,15 @@ def delete_note(tree, note, touched=None):
     if named_by:
         names = ", ".join(str(p.relative_to(tree.root)) for p in named_by)
         raise MuspelError(f"{note.path.name} is named by {names}; fix those first, or merge it into another note")
-    evidence = _folder_files(tree, folders)
     files.remove(note.path)
     for folder in folders:
         files.remove(folder)
-    if touched is not None:
-        touched.remove(note.path.resolve())
-        for path in evidence:
-            touched.remove(path)
 
 
-def merge_note(tree, note, other, today, touched=None):
+def merge_note(tree, note, other, today):
     """Merge note into other, of the same kind: other keeps its fields and gains note's text under `## Merged from
     <title> (<date>)`, with note's upstream link and blockers; links, parent and blocked_by that name note name
     other; note is removed. Returns other's path."""
-    touched = touched if touched is not None else Touched()
     old, new = note.path.resolve(), other.path.resolve()
     if old == new:
         raise MuspelError("a note cannot be merged into itself")
@@ -1080,7 +1047,7 @@ def merge_note(tree, note, other, today, touched=None):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
     heading = f"Merged from {note.title} ({today.isoformat()})"
     _link_to_section(new, old, heading_anchor(heading))
-    _repoint(tree, old, new, touched, generated=False)
+    _repoint(tree, old, new, generated=False)
     _, rest = split_frontmatter(old.read_text(encoding="utf-8"))
     body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
     links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
@@ -1098,9 +1065,7 @@ def merge_note(tree, note, other, today, touched=None):
                 kept.append(b)
         if kept != current:
             set_fields(new, {"blocked_by": kept})
-    touched.write(new)
     files.remove(old)
-    touched.remove(old)
     return new
 
 
@@ -1123,7 +1088,7 @@ def _link_to_section(path, target, anchor):
     files.write_text(path, re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text(encoding="utf-8")))
 
 
-def retitle(tree, note, title, keep_name=False, touched=None):
+def retitle(tree, note, title, keep_name=False):
     """Set the `# ` heading of an issue or epic to title and, unless keep_name, rename its file to
     `<id>-<slug of title>.md`, rewriting links, parent and blocked_by that name it. Returns the note's path.
     The same title changes nothing."""
@@ -1138,19 +1103,17 @@ def retitle(tree, note, title, keep_name=False, touched=None):
         heading = re.compile(r"^# .+$", re.M)
         rest = heading.sub(lambda _: f"# {title}", rest, count=1) if heading.search(rest) else f"\n# {title}\n{rest}"
         files.write_text(path, head + rest)
-        if touched is not None:
-            touched.write(path)
     if keep_name:
         return path
     name = f"{note.id}-{slugify(title)}.md" if note.id else f"{slugify(title)}.md"
     if name == path.name:
         return path
     new = _free_path(path.parent / name)
-    _move_note(tree, path, new, touched)
+    _move_note(tree, path, new)
     return new
 
 
-def transfer_issue(tree, issue, project, projects=None, touched=None):
+def transfer_issue(tree, issue, project, projects=None):
     """Move an issue or epic to another project, keeping every link to it and from it working: an epic's children
     follow it."""
     tree.require_project(project)
@@ -1166,9 +1129,9 @@ def transfer_issue(tree, issue, project, projects=None, touched=None):
     taken = [t for t in targets.values() if t.exists()]
     if taken:
         raise MuspelError(f"{taken[0].relative_to(tree.root)} exists; rename it before the transfer")
-    _move_note(tree, old, new, touched, ref=f"{project}:{number}")
+    _move_note(tree, old, new, ref=f"{project}:{number}")
     for folder, target in targets.items():
-        _move_folder(tree, folder, target, touched)
+        _move_folder(tree, folder, target)
     _set_id(new, number)
     _take_ids(tree, project, number + 1)
 
@@ -1199,22 +1162,15 @@ def _evidence_folders(tree, issue):
     ]
 
 
-def _move_folder(tree, old, new, touched):
+def _move_folder(tree, old, new):
     """Move the folder old to new and rewrite every link in the realm into it. Markdown files inside keep their
     links to each other and to the rest of the realm."""
     old, new = old.resolve(), new.resolve()
     inside = [old, *sorted(p.resolve() for p in old.rglob("*"))]
     mapping = {path: new / path.relative_to(old) for path in inside}
     files.rename(old, new)
-    moved_files = [path for path, moved in mapping.items() if moved.is_file()]
-    skip = ignored(tree.root, [*moved_files, *(mapping[path] for path in moved_files)])
-    for path in moved_files:
-        moved = mapping[path]
-        if path not in skip:
-            touched.remove(path)
-        if moved not in skip:
-            touched.write(moved)
-        if moved.suffix == ".md":
+    for path, moved in mapping.items():
+        if moved.is_file() and moved.suffix == ".md":
             text = rebase_links(moved.read_text(encoding="utf-8"), path.parent, moved.parent)
             files.write_text(moved, _rewrite_links(text, moved.parent, mapping))
     for md in sorted(tree.root.rglob("*.md")):
@@ -1224,7 +1180,6 @@ def _move_folder(tree, old, new, touched):
         rewritten = _rewrite_links(text, md.parent, mapping)
         if rewritten != text:
             files.write_text(md, rewritten)
-            touched.write(md)
 
 
 def remove_fields(path, keys):

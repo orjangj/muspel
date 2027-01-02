@@ -33,9 +33,6 @@ class Touched:
         if path not in self.removed:
             self.removed.append(path)
 
-    def to_json(self):
-        return {"written": [str(p) for p in self.written], "removed": [str(p) for p in self.removed]}
-
 
 _recorders = contextvars.ContextVar("recorders", default=())
 
@@ -71,13 +68,21 @@ def write_text(path, text):
 
 
 def remove(path):
-    """Delete a file, or a folder with everything in it."""
+    """Delete a file, or a folder with everything in it; each file inside is recorded as removed."""
     path = Path(path)
+    inside = _files_in(path)
     if path.is_dir():
         shutil.rmtree(path)
     else:
         path.unlink()
-    _record("remove", path)
+    for item in inside:
+        _record("remove", item)
+
+
+def _files_in(path):
+    """path itself when it is a file; every file below it, in sorted order, when it is a folder."""
+    path = Path(path).resolve()
+    return sorted(p for p in path.rglob("*") if not p.is_dir()) if path.is_dir() else [path]
 
 
 def write_bytes(path, data):
@@ -120,9 +125,12 @@ def add_trailer(text):
 
 
 def rename(old, new):
-    """Move a file or a folder, making the folders above new as needed."""
-    old, new = Path(old), Path(new)
+    """Move a file or a folder, making the folders above new as needed; each file inside is recorded at both
+    places."""
+    old, new = Path(old).resolve(), Path(new).resolve()
+    inside = _files_in(old)
     new.parent.mkdir(parents=True, exist_ok=True)
     old.rename(new)
-    _record("remove", old)
-    _record("write", new)
+    for item in inside:
+        _record("remove", item)
+        _record("write", new / item.relative_to(old) if item != old else new)

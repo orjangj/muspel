@@ -565,11 +565,9 @@ class Generated:
     deleted: list  # expired notes removed by --prune or on_expiry = "delete"
     moves: list = field(default_factory=list)  # Move, for each project roadmap that had a generated block
     numbered: list = field(default_factory=list)  # Numbered, for each note that got an id or a new file name
-    renamed: object = None  # Touched: the notes numbering wrote and removed
     linked_from: dict = field(default_factory=dict)  # deleted note: the files that link to it
     repaired: list = field(default_factory=list)  # Repaired, for each link to a gone note that was repaired
     evidence: dict = field(default_factory=dict)  # deleted note: its evidence folders, deleted with it
-    removed: list = field(default_factory=list)  # the files in those folders that git does not ignore
 
 
 def _rows(text, folder):
@@ -651,22 +649,20 @@ def generate(tree, today, check=False, prune=False):
     links to renamed notes; then rewrite every roadmap and HISTORY.md. With prune, or with
     on_expiry = "delete", also delete closed notes past retention_days. With check, write and delete nothing;
     report what would change."""
-    from muspel.ops import Touched, list_upstream, number_notes, ref_fields, repair_links
+    from muspel.ops import list_upstream, number_notes, ref_fields, repair_links
     from muspel.ops import prune as expired_notes
 
-    renamed = Touched()
-    numbered = number_notes(tree, dry_run=check, touched=renamed)
-    list_upstream(tree, dry_run=check, touched=renamed)
-    ref_fields(tree, dry_run=check, touched=renamed)
-    repaired = repair_links(tree, dry_run=check, touched=renamed)
+    numbered = number_notes(tree, dry_run=check)
+    list_upstream(tree, dry_run=check)
+    ref_fields(tree, dry_run=check)
+    repaired = repair_links(tree, dry_run=check)
     issues = tree.issues()
-    deleted, linked_from, evidence, removed = [], {}, {}, []
+    deleted, linked_from, evidence = [], {}, {}
     if prune or tree.config.on_expiry == "delete":
         for item in expired_notes(tree, today, dry_run=True):
             deleted.append(item.path)
             linked_from[item.path] = item.linked_from
             evidence[item.path] = item.folders
-            removed += item.files
         issues = [i for i in issues if i.path not in deleted]
     epics = tree.epics()
     drafts = tree.drafts(issues=issues, epics=epics)
@@ -707,7 +703,7 @@ def generate(tree, today, check=False, prune=False):
                 files.remove(folder)
         for path in changed:
             files.write_text(path, outputs[path])
-    return Generated(changed, deleted, moves, numbered, renamed, linked_from, repaired, evidence, removed)
+    return Generated(changed, deleted, moves, numbered, linked_from, repaired, evidence)
 
 
 def project_roadmap(tree, name, content):

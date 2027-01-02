@@ -814,7 +814,8 @@ $ muspel issue transfer web:1 shop --json
   "realm": "~/notes",
   "path": "~/notes/projects/shop/issues/8-slow-product-page.md",
   "written": [
-    "~/notes/projects/shop/issues/8-slow-product-page.md"
+    "~/notes/projects/shop/issues/8-slow-product-page.md",
+    "~/notes/projects/shop/PROJECT.md"
   ],
   "removed": [
     "~/notes/projects/web/issues/1-slow-product-page.md"

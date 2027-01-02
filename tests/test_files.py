@@ -96,3 +96,33 @@ def test_write_bytes_records_only_the_target(tmp_path):
 )
 def test_is_temp_file_matches_only_muspels_temp_names(name, expected):
     assert files.is_temp_file(f"projects/api/issues/{name}") is expected
+
+
+def make_folder(root):
+    (root / "sub").mkdir(parents=True)
+    (root / "a.txt").write_text(OLD)
+    (root / "sub" / "b.txt").write_text(OLD)
+    return root
+
+
+def test_remove_of_a_folder_records_each_file_inside(tmp_path):
+    folder = make_folder(tmp_path / "evidence")
+
+    with files.recording() as touched:
+        files.remove(folder)
+
+    assert touched.removed == [folder.resolve() / "a.txt", folder.resolve() / "sub" / "b.txt"]
+
+
+def test_rename_of_a_folder_records_each_file_inside_at_both_places(tmp_path):
+    old = make_folder(tmp_path / "old")
+    new = tmp_path / "moved" / "new"
+
+    with files.recording() as touched:
+        files.rename(old, new)
+
+    inside = ["a.txt", "sub/b.txt"]
+    assert (touched.removed, touched.written) == (
+        [old.resolve() / name for name in inside],
+        [new.resolve() / name for name in inside],
+    )

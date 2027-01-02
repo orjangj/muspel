@@ -28,7 +28,6 @@ from muspel.model import (
 from muspel.ops import (
     SORTS,
     SUBTYPE_TO_TYPE,
-    Touched,
     apply_link,
     close_note,
     delete_note,
@@ -66,7 +65,7 @@ from muspel.render import (
     text_table,
     unblocked_by,
 )
-from muspel.repo import checkout_repo
+from muspel.repo import checkout_repo, ignored
 from muspel.restore import restore as restore_note
 from muspel.restore import show_at
 from muspel.snapshot_log import check_since, note_diff, note_log, realm_log
@@ -391,29 +390,25 @@ def _title_options(p):
 
 
 def _edit_fields(args, edit):
-    """Run edit, the field changes of an edit command, and say whether it wrote; with --title alone there are none,
-    and that is fine."""
+    """Run edit, the field changes of an edit command; with --title alone there are none, and that is fine."""
     try:
         edit()
     except MuspelError as err:
         if args.title is None or not str(err).startswith("nothing to change"):
             raise
-        return False
-    return True
 
 
-def _delete_or_merge(tree, note, other, args, today):
+def _delete_or_merge(tree, note, other, args, today, touched):
     """Run `delete` or `merge --into`, and print the path or the JSON of what was written and removed."""
-    touched = Touched()
     if args.action == "delete":
-        delete_note(tree, note, touched=touched)
+        delete_note(tree, note)
         if args.json:
-            print(json.dumps({**json_header(tree.root), **touched.to_json()}, indent=2))
+            print(json.dumps({**json_header(tree.root), **_touched_json(tree, touched)}, indent=2))
         else:
             print(f"deleted {note.path}")
         return 0
     files.add_trailer(f"Merged-into: {other.ref}")
-    _print_moved(tree, merge_note(tree, note, other, today, touched=touched), touched, args.json)
+    _print_moved(tree, merge_note(tree, note, other, today), touched, args.json)
     return 0
 
 
@@ -574,24 +569,18 @@ def _print_fetched(result):
         print(f'{note.project}: "{note.title}" closed upstream ({", ".join(note.upstream)}), note still open')
 
 
-def _generated_touched(result, check=False):
-    """The files generate wrote and removed, as a Touched; nothing when it only checked."""
-    touched = Touched()
-    if not check:
-        for path in result.renamed.written:
-            touched.write(path)
-        for path in result.renamed.removed:
-            touched.remove(path)
-        for path in result.changed:
-            touched.write(path)
-        for path in [*result.deleted, *result.removed]:
-            touched.remove(path)
-    return touched
+def _touched_json(tree, touched):
+    """The files a command wrote and removed, as JSON keys, less those git ignores."""
+    skip = ignored(tree.root, [*touched.written, *touched.removed])
+    return {
+        key: [str(p) for p in paths if p not in skip]
+        for key, paths in [("written", touched.written), ("removed", touched.removed)]
+    }
 
 
 def _print_moved(tree, new, touched, as_json):
     if as_json:
-        print(json.dumps({**json_header(tree.root), "path": str(new), **touched.to_json()}, indent=2))
+        print(json.dumps({**json_header(tree.root), "path": str(new), **_touched_json(tree, touched)}, indent=2))
     else:
         print(new)
 
@@ -599,7 +588,9 @@ def _print_moved(tree, new, touched, as_json):
 def _print_written(tree, touched, as_json, path, **extra):
     """The path a command wrote, or with --json the path, every file written and removed, and extra keys."""
     if as_json:
-        print(json.dumps({**json_header(tree.root), "path": str(path), **touched.to_json(), **extra}, indent=2))
+        print(
+            json.dumps({**json_header(tree.root), "path": str(path), **_touched_json(tree, touched), **extra}, indent=2)
+        )
     else:
         print(path)
 
@@ -614,7 +605,9 @@ def _run_project(args, tree, cwd, config_home, touched):
     elif args.action == "link":
         linked = link_repo(tree, args.project, Path(cwd) / args.path, config_home=config_home)
         if args.json:
-            print(json.dumps({**json_header(tree.root), "linked": str(linked), **touched.to_json()}, indent=2))
+            print(
+                json.dumps({**json_header(tree.root), "linked": str(linked), **_touched_json(tree, touched)}, indent=2)
+            )
         else:
             print(linked)
     elif args.action == "edit":
@@ -690,23 +683,21 @@ def _list_values(args):
     return values
 
 
-def _edit(args, tree, note, cwd, today):
+def _edit(args, tree, note, cwd, today, touched):
     """`issue edit`: an epic takes its due date and score; `--type epic` makes an issue an epic in place; any other
     edit changes the issue's fields. --title goes last, so it renames the file the edits wrote."""
-    touched = Touched()
     if isinstance(note, Epic):
         if args.type and args.type != EPIC:
             raise MuspelError("an epic stays an epic; write a new issue for work of its own")
         if _given(args, (*ISSUE_ONLY, "plan")):
             raise MuspelError("an epic takes only --due, --score and --title")
-        if _edit_fields(args, lambda: edit_epic(note, due=args.due, scores=dict(args.score))):
-            touched.write(note.path)
+        _edit_fields(args, lambda: edit_epic(note, due=args.due, scores=dict(args.score)))
     elif args.type == EPIC:
         others = _given(args, (*ISSUE_ONLY, "plan"))
         if others:
             option = others[0].replace("_", "-")
             raise MuspelError(f"--type epic takes only --due, --score and --title; leave out --{option}")
-        epic_from_issue(tree, note, today, touched=touched, scores=dict(args.score), due=args.due)
+        epic_from_issue(tree, note, today, scores=dict(args.score), due=args.due)
     else:
         updates = {
             key: getattr(args, key) for key in ["type", "subtype", "due", "plan"] if getattr(args, key) is not None
@@ -714,7 +705,7 @@ def _edit(args, tree, note, cwd, today):
         parent = args.parent
         if parent == "":
             updates["parent"], parent = "", None
-        edited = _edit_fields(
+        _edit_fields(
             args,
             lambda: edit_issue(
                 tree,
@@ -728,12 +719,10 @@ def _edit(args, tree, note, cwd, today):
                 scores=dict(args.score),
             ),
         )
-        if edited:
-            touched.write(note.path)
     note = resolve_note(tree, str(note.path), cwd)
     path = note.path
     if args.title is not None:
-        path = retitle(tree, note, args.title, keep_name=args.keep_name, touched=touched)
+        path = retitle(tree, note, args.title, keep_name=args.keep_name)
     _print_moved(tree, path, touched, args.json)
 
 
@@ -787,16 +776,15 @@ def _run_issue(args, tree, cwd, today, config_home, touched):
     elif args.action == "search":
         _print_rows(tree, issues_json(tree, search_issues(tree, args.text)), args.json)
     elif args.action == "edit":
-        _edit(args, tree, resolve_note(tree, args.issue, cwd), cwd, today)
+        _edit(args, tree, resolve_note(tree, args.issue, cwd), cwd, today, touched)
     elif args.action in ("delete", "merge"):
         note = resolve_note(tree, args.issue, cwd)
         other = resolve_note(tree, args.into, cwd) if args.action == "merge" else None
-        return _delete_or_merge(tree, note, other, args, today)
+        return _delete_or_merge(tree, note, other, args, today, touched)
     elif args.action == "transfer":
-        touched = Touched()
         issue = resolve_note(tree, args.issue, cwd)
         old = issue.ref
-        new = transfer_issue(tree, issue, args.project, projects=args.projects, touched=touched)
+        new = transfer_issue(tree, issue, args.project, projects=args.projects)
         files.add_trailer(f"Transferred: {old} -> {snapshot.note_ref(new.relative_to(tree.root))}")
         _print_moved(tree, new, touched, args.json)
     else:
@@ -954,9 +942,10 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
                 text = snapshot.message("edit outside muspel", outside, body)
                 _take(tree.root, snapshots, lambda: snapshot.commit(tree.root, outside, text))
             snapshot.drop_stale(tree.root)
-        result = generate(tree, today=today, check=check, prune=args.prune)
+        with files.recording() as generated:
+            result = generate(tree, today=today, check=check, prune=args.prune)
         if snapshots is not None:
-            paths = [p.relative_to(tree.root) for p in _changed_paths(_generated_touched(result))]
+            paths = [p.relative_to(tree.root) for p in _changed_paths(generated) if p.is_relative_to(tree.root)]
             if paths:
                 text = snapshot.message("forge", [], [*body, "muspel forge"], session=session)
                 _take(tree.root, snapshots, lambda: snapshot.commit(tree.root, paths, text))
@@ -997,7 +986,7 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
                             {"path": str(r.path.relative_to(tree.root)), "from": r.old, "to": r.new}
                             for r in result.repaired
                         ],
-                        **_generated_touched(result, check).to_json(),
+                        **_touched_json(tree, generated),
                         "snapshots": snapshots,
                     },
                     indent=2,

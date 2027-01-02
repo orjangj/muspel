@@ -15,7 +15,7 @@ def test_issue_new_json_lists_the_note_and_the_project_file_that_counts_ids(real
     assert (data["path"], sorted(data["written"]), data["removed"]) == (path, sorted([path, project_file]), [])
 
 
-def test_issue_transfer_json_lists_the_moved_note_and_the_notes_that_link_to_it(realm):
+def test_issue_transfer_json_lists_the_moved_note_the_notes_that_link_to_it_and_the_target_project_file(realm):
     realm.ok("project", "add", "web", "Web")
     note = realm.issue("Move me")
     linker = realm.issue("Links to it")
@@ -24,8 +24,10 @@ def test_issue_transfer_json_lists_the_moved_note_and_the_notes_that_link_to_it(
 
     data = realm.json("issue", "transfer", str(note), "web")
 
-    new = str(realm.root / "projects" / "web" / "issues" / note.name)
-    assert (data["path"], sorted(data["written"]), data["removed"]) == (new, sorted([new, str(linker)]), [str(note)])
+    web = realm.root / "projects" / "web"
+    new = str(web / "issues" / note.name)
+    written = sorted([new, str(linker), str(web / "PROJECT.md")])
+    assert (data["path"], sorted(data["written"]), data["removed"]) == (new, written, [str(note)])
     assert str(untouched) not in data["written"]
 
 
