@@ -13,6 +13,7 @@ from pathlib import Path
 from muspel import __version__, files, snapshot
 from muspel import graph as graph_walk
 from muspel.check import check_tree
+from muspel.forge import generate
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -47,21 +48,19 @@ from muspel.ops import (
     plan_link,
     projects_json,
     reopen_note,
-    resolve_note,
     retitle,
     search_issues,
     transfer_issue,
     which_project,
 )
+from muspel.refs import resolve_note, roadmap_rows
 from muspel.render import (
     epic_children,
-    generate,
     history,
     history_markdown,
     json_header,
     link_text,
     list_priority,
-    roadmap_rows,
     text_table,
     unblocked_by,
 )

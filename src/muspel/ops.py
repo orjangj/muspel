@@ -20,7 +20,6 @@ from muspel.model import (
     Issue,
     as_list,
     format_meta,
-    is_note_ref,
     is_one_line,
     json_value,
     link_target,
@@ -28,6 +27,7 @@ from muspel.model import (
     parse_date,
     parse_note,
 )
+from muspel.refs import project_notes, ref_of, resolve_note
 from muspel.render import (
     epic_children,
     epic_key,
@@ -36,7 +36,6 @@ from muspel.render import (
     note_index,
     open_blockers,
     rank_key,
-    resolve_ref,
 )
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
 from muspel.scoring import DERIVED
@@ -245,8 +244,8 @@ def new_issue(
         evidence=list(evidence),
         plan=plan,
         due=due or "",
-        parent=_field_value(tree, resolve_note(tree, parent, cwd or tree.root).path, folder) if parent else "",
-        blocked_by=[_blocker(tree, b, folder, cwd or tree.root) for b in blocked_by],
+        parent=resolve_note(tree, parent, cwd or tree.root).ref if parent else "",
+        blocked_by=[_blocker(tree, b, cwd or tree.root) for b in blocked_by],
     )
     # a draft without a type has no template: its text is left to the writer
     body = template_body(tree, project, kind, template=template, cwd=cwd) if kind or template else ""
@@ -416,9 +415,6 @@ def issue_list_rows(tree, notes, project=None, plan=None, status=None, include_c
     return issue_rows(tree, issues, notes)
 
 
-RANK_REF = re.compile(r"^(?:[a-z0-9][a-z0-9_-]*:)?(?:now|next|backlog|epics|drafts):\d+$")
-
-
 def _with_status(notes, status, include_closed, by_path):
     """The notes with status, where `blocked` means open with an open blocker (an epic has none) and `draft` open
     without a type or full score; with no status, the open ones, or all with include_closed."""
@@ -447,44 +443,10 @@ def _require_one_line(name, text):
         raise MuspelError(f"{name} must be one line without control characters: {text!r}")
 
 
-def _blocker(tree, arg, base_dir, cwd):
+def _blocker(tree, arg, cwd):
+    """How `blocked_by` names arg: a URL as it is, a note by its ref."""
     _require_one_line("blocked_by", arg)
-    return arg if "://" in arg else _field_value(tree, resolve_note(tree, arg, cwd).path, base_dir)
-
-
-def _field_value(tree, target, base_dir):
-    """How a `parent` or `blocked_by` field names the note at target: its ref, or while it has no id its path
-    relative to base_dir, until `forge` numbers it."""
-    return _ref_of(tree, target) or links.relative(target, base_dir)
-
-
-def _rebased_value(tree, note, value, base_dir):
-    """A `parent` or `blocked_by` value of note, for its file moved to base_dir: a URL or ref as it is, a path as the
-    ref of the note it names (or its path from base_dir while that note has no id)."""
-    target = note.link_target(value)
-    return value if target is None or is_note_ref(value) else _field_value(tree, target, base_dir)
-
-
-def _ref_of(tree, path):
-    """The ref of the note at path, or empty while it has none."""
-    path = Path(path).resolve()
-    return next((ref for ref, p in tree.refs().items() if p == path), "")
-
-
-KIND_NAMES = {None: "an issue note", Issue: "an issue note", Epic: "an epic note"}
-
-
-def resolve_note(tree, arg, cwd, kind=None):
-    """An issue of any type, epics and drafts included, from an id (`api:3`), a rank (`api:now:1`, `now:2`,
-    `api:epics:1`, `api:drafts:1`) or a note path, relative to cwd. kind: Issue or Epic, to accept only that kind."""
-    if ID_REF.match(arg):
-        note = _ref_note(tree, arg)
-    else:
-        path = resolve_ref(tree, arg) if RANK_REF.match(arg) else (Path(cwd) / arg).resolve()
-        note = next((n for n in [*tree.issues(), *tree.epics()] if n.path.resolve() == path), None)
-    if note is None or (kind and not isinstance(note, kind)):
-        raise MuspelError(f"'{arg}' is not {KIND_NAMES[kind]} in {tree.root}")
-    return note
+    return arg if "://" in arg else resolve_note(tree, arg, cwd).ref
 
 
 def _new_note_path(folder, title, number):
@@ -500,14 +462,10 @@ def _free_path(path):
     return free
 
 
-def _project_notes(tree, project):
-    return [n for n in [*tree.issues(), *tree.epics()] if n.project == project]
-
-
 def _next_id(tree, project):
     """The number the project's next note gets: its stored next_id, or past its highest id when that is higher."""
     stored = tree.project_meta(project).get("next_id") or 1
-    return max(stored, max((n.id for n in _project_notes(tree, project) if n.id), default=0) + 1)
+    return max(stored, max((n.id for n in project_notes(tree, project) if n.id), default=0) + 1)
 
 
 def _take_ids(tree, project, next_id):
@@ -516,19 +474,6 @@ def _take_ids(tree, project, next_id):
 
 def _set_id(path, number):
     set_note_fields(path, {"id": number})
-
-
-ID_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")
-
-
-def _ref_note(tree, arg):
-    """The note a `<project>:<id>` reference names."""
-    project, number = ID_REF.match(arg).groups()
-    tree.require_project(project)
-    for note in _project_notes(tree, project):
-        if note.id == int(number):
-            return note
-    raise MuspelError(f"no note {arg}")
 
 
 def new_epic(tree, project, title, today, due="", scores=None):
@@ -706,7 +651,7 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
     if mode != "replace" and not lists:
         raise MuspelError(f"--{mode} needs a list option: --upstream, --blocked-by, --evidence or --projects")
     if "blocked_by" in lists:
-        lists["blocked_by"] = [_blocker(tree, b, issue.path.parent, cwd or tree.root) for b in lists["blocked_by"]]
+        lists["blocked_by"] = [_blocker(tree, b, cwd or tree.root) for b in lists["blocked_by"]]
     for key, values in lists.items():
         updates[key] = _edit_list(key, as_list(key, issue.meta.get(key)), values, mode)
     if "type" in updates:
@@ -724,10 +669,10 @@ def edit_issue(tree, issue, today, updates=None, parent=None, lists=None, mode="
     if scores:
         updates["score"] = _score_block(model, issue.score, scores)
     if parent is not None:
-        target = resolve_note(tree, parent, cwd or tree.root).path
-        if target == issue.path.resolve():
+        target = resolve_note(tree, parent, cwd or tree.root)
+        if target.path.resolve() == issue.path.resolve():
             raise MuspelError("an issue cannot be its own parent")
-        updates["parent"] = _field_value(tree, target, issue.path.parent)
+        updates["parent"] = target.ref
     if not updates:
         raise MuspelError("nothing to change; see `muspel issue edit --help`")
     before = validate_issue(issue, tree, today)[0]
@@ -784,11 +729,11 @@ def _move_note(tree, old, new, ref=None):
 def _repoint(tree, old, new, ref=None, generated=True):
     """Rewrite links to the note at old across the realm to name new instead, and the parent and blocked_by fields
     that name it to hold ref: given, or the ref of the note at new, or at old while new is not written yet. A ref
-    that does not change is left as it is; a note with no id is named by its path. generated: also rewrite the
+    that does not change is left as it is. generated: also rewrite the
     generated ROADMAP.md and HISTORY.md, so `forge` reads a moved note's old row as its own; a merge passes False,
     so the old row keeps naming the merged note."""
-    old_ref = _ref_of(tree, old)
-    ref = ref or _ref_of(tree, new) or old_ref
+    old_ref = ref_of(tree, old)
+    ref = ref or ref_of(tree, new) or old_ref
     for md in links.markdown_files(tree.root, skip=() if generated else GENERATED):
         if md.resolve() == old:
             continue
@@ -799,11 +744,10 @@ def _repoint(tree, old, new, ref=None, generated=True):
     for note in tree.issues():
         if note.path.resolve() == old:
             continue
-        name = ref or links.relative(new, note.path.parent)
         updates = {}
-        if note.parent and note.parent != name and note.link_target(note.parent) == old:
-            updates["parent"] = name
-        moved = [name if note.link_target(b) == old else b for b in note.blocked_by]
+        if note.parent and note.parent != ref and note.link_target(note.parent) == old:
+            updates["parent"] = ref
+        moved = [ref if note.link_target(b) == old else b for b in note.blocked_by]
         if moved != note.blocked_by:
             updates["blocked_by"] = moved
         if updates:
@@ -867,10 +811,9 @@ def merge_note(tree, note, other, today):
     blockers = getattr(note, "blocked_by", [])
     if isinstance(other, Issue):
         current = parse_note(new.read_text(encoding="utf-8"))[0].get("blocked_by") or []
-        carried = [_rebased_value(tree, note, b, new.parent) for b in blockers]
         refs = tree.refs()
         kept = []
-        for b in [*current, *carried]:
+        for b in [*current, *blockers]:
             if b not in kept and link_target(b, refs) not in (new, old):
                 kept.append(b)
         if kept != current:
@@ -942,14 +885,7 @@ def transfer_issue(tree, issue, project, projects=None):
     _set_id(new, number)
     _take_ids(tree, project, number + 1)
 
-    updates = {}
-    parent, blocked_by = getattr(issue, "parent", ""), getattr(issue, "blocked_by", [])  # an epic has neither
-    if parent:
-        updates["parent"] = _rebased_value(tree, issue, parent, new.parent)
-    if blocked_by:
-        updates["blocked_by"] = [_rebased_value(tree, issue, b, new.parent) for b in blocked_by]
-    updates["projects"] = list(projects or []) if project == SHARED else []
-    set_note_fields(new, updates)
+    set_note_fields(new, {"projects": list(projects or []) if project == SHARED else []})
     return new
 
 

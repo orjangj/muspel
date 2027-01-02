@@ -14,13 +14,13 @@ from muspel.ops import (
     new_epic,
     new_issue,
     prune,
-    resolve_note,
     search_issues,
     set_fields,
     slugify,
     transfer_issue,
     which_project,
 )
+from muspel.refs import resolve_note
 from muspel.repo import checkout_repo, git_env, remote_id
 from muspel.tree import MuspelError, Tree, add_project, init_tree, read_user_config
 from tests.conftest import git
@@ -578,6 +578,14 @@ def test_transfer_issue_to_shared_sets_projects(linked):
     new_path = transfer(linked, api_note(linked, "x"), "shared", projects=["api", "web"])
 
     assert linked.meta(new_path)["projects"] == ["api", "web"]
+
+
+def test_transfer_issue_keeps_the_moved_notes_parent_and_blockers(linked):
+    linked.ok("issue", "edit", "api:3", "--blocked-by", "api:2")
+
+    moved = transfer(linked, api_note(linked, "child"), "web")
+
+    assert (linked.meta(moved)["parent"], linked.meta(moved)["blocked_by"]) == ("api:1", ["api:2"])
 
 
 def test_transfer_issue_out_of_shared_empties_projects(linked):

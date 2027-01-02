@@ -4,7 +4,8 @@ from pathlib import Path
 
 from muspel import files, frontmatter, snapshot
 from muspel.errors import MuspelError
-from muspel.ops import ID_REF, resolve_note
+from muspel.model import NOTE_REF
+from muspel.refs import resolve_note
 
 NO_SNAPSHOTS = "this realm keeps no snapshots; run `muspel realm init` to start them"
 
@@ -19,7 +20,7 @@ def _lookup(tree, arg, cwd):
     try:
         note = resolve_note(tree, arg, cwd)
     except MuspelError:
-        if not ID_REF.match(arg):
+        if not NOTE_REF.match(arg):
             raise
         return None, arg
     return note, note.ref

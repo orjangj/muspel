@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from muspel import snapshot
 from muspel.errors import MuspelError
-from muspel.ops import resolve_note
+from muspel.refs import resolve_note
 from muspel.restore import _issues_glob, _lookup, _path_at, _require
 
 FOLD = datetime.timedelta(minutes=15)

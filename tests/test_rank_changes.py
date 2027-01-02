@@ -2,7 +2,7 @@
 
 import pytest
 
-from muspel.render import generate
+from muspel.forge import generate
 from tests.helpers import TODAY
 
 LOW_SCORE = ("--score", "business_value=1", "--score", "risk_reduction=1", "--score", "job_size=2")

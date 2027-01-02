@@ -90,7 +90,7 @@ def format_meta(meta):
 
 SHARED = "shared"
 PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-NOTE_REF = re.compile(r"^[a-z0-9][a-z0-9_-]*:\d+$")  # `<project>:<id>`, a note's stable reference
+NOTE_REF = re.compile(r"^([a-z0-9][a-z0-9_-]*):(\d+)$")  # `<project>:<id>`, a note's stable reference
 
 
 def is_note_ref(value):
