@@ -167,6 +167,16 @@ def test_forge_check_reports_the_repair_and_writes_nothing(old_link):
     assert old_link.note("web:1").read_text() == before
 
 
+def test_stop_reports_a_note_with_only_a_link_forge_would_repair(refs):
+    path = refs.issue("Show the cart", project="web")
+    refs.ok("forge")
+    path.write_text(path.read_text() + f"\nSee [the driver]({OLD_LINK}).\n")
+
+    code, err = refs.hook("stop", {"cwd": str(refs.tmp), "stop_hook_active": False})
+
+    assert (code, str(path.relative_to(refs.root)) in err) == (2, True)
+
+
 def test_forge_leaves_a_link_with_several_matches(old_link):
     (old_link.root / "projects" / "api" / "issues" / "1-copy.md").write_text("# Copy\n")
     before = old_link.note("web:1").read_text()

@@ -535,7 +535,7 @@ def _print_generated(tree, result, check):
         print(f"{prefix}update {path.relative_to(tree.root)}")
     for move in result.moves:
         print(move.format())
-    if not check and not result.changed and not result.numbered and not result.repaired:
+    if not check and not result.stale:
         print("up to date")
 
 
@@ -1003,7 +1003,7 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
         if errors:
             return 1
         if args.check:
-            return 1 if result.changed or result.deleted or result.numbered or result.repaired else 0
+            return 1 if result.stale else 0
     elif args.command == "log":
         entries = realm_log(tree, project=args.project, since=check_since(args.since), every=args.all)
         _print_log(tree, entries, args.json)
@@ -1145,11 +1145,10 @@ def _hook(event, stdin, env, today):
             result = generate(tree, today=today, check=True)
     except MuspelError:
         return 0
-    if result is None or not (result.changed or result.deleted or result.numbered):
+    if result is None or not result.stale:
         _commit_turn(tree.root, payload.get("session_id"))
         return 0
-    paths = result.changed + result.deleted + [n.old for n in result.numbered]
-    stale = ", ".join(str(p.relative_to(tree.root)) for p in paths)
+    stale = ", ".join(str(p.relative_to(tree.root)) for p in result.stale)
     print(
         f"muspel: roadmaps in {tree.root} are out of date ({stale}). Run `muspel forge`, "
         "and tell the user the rank changes it prints.",

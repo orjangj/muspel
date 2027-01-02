@@ -548,6 +548,17 @@ class Generated:
     repaired: list = field(default_factory=list)  # Repaired, for each link to a gone note that was repaired
     evidence: dict = field(default_factory=dict)  # deleted note: its evidence folders, deleted with it
 
+    @property
+    def stale(self):
+        """Every file forge writes or deletes, or with check would: nothing when the realm is up to date."""
+        paths = [
+            *self.changed,
+            *self.deleted,
+            *(n.old for n in self.numbered),
+            *(r.path for r in self.repaired),
+        ]
+        return list(dict.fromkeys(paths))
+
 
 def _rows(text, folder):
     """{note path: (title, section, rank)} of a roadmap's generated block; None when it has no block."""
