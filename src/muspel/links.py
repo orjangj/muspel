@@ -3,8 +3,7 @@ tested with plain strings.
 
 muspel supports two kinds of link target: a URL (`https://…`), which it leaves as written, and a path, absolute
 or relative to the file, with an optional `#anchor`. It reads and rewrites only a path whose target is inside the
-realm. Any other link, such as a mail link, a path that leaves the realm, or any link in code, is text muspel
-never touches."""
+realm. Any other link, a path that leaves the realm, or any link in code, is text muspel never touches."""
 
 import os
 import re
@@ -12,7 +11,7 @@ from pathlib import Path
 
 LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")  # [label](target)
 CODE = re.compile(r"^```.*?^```|`[^`\n]*`", re.M | re.S)  # a link written in code is an example, not a link
-SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")  # `https:`, `mailto:`: a URL or another scheme, not a path
+SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")  # a target that starts with a scheme is not a path
 
 
 def relative(path, base):
