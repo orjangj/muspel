@@ -16,6 +16,9 @@ copied from a real realm.
   There is no MCP server.
 - muspel is opinionated: field names, statuses, plans, scoring models and the realm layout are fixed. An option is
   added only when users ask for it, because every option is one more branch the skill has to handle.
+- muspel reads and writes one format. A file that does not match it is an error that names the command to fix it;
+  muspel does not accept, repair or convert another format. Until a major version is released, a format change
+  leaves no compatibility code behind, because supporting each earlier format grows the code into special cases.
 - muspel manages a thing only if it has a lifecycle and gains from ranking, an index or consistency checks.
   Guidelines stay plain markdown that muspel ignores. Evidence and reference material live in the realm, in each
   project's `evidence/` and `references/`; muspel checks only the links to them and moves evidence with its note.
