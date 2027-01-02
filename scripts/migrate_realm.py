@@ -21,8 +21,9 @@ import sys
 from pathlib import Path
 
 from muspel import frontmatter
+from muspel.links import relative
 from muspel.model import EPIC, FIELDS, new_meta
-from muspel.ops import _move_note, _relative
+from muspel.ops import _move_note
 from muspel.tree import Tree
 
 
@@ -56,7 +57,7 @@ def _rebased(meta, old_dir, new_dir, moves):
         if not ref or "://" in ref:
             return ref
         target = (old_dir / ref).resolve()
-        return _relative(moves.get(target, target), new_dir)
+        return relative(moves.get(target, target), new_dir)
 
     rebased = {}
     if meta.get("parent"):

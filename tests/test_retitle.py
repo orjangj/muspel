@@ -1,5 +1,7 @@
 """`issue edit --title` sets a note's heading, and its file name follows unless --keep-name."""
 
+from pathlib import Path
+
 import pytest
 
 
@@ -66,3 +68,23 @@ def test_issue_edit_title_of_an_epic_renames_it_and_keeps_its_childrens_parent(r
 
     assert realm.note("api:3").name == "3-new-epic.md"
     assert "parent: api:3" in child.read_text()
+
+
+UNTOUCHED = "[outside](../../../../../outside.md) `[code](2-waiter.md)` [web](https://example.com)"
+
+
+def test_issue_transfer_leaves_links_outside_the_realm_in_code_and_urls_as_written(realm, gate):
+    realm.ok("project", "add", "web", "Web")
+    realm.append("api:1", f"\n{UNTOUCHED}\n")
+
+    moved = realm.ok("issue", "transfer", "api:1", "web")
+
+    assert f"\n{UNTOUCHED}\n" in Path(moved).read_text()
+
+
+def test_issue_edit_title_rewrites_an_absolute_link_to_the_note(realm, gate):
+    realm.append("api:2", f"\nAlso [the gate]({gate}).\n")
+
+    realm.ok("issue", "edit", "api:1", "--title", "New gate")
+
+    assert f"[the gate]({gate.with_name('1-new-gate.md')})" in realm.note("api:2").read_text()

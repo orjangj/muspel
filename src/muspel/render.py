@@ -2,12 +2,11 @@
 
 import datetime
 import json
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from muspel import files
+from muspel import files, links
 from muspel.model import PLANS, SHARED, TYPES, Issue
 from muspel.tree import BEGIN, END, PROJECT_FILE, MuspelError
 from muspel.upstream import closed_urls
@@ -60,27 +59,6 @@ def link_text(blockers, blocks=None):
     return "; ".join([*parts, *([f"blocks {blocks}"] if blocks else [])])
 
 
-def link(path, base):
-    return Path(os.path.relpath(path, base)).as_posix()
-
-
-MD_LINK = re.compile(r"\]\(([^)\s]+)\)")
-
-
-def rebase_links(text, source_dir, base):
-    """text with each relative markdown link target, written from source_dir, rewritten to be read from base.
-    URLs, mail links, absolute paths and bare anchors stay as they are."""
-
-    def swap(match):
-        target = match.group(1)
-        if ":" in target or target.startswith(("#", "/")):
-            return match.group(0)
-        path, hash_, anchor = target.partition("#")
-        return f"]({link((Path(source_dir) / path).resolve(), base)}{hash_}{anchor})"
-
-    return MD_LINK.sub(swap, text)
-
-
 def upstream_label(urls):
     """A short link to a note's first upstream issue, and how many more it has: `#12 +2`. A number shows as `#12`
     (GitHub, Bitbucket), anything else as the URL's last part (`API-18`)."""
@@ -130,7 +108,7 @@ def _parent_cell(issue, by_path, base):
     if target is None:
         return issue.parent
     parent = by_path.get(target)
-    return f"[{parent.title if parent else target.stem}]({link(target, base)})"
+    return f"[{parent.title if parent else target.stem}]({links.relative(target, base)})"
 
 
 def _projects_cell(issue):
@@ -149,7 +127,7 @@ def _table(issues, base, by_path, with_projects=False):
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     ranked = sorted(issues, key=lambda i: rank_key(i, by_path))
     for rank, issue in enumerate(ranked, 1):
-        cells = [str(rank), issue.ref, f"[{issue.title}]({link(issue.path, base)})"]
+        cells = [str(rank), issue.ref, f"[{issue.title}]({links.relative(issue.path, base)})"]
         if with_projects:
             cells.append(_projects_cell(issue))
         cells += [
@@ -324,7 +302,7 @@ def _blocker_cell(note, blockers, by_path, base):
             cells.append(blocker)
             continue
         found = by_path.get(target)
-        cells.append(f"[{found.title if found else target.stem}]({link(target, base)})")
+        cells.append(f"[{found.title if found else target.stem}]({links.relative(target, base)})")
     return ", ".join(cells)
 
 
@@ -353,7 +331,7 @@ def _epics_section(epics, base, notes, with_projects=False):
     head = ["#", "ID", "Epic"] + (["Project"] if with_projects else []) + ["P", "Due", "Done"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for rank, epic in enumerate(chosen, 1):
-        cells = [str(rank), epic.ref, f"[{epic.title}]({link(epic.path, base)})"]
+        cells = [str(rank), epic.ref, f"[{epic.title}]({links.relative(epic.path, base)})"]
         if with_projects:
             cells.append(epic.project)
         done, total = epic_progress(epic, notes)
@@ -373,7 +351,7 @@ def _drafts_section(drafts, base):
     lines = ["| # | ID | Draft | Type | Missing | Created |", "|---|---|---|---|---|---|"]
     for rank, draft in enumerate(chosen, 1):
         created = draft.created.isoformat() if draft.created else ""
-        cells = [str(rank), draft.ref, f"[{draft.title}]({link(draft.path, base)})", draft.type]
+        cells = [str(rank), draft.ref, f"[{draft.title}]({links.relative(draft.path, base)})", draft.type]
         lines.append("| " + " | ".join([*cells, ", ".join(draft.missing), created]) + " |")
     table = "\n".join(lines) if chosen else "_None._"
     return f"## {SECTION_TITLES[DRAFTS]} ({len(chosen)})\n\n{table}\n\n"
@@ -400,7 +378,7 @@ def global_block(tree, issues, by_path, epics=(), drafts=()):
         counts += [str(sum(1 for i in own if i.plan == plan)) for plan in PLANS]
         description = tree.project_meta(name)["description"]
         rows.append(
-            f"| [{name}]({link(tree.project_dir(name) / 'ROADMAP.md', tree.root)}) | "
+            f"| [{name}]({links.relative(tree.project_dir(name) / 'ROADMAP.md', tree.root)}) | "
             + " | ".join(counts)
             + f" | {description} |"
         )
@@ -510,8 +488,9 @@ def _period(result):
     return "All time."
 
 
-def history_markdown(result, base, title="History", period=None):
-    """period: the sentence that opens the summary, in place of the dates of result."""
+def history_markdown(result, base, root, title="History", period=None):
+    """root: the realm, the only links of an outcome rewritten for base; period: the sentence that opens the
+    summary, in place of the dates of result."""
     issues = result.issues
     done = [i for i in issues if i.status == "done"]
     counts = [_plural(sum(1 for i in done if i.type == t), t) for t in TYPES if any(i.type == t for i in done)]
@@ -530,13 +509,13 @@ def history_markdown(result, base, title="History", period=None):
                 lines += ["", f"### {heading}", ""]
             for entry in sub.entries:
                 issue = entry.issue
-                line = f"- {issue.since} [{issue.title}]({link(issue.path, base)})"
+                line = f"- {issue.since} [{issue.title}]({links.relative(issue.path, base)})"
                 if issue.upstream:
                     line += f" ({upstream_label(issue.upstream)})"
                 if issue.status == "wontfix":
                     line += " (won't fix)"
                 lines.append(line)
-                outcome = rebase_links(issue.outcome, issue.path.parent, base)
+                outcome = links.rewrite(issue.outcome, issue.path.parent, root, lambda p, label: (p, label), base=base)
                 lines += [f"  {text}" if text else "" for text in outcome.splitlines()]
     return "\n".join(lines) + "\n"
 
@@ -680,7 +659,7 @@ def generate(tree, today, check=False, prune=False):
         outputs[roadmap] = project_roadmap(tree, name, project_block(tree, name, issues, by_path, epics, drafts))
         result = history(tree, project=name, since=since, issues=issues)
         outputs[folder / "HISTORY.md"] = "<!-- Generated by muspel; edit the issue notes, not this file -->\n" + (
-            history_markdown(result, folder, title=f"{name} history", period=window)
+            history_markdown(result, folder, tree.root, title=f"{name} history", period=window)
         )
     roadmap = tree.root / "ROADMAP.md"
     outputs[roadmap] = f"# Roadmap\n\n{BEGIN}\n{global_block(tree, issues, by_path, epics, drafts)}\n{END}\n"

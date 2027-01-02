@@ -277,6 +277,10 @@ write its ref. A note written before refs may hold a path relative to the note t
 `transfer` moves the note and rewrites every link to it and from it. It moves an epic too, and the epic's issues
 keep it as their parent. Moving a note into `shared` takes `--projects shop,app`.
 
+muspel reads and rewrites only links to files inside the realm, written as a path relative to the note or as an
+absolute path; an absolute link stays absolute. URLs, links in code and links that leave the realm stay as they
+are written, also when their note moves.
+
 `--plan` moves an open issue to another section. Three more commands change an issue's state:
 
 ```sh

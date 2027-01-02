@@ -302,7 +302,7 @@ def test_history_groups_by_epic_with_done_count(realm):
     realm.write_issue("api", "b", parent="epic.md")
     done(realm, "api", "loose", "2026-12-02")
 
-    text = history_markdown(history(realm.tree), realm.root)
+    text = history_markdown(history(realm.tree), realm.root, realm.root)
 
     assert "### Security (1 of 2 done)" in text
     assert text.index("### Security") < text.index("### No epic")
@@ -311,7 +311,7 @@ def test_history_groups_by_epic_with_done_count(realm):
 def test_history_project_without_epics_has_no_epic_heading(realm):
     done(realm, "api", "a", "2026-12-01")
 
-    text = history_markdown(history(realm.tree), realm.root)
+    text = history_markdown(history(realm.tree), realm.root, realm.root)
 
     assert "###" not in text
 
@@ -320,7 +320,7 @@ def test_history_markdown_shows_summary_outcome_and_link(realm):
     done(realm, "api", "a", "2026-12-01", type="bug", subtype=None, evidence=["reproduced"], upstream=ISSUE_9)
     done(realm, "api", "b", "2026-12-02")
 
-    text = history_markdown(history(realm.tree), realm.root)
+    text = history_markdown(history(realm.tree), realm.root, realm.root)
 
     assert "2 done: 1 bug, 1 task." in text
     assert f"- 2026-12-01 [a](projects/api/issues/a.md) ([#9]({ISSUE_9}))" in text
@@ -343,7 +343,7 @@ def test_history_markdown_rebases_outcome_links_to_the_file_it_writes(realm, out
     body = f"## Outcome\n\n{outcome}\n"
     realm.write_issue("api", "a", title="a", status="done", since="2026-12-01", body=body)
 
-    text = history_markdown(history(realm.tree), realm.root / base)
+    text = history_markdown(history(realm.tree), realm.root / base, realm.root)
 
     assert f"  {expected}" in text
 

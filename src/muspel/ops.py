@@ -1,12 +1,11 @@
 """Commands that change the tree: new issues, repo links, pruning; and the JSON list."""
 
 import json
-import os
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from muspel import files, frontmatter, upstream
+from muspel import files, frontmatter, links, upstream
 from muspel.model import (
     BLOCKED,
     DRAFT,
@@ -36,7 +35,6 @@ from muspel.render import (
     note_index,
     open_blockers,
     rank_key,
-    rebase_links,
     resolve_ref,
 )
 from muspel.repo import checkout_remote, checkout_repo, checkout_top, remote_id
@@ -310,9 +308,6 @@ class Pruned:
     folders: list = field(default_factory=list)  # the note's evidence folders, deleted with it
 
 
-LINK = re.compile(r"\]\(([^)#\s]+)")
-
-
 def prune(tree, today, dry_run=False):
     """Delete closed notes past retention_days. Lists the notes that link to each one."""
     expired = [i.path for i in tree.issues() if i.expired(today, tree.config.retention_days)]
@@ -322,13 +317,10 @@ def prune(tree, today, dry_run=False):
     targets = {p.resolve(): Pruned(p) for p in expired}
     for path, item in targets.items():
         item.folders = _evidence_folders(tree, notes[path]) if path in notes else []
-    for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() in targets or md.name == "HISTORY.md":
+    for md in links.markdown_files(tree.root, skip=GENERATED):
+        if md.resolve() in targets:
             continue
-        for target in LINK.findall(md.read_text(encoding="utf-8")):
-            if "://" in target:
-                continue
-            resolved = (md.parent / target).resolve()
+        for _, resolved in links.targets(md.read_text(encoding="utf-8"), md.parent, tree.root):
             for path, item in targets.items():
                 owned = [path, *item.folders]
                 if _inside(md, item.folders) or not any(resolved == o or resolved.is_relative_to(o) for o in owned):
@@ -350,11 +342,12 @@ def _inside(path, folders):
 def _links_into(tree, folders, exclude):
     """The markdown files of the realm, other than exclude and those in the folders, that link into a folder."""
     found = []
-    for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() == exclude or md.name in GENERATED or _inside(md, folders):
+    for md in links.markdown_files(tree.root, skip=GENERATED):
+        if md.resolve() == exclude or _inside(md, folders):
             continue
-        links = (t for t in LINK.findall(md.read_text(encoding="utf-8")) if "://" not in t)
-        if any(_inside(md.parent / t, folders) for t in links):
+        if any(
+            _inside(path, folders) for _, path in links.targets(md.read_text(encoding="utf-8"), md.parent, tree.root)
+        ):
             found.append(md)
     return found
 
@@ -463,7 +456,7 @@ def _blocker(tree, arg, base_dir, cwd):
 def _field_value(tree, target, base_dir):
     """How a `parent` or `blocked_by` field names the note at target: its ref, or while it has no id its path
     relative to base_dir, until `forge` numbers it."""
-    return _ref_of(tree, target) or _relative(target, base_dir)
+    return _ref_of(tree, target) or links.relative(target, base_dir)
 
 
 def _rebased_value(tree, note, value, base_dir):
@@ -616,44 +609,35 @@ class Repaired:
 NUMBERED_NAME = re.compile(r"^(\d+)-")
 
 
-def _repaired_target(folder, target, root):
-    """The target a link written in folder should have: when target is a note file inside root that is gone and
-    exactly one file in its folder starts with the same `<id>-`, that file from folder; else None."""
-    if "://" in target or target.startswith(("/", "mailto:")) or not target.endswith(".md"):
+def _repaired_target(target):
+    """The file a link to target should name: when target is a note file that is gone and exactly one file in its
+    folder starts with the same `<id>-`, that file; else None."""
+    number = NUMBERED_NAME.match(target.name)
+    if target.suffix != ".md" or not number or target.exists() or not target.parent.is_dir():
         return None
-    resolved = (folder / target).resolve()
-    number = NUMBERED_NAME.match(resolved.name)
-    if not number or not resolved.is_relative_to(root) or resolved.exists() or not resolved.parent.is_dir():
-        return None
-    matches = list(resolved.parent.glob(f"{number.group(1)}-*.md"))
-    return _relative(matches[0], folder) if len(matches) == 1 else None
+    matches = list(target.parent.glob(f"{number.group(1)}-*.md"))
+    return matches[0].resolve() if len(matches) == 1 else None
 
 
 def repair_links(tree, dry_run=False):
     """Repair each link in a note's text to a note file that is gone, as after a rename, when exactly one file in
-    the target's folder has the same `<id>-` name prefix. Links in code, URLs and links that leave the realm stay.
+    the target's folder has the same `<id>-` name prefix. Only links inside the realm and outside code are read.
     Returns each repair, made or, with dry_run, due."""
-    from muspel.check import CODE
-
-    root, repaired = tree.root.resolve(), []
+    repaired = []
     for path in [n.path for n in [*tree.issues(), *tree.epics()]]:
-        text, fixed = path.read_text(encoding="utf-8"), {}
+        folder, fixed = path.parent, {}
 
-        def swap(match, path=path, fixed=fixed):
-            new = _repaired_target(path.parent, match.group(1), root)
-            if new is None or (path.parent / new.partition("#")[0]).resolve() == path.resolve():
-                return match.group(0)  # a note never links to itself; that link stays reported
-            fixed.setdefault(match.group(1), new)
-            return f"]({new}"
+        def swap(target, label, path=path, folder=folder, fixed=fixed):
+            new = _repaired_target(target)
+            if new is None or new == path.resolve():
+                return target, label  # a note never links to itself; that link stays reported
+            fixed.setdefault(links.relative(target, folder), links.relative(new, folder))
+            return new, label
 
-        parts, last = [], 0
-        for code in CODE.finditer(text):
-            parts += [LINK.sub(swap, text[last : code.start()]), code.group(0)]
-            last = code.end()
-        parts.append(LINK.sub(swap, text[last:]))
+        text = links.rewrite(path.read_text(encoding="utf-8"), folder, tree.root, swap)
         repaired += [Repaired(path, old, new) for old, new in fixed.items()]
         if fixed and not dry_run:
-            files.write_text(path, "".join(parts))
+            files.write_text(path, text)
     return repaired
 
 
@@ -803,10 +787,6 @@ def reopen_note(note, today):
     set_fields(note.path, updates)
 
 
-def _relative(target, base_dir):
-    return Path(os.path.relpath(target, base_dir)).as_posix()
-
-
 LIST_MODES = ("replace", "append", "remove")
 
 
@@ -873,34 +853,16 @@ def _edit_list(key, current, values, mode):
     return [v for v in current if v not in values]
 
 
-def _rewrite_links(text, source_dir, mapping):
-    """Rewrite markdown link targets that resolve, from source_dir, to a key of mapping {old abs: new abs}."""
+def _moved(mapping, old_ref=None, ref=None):
+    """A links.rewrite swap: a target that is a key of mapping {old path: new path} names the new path, and a
+    label that reads old_ref, the note's reference before a transfer, reads ref."""
 
-    def swap(match):
-        target = match.group(1)
-        if "://" in target:
-            return match.group(0)
-        resolved = (source_dir / target).resolve()
-        if resolved in mapping:
-            return f"]({_relative(mapping[resolved], source_dir)}"
-        return match.group(0)
+    def swap(target, label):
+        if target not in mapping:
+            return target, label
+        return mapping[target], ref if old_ref and ref and label == old_ref else label
 
-    return LINK.sub(swap, text)
-
-
-LABELLED_LINK = re.compile(r"\[([^\]]*)\]\(([^)#\s]+)")
-
-
-def _relabel(text, source_dir, target, old_ref, ref):
-    """Rename the label of each link to target that reads old_ref, the note's reference before a transfer, to ref."""
-
-    def swap(match):
-        label, link = match.groups()
-        if label != old_ref or "://" in link or (source_dir / link).resolve() != target:
-            return match.group(0)
-        return f"[{ref}]({link}"
-
-    return LABELLED_LINK.sub(swap, text)
+    return swap
 
 
 def _move_note(tree, old, new, ref=None):
@@ -910,13 +872,7 @@ def _move_note(tree, old, new, ref=None):
     _repoint(tree, old, new, ref)
 
     # The moved note's own relative links now start from a different folder.
-    text = old.read_text(encoding="utf-8")
-    text = LINK.sub(
-        lambda m: (
-            m.group(0) if "://" in m.group(1) else f"]({_relative((old.parent / m.group(1)).resolve(), new.parent)}"
-        ),
-        text,
-    )
+    text = links.rewrite(old.read_text(encoding="utf-8"), old.parent, tree.root, _moved({old: new}), base=new.parent)
     files.write_text(new, text)
     files.remove(old)
 
@@ -929,19 +885,17 @@ def _repoint(tree, old, new, ref=None, generated=True):
     so the old row keeps naming the merged note."""
     old_ref = _ref_of(tree, old)
     ref = ref or _ref_of(tree, new) or old_ref
-    for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() == old or (not generated and md.name in GENERATED):
+    for md in links.markdown_files(tree.root, skip=() if generated else GENERATED):
+        if md.resolve() == old:
             continue
         text = md.read_text(encoding="utf-8")
-        rewritten = _rewrite_links(text, md.parent, {old: new})
-        if old_ref and ref and old_ref != ref:
-            rewritten = _relabel(rewritten, md.parent, new, old_ref, ref)
+        rewritten = links.rewrite(text, md.parent, tree.root, _moved({old: new}, old_ref, ref))
         if rewritten != text:
             files.write_text(md, rewritten)
     for note in tree.issues():
         if note.path.resolve() == old:
             continue
-        name = ref or _relative(new, note.path.parent)
+        name = ref or links.relative(new, note.path.parent)
         updates = {}
         if note.parent and note.parent != name and note.link_target(note.parent) == old:
             updates["parent"] = name
@@ -960,11 +914,10 @@ def referrers(tree, path):
     `parent` or `blocked_by` field. Generated files do not count."""
     target = Path(path).resolve()
     found = []
-    for md in sorted(tree.root.rglob("*.md")):
-        if md.resolve() == target or md.name in GENERATED:
+    for md in links.markdown_files(tree.root, skip=GENERATED):
+        if md.resolve() == target:
             continue
-        links = (t for t in LINK.findall(md.read_text(encoding="utf-8")) if "://" not in t)
-        if any((md.parent / t).resolve() == target for t in links):
+        if any(path == target for _, path in links.targets(md.read_text(encoding="utf-8"), md.parent, tree.root)):
             found.append(md)
     for note in tree.issues():
         named = [n for n in (note.parent, *note.blocked_by) if n]
@@ -998,12 +951,13 @@ def merge_note(tree, note, other, today):
     if type(note) is not type(other) and not getattr(note, "is_draft", False):
         raise MuspelError(f"{note.path.name} and {other.path.name} are different kinds of note; merge like into like")
     heading = f"Merged from {note.title} ({today.isoformat()})"
-    _link_to_section(new, old, heading_anchor(heading))
+    _link_to_section(tree, new, old, heading_anchor(heading))
     _repoint(tree, old, new, generated=False)
     _, rest = frontmatter.split(old.read_text(encoding="utf-8"))
-    body = rebase_links(re.sub(r"^\s*# .+\n?", "", rest, count=1), old.parent, new.parent).strip()
-    links = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
-    section = f"## {heading}\n\n" + (f"Upstream: {links}\n\n" if links else "")
+    body = re.sub(r"^\s*# .+\n?", "", rest, count=1)
+    body = links.rewrite(body, old.parent, tree.root, _moved({}), base=new.parent).strip()
+    urls = ", ".join(map(str, as_list("upstream", note.meta.get("upstream"))))
+    section = f"## {heading}\n\n" + (f"Upstream: {urls}\n\n" if urls else "")
     text = new.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + section + (body + "\n" if body else "")
     files.write_text(new, text)
     blockers = getattr(note, "blocked_by", [])
@@ -1027,17 +981,14 @@ def heading_anchor(heading):
     return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
-def _link_to_section(path, target, anchor):
+def _link_to_section(tree, path, target, anchor):
     """Point the links in the note at path to the note file target at `#anchor` in the same note instead, so a link
     to a note merged into it leads to the section that holds the merged text."""
 
-    def swap(match):
-        value = match.group(1)
-        if "://" in value or value.startswith("#") or (path.parent / value.partition("#")[0]).resolve() != target:
-            return match.group(0)
-        return f"](#{anchor})"
+    def swap(linked, label):
+        return (f"#{anchor}" if linked == target else linked), label
 
-    files.write_text(path, re.sub(r"\]\(([^)\s]+)\)", swap, path.read_text(encoding="utf-8")))
+    files.write_text(path, links.rewrite(path.read_text(encoding="utf-8"), path.parent, tree.root, swap))
 
 
 def retitle(tree, note, title, keep_name=False):
@@ -1122,13 +1073,13 @@ def _move_folder(tree, old, new):
     files.rename(old, new)
     for path, moved in mapping.items():
         if moved.is_file() and moved.suffix == ".md":
-            text = rebase_links(moved.read_text(encoding="utf-8"), path.parent, moved.parent)
-            files.write_text(moved, _rewrite_links(text, moved.parent, mapping))
-    for md in sorted(tree.root.rglob("*.md")):
+            text = moved.read_text(encoding="utf-8")
+            files.write_text(moved, links.rewrite(text, path.parent, tree.root, _moved(mapping), base=moved.parent))
+    for md in links.markdown_files(tree.root):
         if md.resolve().is_relative_to(new):
             continue
         text = md.read_text(encoding="utf-8")
-        rewritten = _rewrite_links(text, md.parent, mapping)
+        rewritten = links.rewrite(text, md.parent, tree.root, _moved(mapping))
         if rewritten != text:
             files.write_text(md, rewritten)
 

@@ -1013,7 +1013,7 @@ def _dispatch(args, tree, cwd, today, config_home, touched, env):
         since = _date(args.since) if args.since else None
         until = _date(args.until) if args.until else None
         result = history(tree, project=args.project, since=since, until=until, include_wontfix=args.wontfix)
-        print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd)), end="")
+        print(result.to_json(tree.root) if args.json else history_markdown(result, Path(cwd), tree.root), end="")
         if args.json:
             print()
     return 0
